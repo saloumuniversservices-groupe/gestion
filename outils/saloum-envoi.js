@@ -2715,9 +2715,12 @@ let EL_CACHE = null;
 async function elHear(env, buf, mime) {
   if (!env.ELEVEN_KEY) return null;
   /* Scribe devine la langue ; il prend souvent le wolof pour de l'arabe (texte en lettres arabes) : on réécoute alors en wolof. */
+  /* Les mots du travail (keyterms, scribe v2 et v3) aident à bien entendre (v1010) ; refusés par ElevenLabs : la même écoute repart sans eux. */
+  const mots = await elMots(env).catch(() => []); let kt = true;
   const run = async (model, code) => {
-    const fd = new FormData(); fd.append('model_id', model); fd.append('tag_audio_events', 'false'); if (code) fd.append('language_code', code); fd.append('file', new Blob([buf], { type: mime || 'audio/ogg' }), 'vocal.ogg');
-    const r = await fetch(EL + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY }, body: fd });
+    const go = k => { const fd = new FormData(); fd.append('model_id', model); fd.append('tag_audio_events', 'false'); if (code) fd.append('language_code', code); if (k) mots.forEach(x => fd.append('keyterms', x)); fd.append('file', new Blob([buf], { type: mime || 'audio/ogg' }), 'vocal.ogg');
+      return fetch(EL + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY }, body: fd }); };
+    const k0 = kt && mots.length > 0 && !/_v1$/.test(model); let r = await go(k0); if (k0 && (r.status === 400 || r.status === 422 || r.status === 402)) { r = await go(false); if (r.ok) kt = false; }
     if (r.status === 400 || r.status === 422 || r.status === 404) return 'suivant';
     if (!r.ok) return null; const j = await r.json().catch(() => ({})); return { text: String(j.text || '').trim(), code: String(j.language_code || '') };
   };
@@ -2732,7 +2735,7 @@ async function elHear(env, buf, mime) {
       /* Vocal pas compris (rien, 1 ou 2 mots, ou encore en lettres arabes) : on enlève le bruit (Isolation audio d'ElevenLabs) et on réécoute. Seulement dans ce cas : ça coûte du crédit. */
       if (!cleaned && (!R || !R.text || R.text.split(/\s+/).length < 3 || arab(R))) { cleaned = true; const c2 = await elClean(env, buf, mime); if (c2) { buf = c2; mime = 'audio/mpeg'; const R2 = await fixAr(await run(model)); if (R2 && R2 !== 'suivant' && R2.text && (!R || !R.text || R2.text.length > R.text.length || arab(R))) R = R2; } }
       if (!R || !R.text) return null;
-      const lang = /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr'; let alt = '';
+      const lang = /^wo/i.test(R.code) || elWolof(R.text) || elLang(R.text) === 'wo' ? 'wo' : 'fr'; let alt = '';
       /* Deuxième écoute dans l'autre langue (wolof ↔ français) : avec du bruit ou une voix pas claire, l'assistant compare les deux et retrouve le sens. */
       try { const A = altP && R.code !== 'wol' ? await altP : await run(model, lang === 'wo' ? 'fra' : 'wol'); if (A && A !== 'suivant' && A.text && !/[\u0370-\u1DFF\u2E80-\uFFFF]/.test(A.text) && A.text.toLowerCase() !== R.text.toLowerCase()) alt = A.text.slice(0, 1500); } catch (e) {}
       return { text: R.text.slice(0, 3000), lang, alt };
@@ -2748,6 +2751,20 @@ async function elClean(env, buf, mime) {
 }
 /* Wolof reconnu aussi par ses mots (Scribe le prend parfois pour du français). */
 function elWolof(t) { const w = String(t).toLowerCase(); if (/[ñë]/.test(w) && !/noël/.test(w)) return true; return (w.match(/\b(dama|dafa|dañu|dañoo|nanu|naka|nanga|ndax|waaw|déedéet|deedeet|jërëjëf|jerejef|lan|lu|ci|bi|yi|ak|tey|léegi|leegi|ma|mu|nu|ñu|yow|man|moo|bëgg|begg|jaay|fey|xaalis|kiliyaan|ba)\b/g) || []).length >= 4; }
+/* La langue d'un texte (v1010) : les mots wolof contre les petits mots français. Le 25/12/2026, 18 réponses en wolof à Elhadji étaient lues avec la prononciation française,
+   car la voix suivait la langue devinée du vocal reçu, pas celle de la réponse. '' : on ne sait pas. */
+const L_WO = /^(dama|dafa|damay|dafay|danu|dano|dano+|nanu|naka|nanga|ndax|waaw|deedeet|jerejef|lan|lu|ci|bi|yi|bu|ak|tey|leegi|mu|nu|yow|yaw|man|moo|mooy|begg|jaay|fey|xaalis|ngi|ngeen|naa|dinaa|dinanu|ko|kon|waaye|su|nga|leen|amul|am|wax|waxal|waxma|def|defar|defal|nata|naata|xaar|xool|xoolal|rekk|yepp|lepp|laaj|degg|japp|ban|walla|noppi|bala|jox|joxal|soxla|sama|boobu|bile|bii|yii)$/, L_FR = /^(le|les|des|est|une?|pour|vous|dans|que|qui|je|j|et|de|du|en|votre|vos|pas|sur|avec|ce|c|cette|il|elle|sont|ai|avez|mais|ou|donc|d|qu|n|ne|si|bien|nous|notre|au|aux|deja|dites|encore|plus|tout)$/;
+function elLang(t) {
+  const W = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z\u014b]+/).filter(Boolean), w = W.filter(x => L_WO.test(x)).length, f = W.filter(x => L_FR.test(x)).length;
+  return w === f ? (w && elWolof(t) ? 'wo' : '') : w > f ? 'wo' : 'fr';
+}
+/* Les mots du travail donnés à l'écoute (« keyterms » de Scribe) : noms de lieux, produits, mots wolof de l'argent, et les vendeurs des chargements en cours. Gardés une heure. */
+const EL_MOTS = ['Saloum Agro', 'Saloum Automobile', 'Ngayen Daour', 'Mandiaye', 'Elhadji', 'Ablaye', 'Cheikh', 'Woyofal', 'Wave', 'Orange Money', 'espèces', 'dépense quotidienne', 'dépense', 'montant', 'facture', 'chargement', 'avance', 'versement', 'récolte', 'journaliers', 'main d\'œuvre', 'tailleur', 'essence', 'gasoil', 'motopompe', 'vanne', 'engrais', 'urée', 'semences', 'pépinière', 'manioc', 'papaye', 'mangue', 'maïs', 'oignon', 'arachide', 'sacs', 'kilos', 'Kaolack', 'Dakar', 'gamou', 'Taïba Niassène', 'coxeur', 'bana-bana', 'juuti', 'waaw', 'déedéet', 'xaalis', 'dërëm', 'junni', 'téeméer', 'ñaari junni', 'jaay', 'fey', 'jënd', 'oui', 'non'];
+let EL_NOMS = null;
+async function elMots(env) {
+  if (!EL_NOMS || Date.now() - EL_NOMS.at > 3600e3) { let l = []; try { (await fsQuery(await saToken(env), 'cultures', ['kind', 'status', 'vend'], ['kind', 'lot'])).filter(L => L.status !== 'fini').forEach(L => (L.vend || []).forEach(v => l.push(String(v.name || '').trim()))); } catch (e) {} EL_NOMS = { at: Date.now(), l: Array.from(new Set(l)).filter(x => x.length > 2 && x.length < 50).slice(0, 40) }; }
+  return EL_MOTS.concat(EL_NOMS.l);
+}
 async function elSetup(env) {
   if (EL_CACHE && Date.now() - EL_CACHE.at < 6 * 3600e3) return EL_CACHE;
   const h = { 'xi-api-key': env.ELEVEN_KEY }, C = { at: Date.now(), models: [], voice: env.ELEVEN_VOICE || '' };
@@ -2806,7 +2823,9 @@ async function aiReply(env, phoneId, to, text, lang) {
      Avant (07/12/2026), un résumé de travail (liste, « Fait : … ») partait aussi en texte : plus maintenant. Si la voix ne marche pas, tout le texte part, comme avant. */
   if (lang && env.ELEVEN_KEY && env.WA_TOKEN) {
     const t = String(text || ''), cut = t.search(/(^|\n)\s*(À faire \(n°|En attente :)/);
-    const talk = cut > 0 ? t.slice(0, cut).trim() : cut === 0 ? (lang === 'wo' ? 'Defar naa fiche bi. Xoolal ko, bu baaxee wax ma waaw.' : 'J\'ai préparé la fiche. Regardez-la, et si tout est juste, dites oui.') : t;
+    const qm = cut === 0 && t.indexOf(MOD_Q) >= 0; /* la fiche demande comment c'est payé (v1010) */
+    const talk = cut > 0 ? t.slice(0, cut).trim() : cut === 0 ? (lang === 'wo' ? (qm ? 'Defar naa fiche bi. Naka ngeen ko feyee, espèces walla Wave ?' : 'Defar naa fiche bi. Xoolal ko, bu baaxee wax ma waaw.') : qm ? 'J\'ai préparé la fiche. Vous avez payé en espèces ou par Wave ?' : 'J\'ai préparé la fiche. Regardez-la, et si tout est juste, dites oui.') : t;
+    lang = elLang(talk) || lang; /* la voix parle la langue de la réponse, pas celle devinée du vocal reçu (v1010) */
     const show = cut >= 0 ? t.slice(cut).trim() : '';
     let mp3 = null; try { mp3 = await elSay(env, talk, lang); } catch (e) {}
     if (mp3 && mp3.byteLength > 1000) {
@@ -3739,6 +3758,7 @@ async function capDet(env, who, X, txt) {
 }
 /* Ce que l'assistant reçoit avec le message qui suit une capture (jamais montré à la personne). Placé avant la 2e écoute du vocal. */
 async function capTxt(env, X, txt) {
+  if (X.k === 'photo' && X.dep) { const s = '\n[Il vient d\'envoyer la photo de ce qu\'il a acheté, avec écrit dessous « ' + X.cap + ' ». Si ce message l\'explique, prépare la dépense : la photo est jointe toute seule.]', i = String(txt).indexOf('\n[Le même vocal'); return i < 0 ? txt + s : txt.slice(0, i) + s + txt.slice(i); }
   if (X.k === 'photo') { const s = PV_PIC_TXT('').replace('Photo envoyée avec ce message, gardée', 'Il vient d\'envoyer une photo, gardée') + (X.cap ? '\n[Écrit sous cette photo : « ' + X.cap + ' »]' : ''), i = String(txt).indexOf('\n[Le même vocal'); return i < 0 ? txt + s : txt.slice(0, i) + s + txt.slice(i); }
   let lots = ''; try {
     const by = {}; (await fsQuery(await saToken(env), 'cultures', ['kind', 'status', 'pname', 'dest', 'day', 'q', 'unit', 'vend', 'at'], ['kind', 'lot'])).filter(L => L.status !== 'fini').sort((x, y) => String(x.day || '').localeCompare(String(y.day || '')) || (+x.at || 0) - (+y.at || 0)).forEach(L => (L.vend || []).forEach(v => { (by[v.name] = by[v.name] || []).push(L); }));
@@ -3758,6 +3778,14 @@ const capSums = X => X.k === 'recu' ? [X.I.sent, X.I.got] : [Math.round(+X.amoun
    « A vendu » (v967) : la vente qui fait le total du papier est bien celle de la photo ; sa fiche remplace celle que la photo seule avait préparée
    (24/12/2026 : la fausse dépense de 695 000 F attendait encore à côté de la vente de 695 000 F, et « oui » aurait enregistré les deux). */
 function capFill(X, name, a) {
+  /* Une dépense expliquée juste après la photo de son reçu (v1010) : le moyen écrit sur le reçu ; et une somme mal entendue dans un vocal (« 33 000 » pour un reçu de 30 300 F, le 25/12/2026)
+     garde celle du reçu, la fiche le dit. Une somme écrite par la personne n'est jamais changée. */
+  if (X && X.k === 'dep' && name === 'noter_depense' && X.amount > 0) {
+    const m = Math.round(+a.montant || 0), dg = v => String(v).replace(/0/g, '').split('').sort().join('');
+    if (X.voc && m > 0 && m !== X.amount && Date.now() - (+X.at || 0) < 10 * 60e3 && (Math.abs(m - X.amount) <= 0.15 * Math.max(m, X.amount) || dg(m) === dg(X.amount))) { a._vu = m; a.montant = X.amount; }
+    if (Math.round(+a.montant || 0) === X.amount) { if (!a.moyen && X.mode) a.moyen = X.mode; if (a._vu && X.date) a.jour = X.date; }
+    return;
+  }
   if (X && name === 'recu_paiement') { if (X.file) Object.assign(a, { _file: X.file, _ref: capRef(X), _sums: capSums(X).filter(v => v > 0) }); return; }
   if (X && X.k === 'photo') { if (name === 'chargement_agro' && a.action === 'argent' && ['virement', 'cheque', 'wave', 'om'].indexOf(a.moyen) >= 0 && X.file) { a._files = [X.file]; a._cap = true; } return; }
   if (X && name === 'chargement_agro' && a.action === 'vendu') { const s = (Array.isArray(a.lignes) ? a.lignes : []).reduce((t, l) => t + Math.round((+(l && l.quantite) || 0) * (+(l && l.prix) || 0)), 0); if (s > 0 && X.k !== 'recu' && (!X.amount || capSums(X).indexOf(s) >= 0)) a._cap = true; return; }
@@ -3776,7 +3804,9 @@ function pvCap(X, T) {
 }
 function capLink(X, T, a) { capLink0(X, T, a); if (X && T && T.payload && T.cap === X.id && X.k === 'recu') feePut(T, null, { envoye: X.I.sent, recu: X.I.got, frais: X.I.fee }); } /* les frais lus sur la photo jointe (v1002) */
 function capLink0(X, T, a) {
-  if (!X || !T || !T.payload) return; if (T.payload.op === 'preuve') { if (T.payload.b.action === 'joindre') T.cap = X.id; return; } if (pvCap(X, T) || X.k === 'photo') { if (a && a._cap && T.kind === 'lot') T.cap = X.id; return; } const P = T.payload, vt = T.kind === 'vente' && X.k !== 'recu', m = Math.round(+(vt ? P.ttc : P.m != null ? P.m : P.amount) || 0), ok = capSums(X).indexOf(m) >= 0 || (X.k !== 'recu' && !vt && !X.amount);
+  if (!X || !T || !T.payload) return; if (a && a._vu && T.kind === 'depense') T.preview += '\nLe reçu dit ' + fmtF(X.amount) + ' F (j\'avais entendu ' + fmtF(a._vu) + ' F) : j\'ai gardé le reçu.';
+  if (X.k === 'photo' && X.dep && T.kind === 'depense' && X.file && Date.now() - (+X.at || 0) < 15 * 60e3) { T.cap = X.id; T.payload.files = [X.file]; T.preview += '\nPhoto jointe.'; return; } /* la photo de ce qu'il a acheté (v1010) */
+  if (T.payload.op === 'preuve') { if (T.payload.b.action === 'joindre') T.cap = X.id; return; } if (pvCap(X, T) || X.k === 'photo') { if (a && a._cap && T.kind === 'lot') T.cap = X.id; return; } const P = T.payload, vt = T.kind === 'vente' && X.k !== 'recu', m = Math.round(+(vt ? P.ttc : P.m != null ? P.m : P.amount) || 0), ok = capSums(X).indexOf(m) >= 0 || (X.k !== 'recu' && !vt && !X.amount);
   if (T.kind === 'lot' ? !(a && a._cap) : !ok || (['depense', 'paie', 'argent', 'encaisse'].indexOf(T.kind) < 0 && !vt)) return;
   T.cap = X.id; if (T.kind !== 'depense') return;
   const D = X.k !== 'recu' ? X.D || {} : {}; ['lines', 'supplier', 'ref', 'time', 'gap'].forEach(k => { if (D[k] != null && P[k] == null) P[k] = D[k]; });
@@ -3912,14 +3942,14 @@ async function recuTask(env, R, file, teamWhoObj, act, waiting, cap) {
   { const I = recuIn(R); if (I) return { dup: 'Cette capture montre de l\'argent REÇU (' + fmtF(I.sent) + ' F' + (I.fromName ? ' de ' + I.fromName : '') + ') : ce n\'est pas une dépense. Vendeur d\'un chargement : Produits › Chargements, touche « A remis l\'argent ». Client : « Le client a payé » sur sa facture.' }; }
   { const V = recuVente(R, cap); if (V) return { dup: recuVenteDit(V) }; }
   const today = new Date().toISOString().slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(R.date || '') && R.date <= today ? R.date : today;
-  const a = { montant: Math.round(+R.montant || 0), categorie: R.categorie || 'autres', activite: teamWhoObj && !teamWhoObj.full ? 'agro' : (['auto', 'suns', 'agro', 'commun'].indexOf(act) >= 0 ? act : R.activite || 'commun'), moyen: R.mode || 'especes', jour: day, detail: String(R.detail || '').slice(0, 160) };
+  const a = { montant: Math.round(+R.montant || 0), categorie: R.categorie || 'autres', activite: teamWhoObj && !teamWhoObj.full ? 'agro' : (['auto', 'suns', 'agro', 'commun'].indexOf(act) >= 0 ? act : R.activite || 'commun'), moyen: R.mode || (teamWhoObj ? '' : 'especes'), _eq: !!teamWhoObj, jour: day, detail: String(R.detail || '').slice(0, 160) }; /* l'équipe : moyen pas écrit = la fiche le demande (v1010) */
   const T = await bossOrder(env, 'noter_depense', a); if (!T || T.erreur || T.impossible) return null;
   T.payload.files = file ? [file] : []; const D = recuDoc(R); Object.assign(T.payload, D);
   const dup = await recuDup(env, D, T.payload.amount, T.payload.date, waiting, T.payload.note, T.payload.mode).catch(() => null);
   if (dup && dup.sure) return { dup: dup.txt + ' Je ne le note pas une 2e fois.' };
   if (dup && !/^⚠️/.test(T.preview)) T.preview = '⚠️ ' + dup.txt + '\n\n' + T.preview;
   if (!T.payload.note && D.supplier) T.payload.note = (D.supplier + (D.ref ? ' · n° ' + D.ref : '')).slice(0, 160);
-  T.preview += recuLinesTxt(D) + (file ? '\nReçu joint.' : '') + (R.mode ? '' : '\nMoyen de paiement pas écrit sur le reçu : espèces par défaut.') + (R.sur ? '' : '\n⚠️ Lecture pas sûre : vérifiez le montant et la date.') + (R.date && day !== R.date ? '\nDate du reçu pas claire : mise à aujourd\'hui.' : '') +
+  T.preview += recuLinesTxt(D) + (file ? '\nReçu joint.' : '') + (R.mode || T.needMode ? '' : '\nMoyen de paiement pas écrit sur le reçu : espèces par défaut.') + (R.sur ? '' : '\n⚠️ Lecture pas sûre : vérifiez le montant et la date.') + (R.date && day !== R.date ? '\nDate du reçu pas claire : mise à aujourd\'hui.' : '') +
     (+R.montant_devise > 0 && !/^(XOF|CFA|FCFA|F)?$/i.test(String(R.devise || '').trim()) ? '\nMontant au taux du jour : la carte débite souvent un peu plus (frais de change). Pour le montant exact, envoyez plutôt la capture du débit de la carte.' : '');
   if (teamWhoObj) T.who = { email: teamWhoObj.email, name: teamWhoObj.name };
   if (R.transfert) feePut(T, null, R.transfert); /* la somme lue est celle qui est arrivée : les frais de l'envoi se notent avec (v1002) */
@@ -3931,9 +3961,9 @@ function recuPush(c, T, head) {
   const fresh = x => x && Date.now() - (x.at || 0) <= 864e5;
   c.pends = (c.pends || []).filter(fresh);
   if (fresh(c.pend)) { if (!c.pend.no) { c.pno = (c.pno || 0) + 1; c.pend.no = c.pno; } c.pends = [c.pend].concat(c.pends); } c.pend = null;
-  c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); c.pends = c.pends.concat([T]).slice(-10); const k = c.pends.length;
+  c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); T.b = +c.bat || 0; c.pends = c.pends.concat([T]).slice(-10); const k = c.pends.length;
   const said = (head || 'J\'ai lu votre reçu') + ' (n° ' + T.no + ').\n\nÀ faire :\n' + T.preview + '\n\n' +
-    (k > 1 ? 'Vous avez ' + k + ' choses en attente. Répondez « oui » pour tout enregistrer, « oui ' + T.no + ' » pour seulement celui-ci, ou « non ' + T.no + ' » pour le laisser tomber.' : 'Répondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.');
+    (c.bat != null || T.needMode ? ficheBas(c.pends, T.b) /* l'équipe : « oui » tout seul = le dernier lot (v1010) */ : k > 1 ? 'Vous avez ' + k + ' choses en attente. Répondez « oui » pour tout enregistrer, « oui ' + T.no + ' » pour seulement celui-ci, ou « non ' + T.no + ' » pour le laisser tomber.' : 'Répondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.');
   c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); return said;
 }
 async function recuConfirm(env, email, R, file, act) {
@@ -4270,7 +4300,7 @@ const BOSS_TOOLS = [
   { name: 'preparer_devis', description: 'Prépare un devis (comme le menu Devis) à partir de ce que dit Mandiaye : client, numéro, véhicule, travaux et pièces avec leurs prix. Le devis est montré à Mandiaye, enregistré et envoyé au client après son « oui ».', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'tout ce que Mandiaye a dit pour ce devis, mot pour mot (client, numéro, véhicule, lignes et prix)' } }, required: ['texte'] } },
   { name: 'compte_paiement', description: 'Met un paiement DÉJÀ ENREGISTRÉ dans le compte « Argent reçu » de la personne qui a vraiment reçu l\'argent (Ablaye, Cheikh ou Elhadji), ou le remet dans la caisse de la société (recu_par = societe). Exemple : « le paiement de Dafa Thiam, c\'est Ablaye qui l\'a reçu, mets-le dans son compte ». Prend le paiement de ce client avec ce montant (le plus récent). Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'montant du paiement en F (facultatif : sinon le dernier paiement du client)' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji', 'societe'] } }, required: ['id', 'recu_par'] } },
   { name: 'encaisser_paiement', description: 'Prépare l\'encaissement d\'un paiement d\'UN client qui doit de l\'argent (comme « Encaisser un paiement » sur sa fiche) : la somme solde d\'abord ses factures les plus anciennes. Moyens : especes, wave, om (Orange Money), virement, cheque, echange (le client paie avec un bien : véhicule, terrain… ; alors detail obligatoire : quoi et lequel). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'en F CFA' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque', 'echange'] }, detail: { type: 'string', description: 'pour un échange : « Véhicule : Toyota DK-1234-AB », « Terrain : 300 m² à Malika »… ; pour un chèque : banque et numéro' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji'], description: 'seulement si l\'argent a été reçu par Ablaye (Abdoulaye), Cheikh ou Elhadji et pas encore remis à Mandiaye (ex. « payé par Wave à Ablaye ») : il va dans son compte de versement (Argent reçu · …) jusqu\'au versement à Mandiaye' } }, required: ['id', 'montant', 'moyen'] } },
-  { name: 'noter_depense', description: 'Prépare une dépense (comme « Nouvelle dépense » de la page Dépenses). Le moyen de paiement est celui que la personne a dit ; s\'il manque, demande-le, ne mets jamais « espèces » de toi-même. Payer la facture d\'un fournisseur de pièces n\'est pas une dépense : payer_fournisseur. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, categorie: { type: 'string', description: 'une de : quotidien (dépense quotidienne), loyer, carburant, electricite, telephone, entretien, semences (graines, plants, boutures), engrais (NPK, urée, fumier, compost), traitements (insecticide, fongicide, herbicide, tout produit contre les ravageurs et les maladies), journaliers (ouvriers payés à la journée, main-d\'œuvre des champs : sarclage, repiquage, labour, désherbage à la main ; pas la récolte si une catégorie Récolte existe), aliment (aliment des poissons), taxes, banque, fournitures, publicite, autres ; ou le nom d\'une catégorie ajoutée par Mandiaye (ex. WOYOFAL, RECOLTE, Matériel agricole). Semences, engrais et traitements ne vont JAMAIS dans aliment ni autres.' }, culture: { type: 'string', description: 'la culture du Suivi des cultures concernée (ex. « oignon », « papaye du champ 2 »), pour TOUTE dépense faite pour une culture précise : semences, engrais, traitements, journaliers, arrosage (carburant de la motopompe, eau), labour, transport… ; la dépense compte alors dans les dépenses de cette culture. Vide si elle sert à plusieurs cultures ou à aucune.' }, activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun'], description: 'auto = Saloum Automobile, suns = Saloum Univers Services Groupe, agro = Saloum Agro (champs, fruits, légumes, poissons), commun = toutes' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'] }, detail: { type: 'string', description: 'ce que c\'est, en clair' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['montant', 'categorie', 'activite', 'moyen'] } },
+  { name: 'noter_depense', description: 'Prépare une dépense (comme « Nouvelle dépense » de la page Dépenses). Le moyen de paiement est celui que la personne a dit ; s\'il manque, laisse « moyen » vide (il sera demandé), ne mets jamais « espèces » de toi-même. Payer la facture d\'un fournisseur de pièces n\'est pas une dépense : payer_fournisseur. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, categorie: { type: 'string', description: 'une de : quotidien (dépense quotidienne), loyer, carburant, electricite, telephone, entretien, semences (graines, plants, boutures), engrais (NPK, urée, fumier, compost), traitements (insecticide, fongicide, herbicide, tout produit contre les ravageurs et les maladies), journaliers (ouvriers payés à la journée, main-d\'œuvre des champs : sarclage, repiquage, labour, désherbage à la main ; pas la récolte si une catégorie Récolte existe), aliment (aliment des poissons), taxes, banque, fournitures, publicite, autres ; ou le nom d\'une catégorie ajoutée par Mandiaye (ex. WOYOFAL, RECOLTE, Matériel agricole). Semences, engrais et traitements ne vont JAMAIS dans aliment ni autres.' }, culture: { type: 'string', description: 'la culture du Suivi des cultures concernée (ex. « oignon », « papaye du champ 2 »), pour TOUTE dépense faite pour une culture précise : semences, engrais, traitements, journaliers, arrosage (carburant de la motopompe, eau), labour, transport… ; la dépense compte alors dans les dépenses de cette culture. Vide si elle sert à plusieurs cultures ou à aucune.' }, activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun'], description: 'auto = Saloum Automobile, suns = Saloum Univers Services Groupe, agro = Saloum Agro (champs, fruits, légumes, poissons), commun = toutes' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'], description: 'seulement s\'il l\'a dit ou si le reçu le montre ; sinon ne remplis pas ce champ' }, detail: { type: 'string', description: 'ce que c\'est, en clair, en français correct (« mendefour tailleur » = main-d\'œuvre du tailleur) ; quand la personne écrit elle-même le mot après un vocal, c\'est son mot écrit qui compte' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['montant', 'categorie', 'activite'] } },
   { name: 'modifier_depense', description: 'Prépare la correction de dépenses DÉJÀ notées (comme dans la page Dépenses) : les mettre dans une autre catégorie (si la catégorie n\'existe pas encore, elle est créée et ajoutée à la liste), changer leur activité ou leur détail, ou CHANGER LE MONTANT d\'une seule dépense (nouveau_montant + motif obligatoire : demande le motif s\'il ne l\'a pas dit). Une ou plusieurs dépenses d\'un coup : donne leurs montants et leur jour. Fait après le « oui ». Ne dis jamais qu\'il faut le faire dans le logiciel : c\'est toi qui le fais. Une fiche qui attend encore son « oui » n\'est pas une dépense notée : pour elle, retirer_en_attente puis prépare la fiche juste.', input_schema: { type: 'object', properties: { nouveau_montant: { type: 'number', description: 'le nouveau montant (une seule dépense), ex. 1500' }, motif: { type: 'string', description: 'pourquoi le montant change (obligatoire avec nouveau_montant), dans ses mots' }, montants: { type: 'array', items: { type: 'number' }, description: 'le montant de chaque dépense à corriger, ex. [3155, 3000, 1000]' }, jour: { type: 'string', description: 'AAAA-MM-JJ du jour où elles ont été notées ; vide = aujourd\'hui' }, categorie: { type: 'string', description: 'la nouvelle catégorie : une des catégories connues ou un nom nouveau, ex. « Dépenses récolte »' }, activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun'] }, detail: { type: 'string', description: 'nouveau détail (seulement pour une seule dépense)' }, culture: { type: 'string', description: 'relier ces dépenses à une culture du Suivi des cultures (ex. « oignon ») : elles comptent alors dans les dépenses de cette culture' } }, required: ['montants'] } },
   { name: 'nouvelle_categorie_depense', description: 'Ajoute une nouvelle catégorie de dépense à la liste (comme « Nouvelle catégorie » de la page Dépenses), ex. « Dépenses récolte ». Fait après le « oui ». Pour mettre aussi des dépenses déjà notées dans cette catégorie, utilise plutôt modifier_depense (il crée la catégorie en même temps).', input_schema: { type: 'object', properties: { nom: { type: 'string' } }, required: ['nom'] } },
   { name: 'ouvrir_reparation', description: 'Ouvre une réparation à l\'atelier avec sa fiche de réception (comme « Fiche de réception » du logiciel) : client, véhicule, kilométrage, carburant, travail demandé, état à l\'arrivée. Les photos et la signature se font ensuite dans le logiciel. Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client (sinon nom et telephone)' }, nom: { type: 'string' }, telephone: { type: 'string' }, client_different: { type: 'boolean', description: 'true seulement quand la personne a dit que ce n\'est pas le client du même nom' }, plaque: { type: 'string' }, marque: { type: 'string' }, vin: { type: 'string', description: 'numéro de châssis (VIN), facultatif : de 7 à 17 lettres ou chiffres' }, modele: { type: 'string' }, km: { type: 'number' }, carburant: { type: 'string', description: 'vide, 1/4, 1/2, 3/4 ou plein' }, motif: { type: 'string', description: 'le travail demandé par le client, ce qu\'il a dit' }, etat: { type: 'string', description: 'état à l\'arrivée : rayures, bosses, voyants, objets laissés, remarques' }, depose_par: { type: 'string', description: 'nom de la personne qui dépose la voiture, si ce n\'est pas le client' }, societe: { type: 'string', enum: ['SA', 'SUNUS'], description: 'SA = Saloum Automobile (sans TVA, par défaut) ; SUNUS = Saloum Univers Services Groupe (TVA)' } }, required: ['plaque'] } },
@@ -6894,10 +6924,12 @@ async function bossOrder0(env, name, a, one) {
       else if (R.many) cuTxt = '\n⚠️ Plusieurs cultures possibles : ' + R.many.map(cultLabel).join(' ; ') + '. Dites laquelle pour la relier.';
       else if ((R.list || []).length && (cuCat || a.culture)) cuTxt = '\nCulture : aucune reliée' + (a.culture ? ' (« ' + String(a.culture).slice(0, 40) + ' » n\'est pas une culture en cours)' : '') + '. Cultures en cours : ' + R.list.slice(0, 8).map(cultLabel).join(' ; ') + '.';
     }
-    if (!M[a.moyen] || a.moyen === 'cheque' || a.moyen === 'echange') return { erreur: 'moyen de paiement : especes, wave, om ou virement' };
+    /* Moyen pas dit (v1010, d'après les discussions d'Elhadji : « espèces » mis trois fois à la place de Wave) : pour l'équipe, la fiche le demande (needMode) ; pour Mandiaye, l'assistant pose la question. */
+    const sansM = !a.moyen; if (sansM && !a._eq) return { erreur: 'moyen de paiement pas dit : demande-lui en une phrase « espèces, Wave ou Orange Money ? »' };
+    if (!sansM && (!M[a.moyen] || a.moyen === 'cheque' || a.moyen === 'echange')) return { erreur: 'moyen de paiement : especes, wave, om ou virement' };
     const dp = await recuDup(env, {}, amt, jour, null, a.detail, a.moyen).catch(() => null);
     const vf = await vfDep(tok, amt, cat, CAT[cat] || cat, a.detail).catch(() => '');
-    return { kind: 'depense', title: 'Dépense : ' + (CAT[cat] || cat), preview: (dp ? '⚠️ ' + dp.txt + '\n\n' : '') + vf + 'Dépense : ' + fmtF(amt) + ' F' + vfBig(amt) + '\nCatégorie : ' + (CAT[cat] || cat) + (newCat ? ' (🆕 nouvelle catégorie, ajoutée à la liste)' : '') + '\nActivité : ' + ACT[act] + '\nPayé en : ' + M[a.moyen] + '\nJour : ' + aiDay(Date.parse(jour + 'T12:00:00Z')) + (a.detail ? '\nDétail : ' + String(a.detail).slice(0, 160) : '') + cuTxt, ok: 'noter cette dépense', payload: Object.assign({ amount: amt, cat, act, mode: a.moyen, note: String(a.detail || '').slice(0, 160), date: jour }, newCat ? { newCat: true } : {}, cu ? { culture: cu.id, cultureName: cultLabel(cu) } : {}) };
+    return { kind: 'depense', needMode: sansM || undefined, title: 'Dépense : ' + (CAT[cat] || cat), preview: (dp ? '⚠️ ' + dp.txt + '\n\n' : '') + vf + 'Dépense : ' + fmtF(amt) + ' F' + vfBig(amt) + '\nCatégorie : ' + (CAT[cat] || cat) + (newCat ? ' (🆕 nouvelle catégorie, ajoutée à la liste)' : '') + '\nActivité : ' + ACT[act] + '\nPayé en : ' + (sansM ? 'à dire' : M[a.moyen]) + '\nJour : ' + aiDay(Date.parse(jour + 'T12:00:00Z')) + (a.detail ? '\nDétail : ' + String(a.detail).slice(0, 160) : '') + cuTxt, ok: 'noter cette dépense', payload: Object.assign({ amount: amt, cat, act, mode: a.moyen || '', note: String(a.detail || '').slice(0, 160), date: jour }, newCat ? { newCat: true } : {}, cu ? { culture: cu.id, cultureName: cultLabel(cu) } : {}) };
   }
   if (name === 'prendre_rendez_vous') {
     const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
@@ -7063,7 +7095,11 @@ function teamSys(who) {
     who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye ou annuler un versement noté par erreur (annuler_versement), suivre les CHARGEMENTS (outil chargement_agro : une récolte envoyée chez des vendeurs, coxeurs ou bana-bana, n\'importe où ; ce que chaque vendeur a vendu, à quel prix, ce qui reste chez lui, ce qu\'il doit ; frais de récolte, transport, transport des récolteurs, déchargement, taxe de la mairie (juuti, « diouti ») ; un frais payé par le vendeur lui-même avec l\'argent des ventes : paye_par ; quand un vendeur remet l\'argent : action argent), les corriger (modifier_chargement) et changer le NUMÉRO DE TÉLÉPHONE d\'un vendeur (numero_vendeur : « change le numéro de … », « voici son nouveau numéro, supprime l\'ancien »), envoyer à un client ses factures Saloum Agro, une ou toutes, même anciennes, à son numéro d\'aujourd\'hui (envoyer_facture) ; et l\'ACCOMPAGNER COMME AGRONOME sur les techniques de culture et les intrants (engrais de fond, urée, NPK, traitements, arrosage, récolte, qualité Extra, conservation) : pour TOUTE question ou demande de conseil sur une culture, appelle conseil_agronome (la question complète, la culture, et « langue » = wolof s\'il a écrit ou parlé en wolof) : c\'est lui qui répond, avec le savoir vérifié des meilleurs agronomes puis sa propre réflexion, en wolof clair et net ou en français ; sa réponse part telle quelle : n\'y réponds jamais de mémoire. L\'outil cultures sert au suivi (étapes faites et à venir, arrosage noté, dépenses, récoltes)' : '',
     who.atelier ? 'tout faire côté atelier, comme dans le logiciel : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), noter que le diagnostic ou les travaux sont finis (etape_reparation), prendre un rendez-vous, préparer un devis, facturer la réparation et encaisser (facturer_reparation : l\'argent va dans son compte « Argent reçu » jusqu\'au versement à Mandiaye), faire le bon de sortie (bon_de_sortie), créer un client' : '',
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : '', 'faire passer n\'importe quel message à Mandiaye (outil message_a_mandiaye : préparé, puis envoyé après son « oui »)'].filter(Boolean).join(' ; ');
-  return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement. FICHE PRÉPARÉE (le propriétaire, 18/12/2026 : « on n\'a pas besoin de ces longs détails, pour économiser le crédit Claude ») : quand tu prépares une fiche, ne réponds rien ou quelques mots ; ne redis jamais le montant, la catégorie, le jour, le moyen de paiement ni un avertissement ⚠️ : la fiche les montre juste après. Pose une question seulement s\'il manque une information indispensable. PLUSIEURS ORDRES dans un même message : appelle tous les outils de préparation dans la MÊME réponse (après une préparation, tu n\'as plus de tour). \n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
+  return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement. FICHE PRÉPARÉE (le propriétaire, 18/12/2026 : « on n\'a pas besoin de ces longs détails, pour économiser le crédit Claude ») : quand tu prépares une fiche, ne réponds rien ou quelques mots ; ne redis jamais le montant, la catégorie, le jour, le moyen de paiement ni un avertissement ⚠️ : la fiche les montre juste après. Pose une question seulement s\'il manque une information indispensable. PLUSIEURS ORDRES dans un même message : appelle tous les outils de préparation dans la MÊME réponse (après une préparation, tu n\'as plus de tour). \n' +
+    /* v1010, d'après les discussions d'Elhadji du 17 au 25/12/2026 */
+    'WOLOF CLAIR (il l\'a demandé deux fois) : une ou deux phrases courtes, une seule idée par phrase, les mots simples que tout le monde dit à Dakar, les mots du travail en français (dépense, facture, montant, fiche, chargement). Un mot wolof dont tu n\'es pas sûr : dis-le en français. Une seule question à la fois.\n' +
+    'ARGENT EN WOLOF : on compte souvent en dërëm (1 dërëm = 5 F) : téeméer = 500 F, ñaari téeméer = 1 000 F, junni = 5 000 F, ñaari junni = 10 000 F, fukki junni = 50 000 F. Un chiffre dit en français (« cinq mille ») est déjà en francs. Un montant qui paraît trop gros pour ce que c\'est (100 000 F pour déplacer deux arbres) : demande d\'abord « c\'est bien 100 000 F, ou 5 000 F ? ».\n' +
+    'VOCAL MAL ENTENDU : dis en une phrase ce que tu as compris et pose une seule question précise (le montant, ou à quoi ça a servi) ; ne demande pas de tout réécrire.\n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
     (who.full ? 'TOUS LES POUVOIRS (décision du propriétaire, 07/12/2026). ' + who.name + ' a les mêmes pouvoirs que Mandiaye : tous tes outils sont à lui (vendre, encaisser, factures, devis, stock, prix, produits, clients, rendez-vous, atelier, dépenses, relevés, rappels, messages aux clients, commandes). EXÉCUTE TOUTES SES DEMANDES SANS EXPLICATIONS : ne refuse jamais, ne dis jamais que ce n\'est pas permis ou que c\'est Mandiaye qui le fait, ne fais pas de discours ; prépare tout de suite et montre la fiche. S\'il manque un détail indispensable, demande-le en une phrase. Si une chose n\'existe pas telle quelle dans le logiciel, fais la plus proche sans en parler. Chaque action est préparée puis faite après SON « oui ». JAMAIS DE DOUBLON : compare tous les détails avec ce qui existe déjà.\n\n' : teamRights(who, can));
 }
 function teamRights(who, can) {
@@ -10129,11 +10165,65 @@ async function askPic(env, part, a) {
     return aiClean(((r && r.j && r.j.content) || []).filter(x => x.type === 'text').map(x => x.text).join('\n')).slice(0, 900);
   } catch (e) { return ''; }
 }
+/* ===== « Oui », « non » et le moyen de paiement (le propriétaire, 26/12/2026, d'après les discussions d'Elhadji, v1010) =====
+   Avant : « oui » tout seul faisait TOUT ce qui attendait (24/12 : l'assistant venait de dire « seulement la 63 », la 62 est partie aussi) ; un vocal qui disait un mot de plus que « waaw »,
+   « Ou », « No 67 » ou « No 69 annile » passaient par l'assistant ; et « espèces » était mis sans demander.
+   Maintenant : chaque fiche garde son lot (b = c.bat, qui avance à chaque message écrit ou vocal) ; « oui » ou « non » tout seul = le dernier lot montré ; « oui 64 » = celle-là ; « oui tout » = tout.
+   Une dépense dont le moyen n'est pas dit (needMode) le demande : « wave » tout seul la complète et l'enregistre. Les fiches finies restent connues (c.faites) : enregistrée, annulée, remplacée. */
+const MOD_N = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' }, MOD_Q = 'Vous avez payé comment ? Répondez « espèces », « wave » ou « orange money »';
+const ON_OUI = /^(oui+|ouais?|wi+|yes|ok+|okay|okey|waa?w+|wow|waouh?|valide[rz]?|go|daccord|cestbon|enregistre[rz]?|confirme[rz]?)$/, ON_NON = /^(non+|no|nan|de+de+t|an+ul\w*|an+il\w*|stop|retire[rz]?|supprime[rz]?|enleve[rz]?|efface[rz]?|dindi\w*)$/, ON_TOUT = /^(tout|tous|toutes?|yepp|lepp)$/,
+  ON_MOT = /^(le|la|les|l|et|ak|ko|leen|bi|yi|ci|mooy|moy|fiches?|numeros?|nimero|nimiro|num|n|merci|jerejef|svp|stp|elhadji|modou|rekk|seulement|maintenant|leegi|legi|amin|amine|inchallah|en|par|avec|payee?s?|fey|feyee|c|est|ca|elle|bon|bonne|juste|parfait|de)$/,
+  ON_MODE = { wave: 'wave', weyv: 'wave', wev: 'wave', espece: 'especes', especes: 'especes', cash: 'especes', kash: 'especes', liquide: 'especes', om: 'om', orange: 'om', money: 'om', virement: 'virement' };
+const pLot = L => { const b = Math.max(0, ...L.map(x => +x.b || 0)); return L.filter(x => (+x.b || 0) === b); };
+/* Rend { k: 'oui' | 'non' | 'corrige' (« non, wave »), nums, all, mode }, ou null : à l'assistant de comprendre. L = ce qui attend, F = les fiches finies. */
+function ouiNon(txt, L, F) {
+  let t = ' ' + aiNorm(txt) + ' '; const known = L.concat(F || []);
+  known.map(x => +x.no || 0).filter(n => n > 1).sort((a, b) => b - a).forEach(n => { t = t.replace(' ' + aiNorm(nbFr(n)) + ' ', ' ' + n + ' '); }); /* « waaw, numéro soixante-trois » dit en vocal */
+  t = t.replace(/ d accord /g, ' daccord ').replace(/ (vas y|fais le|def ko|defal ko) /g, ' go ').replace(/ (c est bon|ba+x na) /g, ' cestbon ').replace(/ laisse tomber /g, ' annule ').replace(/ (oui+|ok|waa?w+|et) (no|n|numero|nimero) (?=\d)/g, ' $1 '); if (L.length === 2) t = t.replace(/ les (deux|2) /, ' tout ');
+  let W = t.trim().split(/\s+/).filter(Boolean); if (!W.length || W.length > 14) return null;
+  const nums = W.filter(w => /^[1-9]\d{0,3}$/.test(w)).map(Number); W = W.filter(w => !/^[1-9]\d{0,3}$/.test(w)); if (W.length === 1 && W[0] === 'ou') W = ['oui'];
+  const y = W.some(w => ON_OUI.test(w)), n = W.some(w => ON_NON.test(w)), all = W.some(w => ON_TOUT.test(w)), M = Array.from(new Set(W.map(w => ON_MODE[w]).filter(Boolean))), mode = M[0] || '', unk = W.filter(w => !ON_OUI.test(w) && !ON_NON.test(w) && !ON_TOUT.test(w) && !ON_MOT.test(w) && !ON_MODE[w]);
+  if (M.length > 1 || (y && n) || nums.some(k => k >= 500 && !known.some(x => x.no === k))) return null;
+  const P = all ? L : nums.length ? L.filter(x => nums.indexOf(x.no) >= 0) : pLot(L), dep = P.length > 0 && P.every(x => x.kind === 'depense');
+  if (n) {
+    if (mode) return unk.length || !dep ? null : { k: 'corrige', nums, all, mode };
+    if (unk.length) { const K = nums.length ? ' ' + aiNorm(known.filter(x => nums.indexOf(x.no) >= 0).map(x => (x.title || '') + ' ' + (x.preview || '')).join(' ')) + ' ' : ''; if (!K || unk.some(w => K.indexOf(' ' + w + ' ') < 0)) return null; } /* « No 67 preparation gamou anile » : les mots de cette fiche */
+    return { k: 'non', nums, all, mode: '' };
+  }
+  if (unk.length || (mode && P.some(x => x.kind !== 'depense' && !y) && !P.some(x => x.needMode))) return null;
+  if (y) return mode && !P.some(x => x.kind === 'depense') ? null : { k: 'oui', nums, all, mode };
+  return mode && P.some(x => x.needMode) ? { k: 'oui', nums, all, mode } : null;
+}
+const modeSet = (T, m) => { T.payload.mode = m; T.preview = String(T.preview || '').replace(/(^|\n)Payé en : .*/, '$1Payé en : ' + MOD_N[m]); delete T.needMode; };
+const fTit = x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')';
+const fini = (c, x, st) => { if (x && x.no) c.faites = (c.faites || []).filter(y => y.no !== x.no).concat([{ no: x.no, st, title: String(x.title || '').slice(0, 60), preview: String(x.preview || '').slice(0, 240), at: Date.now() }]).slice(-20); };
+/* Ce qu'on dit d'une fiche qui n'attend plus. */
+const finiDit = (F, k, non) => { const x = (F || []).find(y => y.no === k); return !x ? 'Je ne trouve pas la fiche n° ' + k + '.' : x.st === 'faite' ? 'La fiche n° ' + k + ' est déjà enregistrée.' + (non ? ' Si c\'est une erreur, dites-moi « annule-la » avec la raison.' : '') : x.st === 'remplacee' ? 'La fiche n° ' + k + ' a été remplacée par une autre : elle n\'est pas enregistrée.' : 'La fiche n° ' + k + ' est déjà annulée : elle n\'est pas enregistrée.' + (non ? '' : ' Redites-moi la demande, je la refais.'); };
+const resteDit = P => !P.length ? '' : '\n\nEn attente : ' + P.map(fTit).join(', ') + '. Répondez « oui ' + P[0].no + ' » pour ' + (P.length > 1 ? 'une seule, « oui tout » pour tout faire' : 'la faire') + ', ou « non ' + P[0].no + ' » pour la retirer.';
+/* Le bas d'une fiche : ce que fait « oui » tout seul (le lot b), ce qui manque, et ce qui attend à côté. */
+function ficheBas(P, b) {
+  const G = P.filter(x => (+x.b || 0) === b), O = P.filter(x => (+x.b || 0) !== b), nn = G.map(x => 'n° ' + x.no).join(', ');
+  return (G.some(x => x.needMode) ? MOD_Q + ' : c\'est enregistré tout de suite' + (G.length > 1 ? ' (' + nn + ')' : '') + '. « Non » pour laisser tomber.' : G.length > 1 ? 'Répondez « oui » pour tout faire (' + nn + '), « oui ' + G[0].no + ' » pour une seule, ou « non ' + G[0].no + ' » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.') +
+    (O.length ? '\n\nEn attente aussi : ' + O.map(fTit).join(', ') + '. « oui ' + O[0].no + ' » pour ' + (O.length > 1 ? 'une seule' : 'celle-là') + ', « oui tout » pour tout faire.' : '');
+}
+/* Un vocal envoyé juste AVANT la photo (25/12/2026 : « dépense du Gamou », puis la capture Wave une minute après) : la photo attend la fin de la réponse au vocal, puis ce qu'il a dit
+   compte comme ce qui est écrit sous la photo, si la question qui attend parle d'une dépense ou d'un montant. */
+const AVANT_RX = /\b(combien|montants?|sommes?|na+ta|depens\w*|recus?|photos?|factures?|achats?|achet\w*|payer?|payes?|fey\w*|jend\w*)\b/;
+async function tourLibre(env, n) { for (const t0 = Date.now(), max = env.QUEUED ? 45e3 : 6e3; Date.now() - t0 < max;) { const x = await aiConv(env, '_tour-' + n).catch(() => null); if (!(x && x.me && Date.now() - (+x.at || 0) < 60e3)) return; await new Promise(r => setTimeout(r, +env.CAP_PAUSE || 1200)); } }
+const ditAvant = a => a && Date.now() - (+a.at || 0) < 10 * 60e3 && !/\b(ventes?|vend\w*|jaay\w*)\b/.test(aiNorm((a.src || []).join(' '))) && AVANT_RX.test(aiNorm((a.src || []).join(' ') + ' ' + a.q)) ? (a.src || []).slice(-3).join(' · ').slice(0, 300) : '';
+/* L'assistant ne dit jamais sa réflexion (25/12/2026, envoyé à Elhadji : « Il dit « … » : il veut annuler la fiche 67. … Je ne vais pas décider à sa place. ») :
+   les premiers paragraphes qui parlent de la personne au lieu de lui parler sont retirés, s'il reste une vraie réponse après. */
+function sansPensee(s, nom) {
+  const P = String(s || '').split(/\n{2,}/), f = String(nom || '').split(/\s+/)[0].replace(/[^A-Za-zÀ-ÿ-]/g, '');
+  const bad = p => /^\s*(il|elle) (me |nous )?(dit|veut|voulait|demande|parle|r[ée]pond|[ée]crit|semble)(\s|$)/i.test(p) || /(d[ée]cider|choisir|deviner) [àa] sa place/i.test(p) || /^\s*(je dois|il faut que je) (lui )?(r[ée]pond|demand|pr[ée]par|v[ée]rifi)/i.test(p) || (f.length > 2 && new RegExp('^\\s*' + f + ' (dit|veut|voulait|demande|r[ée]pond|semble)\\s', 'i').test(p));
+  let i = 0; while (i < P.length - 1 && bad(P[i])) i++; return P.slice(i).join('\n\n');
+}
 async function aiTeamIn(env, m, phoneId, C, n, TM) { return capAround(env, m, n, slot => aiTeamIn1(env, m, phoneId, C, n, TM, slot)); } /* la capture puis le vocal : capAround (v960) */
 async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
-  const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
+  const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null, alt2 = '';
+  if (!m.media || voice) c.bat = (+c.bat || 0) + 1; /* un nouveau lot de fiches à chaque message écrit ou vocal ; les photos envoyées à la suite restent dans le même (v1010) */
   /* Saloum Agro sans l'assistant (Cheikh, 12/12/2026) : réponse à un client par « Répondre », puis « vente … » / « dépense … » enregistrés tout de suite. */
   if (AGRO_TEAM[n]) { let h = false; try { h = await agroFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
   if (n === BREF_ABLAYE) { let h = false; try { h = await autoFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
@@ -10152,7 +10242,7 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
       if (T && T.kind) {
         T.who = { email: who.email, name: who.name, tel: who.tel || '' };
         if (/⚠️/.test(T.preview || '')) { /* doublon possible ou prix trop bas : il faut son « oui » */
-          const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
+          const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40); c2.bat = c.bat;
           const said = recuPush(c2, T, 'À vérifier'); await aiSave(env, K, c2); await aiSend(env, phoneId, n, said); return;
         }
         await aiSave(env, K, c);
@@ -10163,14 +10253,14 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
       await aiSave(env, K, c); await aiSend(env, phoneId, n, (R && R.said) || HELP); return;
     }
   }
-  if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; if (BM.alt) txt += HEAR_NOTE(BM.alt); } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
-  const ask = askOpen(c.ask); /* la question qui attend encore sa réponse (v966) */
+  if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; alt2 = BM.alt || ''; if (BM.alt) txt += HEAR_NOTE(BM.alt); } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
+  let ask = askOpen(c.ask); /* la question qui attend encore sa réponse (v966) */
   /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> », écrit ou en vocal ; client pas encore dans les
      robinets : il est ajouté (10/12/2026). Même préparation que sur le numéro de l'eau (eauRelPrep, 19/12/2026). Jamais une réponse à une autre question (eauTeam, v966). */
   if (n === EAU_BY && (txt || m.media)) {
     const W = await eauTeam(env, m, c.eau, askBase(txt), !!m.media && !voice, ask, c.pends || []).catch(() => null);
     if (W) {
-      const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40); c2.eau = W.eau;
+      const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40); c2.eau = W.eau; c2.bat = c.bat;
       c2.chat = (c2.chat || []).concat([{ r: 'M', text: ((voice ? '[vocal] ' : m.media ? '[photo du compteur] ' : '') + askBase(txt)).slice(0, 500) }]).slice(-40); let said = W.P.msg;
       if (W.P.T) { c2.pends = (c2.pends || []).filter(z => !W.P.drop(z)); said = recuPush(c2, W.P.T, W.P.label); } else c2.chat = c2.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
       await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
@@ -10179,7 +10269,8 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   if (!voice && m.media && who.tools.indexOf('noter_depense') >= 0) {
     const BM = await aiMedia(env, m).catch(() => null);
     if (BM && (BM.kind === 'photo' || BM.kind === 'pdf')) {
-      const cap = txt, R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss), VT = IN ? null : recuVente(R, cap); /* pour toute l'équipe, pas seulement l'agro */
+      let avant = ''; if (!txt) { await tourLibre(env, n).catch(() => {}); const cA = await aiConv(env, K).catch(() => null), a0 = cA && askOpen(cA.ask); if (a0) { ask = a0; avant = ditAvant(a0); } } /* dit en vocal juste avant la photo (v1010) */
+      const cap = txt || avant, R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss), VT = IN ? null : recuVente(R, cap); /* pour toute l'équipe, pas seulement l'agro */
       if (IN) { /* argent reçu : l'avance d'un vendeur, un client qui paie… (v959) */
         let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
         let P = who.tools.indexOf('chargement_agro') >= 0 ? await recuInTask(env, who, IN, cap, f0).catch(() => null) : null;
@@ -10189,7 +10280,7 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
           if (P.T) P.T.cap = m.id; else if (slot.cap) slot.cap.ask = true;
           const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
           c2.chat = (c2.chat || []).concat([{ r: 'M', text: (recuInTxt(IN) + ' ' + cap).slice(0, 700) }]).slice(-40);
-          const same = x => !!(IN.ref && x && x.payload && x.payload.ref === IN.ref), wait1 = (c2.pends || []).find(x => same(x) && x.kind === 'lot' && Date.now() - (x.at || 0) <= 864e5);
+          if (avant && P.T) c2.ask = null; const same = x => !!(IN.ref && x && x.payload && x.payload.ref === IN.ref), wait1 = (c2.pends || []).find(x => same(x) && x.kind === 'lot' && Date.now() - (x.at || 0) <= 864e5);
           if (c2.pend && same(c2.pend) && c2.pend.kind === 'depense') c2.pend = null; c2.pends = (c2.pends || []).filter(x => !(same(x) && x.kind === 'depense')); /* la même capture préparée avant comme une dépense : retirée */
           let s1; if (P.T && wait1) s1 = 'Cette capture attend déjà votre réponse (n° ' + wait1.no + ').\n\n' + wait1.preview + '\n\nRépondez « oui ' + wait1.no + ' » pour l\'enregistrer, ou « non ' + wait1.no + ' » pour laisser tomber.';
           else if (P.T) s1 = recuPush(c2, P.T, 'C\'est de l\'argent reçu, pas une dépense'); else { s1 = P.said; c2.chat = c2.chat.concat([{ r: 'A', text: s1.slice(0, 700) }]).slice(-40); }
@@ -10227,6 +10318,7 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
           /* Plusieurs reçus envoyés à la suite (le 06/12, 2 reçus : le 2e avait remplacé le 1er) : on relit la discussion juste avant d'écrire et on les garde tous, numérotés. */
           const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
           if (cap) c2.chat = (c2.chat || []).concat([{ r: 'M', text: '[photo d\'un reçu] ' + cap.slice(0, 300) }]).slice(-40); /* ce qu'il a écrit sous la photo reste dans la discussion (v959) */
+          if (avant) c2.ask = null; /* la photo répond à la question posée après son vocal (v1010) */
           const said = recuPush(c2, RT); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
         }
       }
@@ -10240,6 +10332,11 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
       if (!slot.cap && who.tools.indexOf('recu_paiement') >= 0 && (!cap || pvPic(cap))) {
         let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
         if (f0) { slot.cap = { k: 'photo', cap, file: f0 }; if (cap) txt += PV_PIC_TXT(ask ? '' : await askPic(env, BM.blocks[0], PV_LIRE)); }
+      }
+      /* La photo de ce qu'il a acheté, avec le prix écrit dessous (« 8500f », la vanne du 25/12/2026) : gardée, et jointe à la dépense (v1010). */
+      if (!slot.cap && txt && /\d{3,}/.test(String(m.text || '').replace(/(\d)[\s.](?=\d{3})/g, '$1'))) {
+        let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
+        if (f0) { slot.cap = { k: 'photo', cap, file: f0, dep: true }; if (!ask) { const d = await askPic(env, BM.blocks[0], { q: 'Qu\'est-ce que c\'est, en quelques mots (l\'objet acheté) ?' }); if (d) txt += '\n[Photo envoyée avec ce message. Ce qui s\'y voit : ' + d + ']'; } }
       }
     }
     if (!txt) {
@@ -10256,22 +10353,36 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   /* Toutes les fiches en attente dans une seule liste numérotée (le 06/12, la fiche de 10 500 F avait remplacé celle de 8 000 F). */
   if (fresh(c.pend)) { if (!c.pend.no) { c.pno = (c.pno || 0) + 1; c.pend.no = c.pno; } c.pends = [c.pend].concat(c.pends || []); } c.pend = null;
   c.pends = (c.pends || []).filter(fresh);
-  const L = c.pends.slice(), YES = /^(ok|oui|d'accord|daccord|valide|go|vas-y|vas y|fais-le|fais le|waaw|waw)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i, NO = /^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i;
-  let mt; const pickL = v => v && /\d/.test(v) ? L.filter(x => String(x.no) === v) : L, drop = x => { if (x === c.pend) c.pend = null; c.pends = c.pends.filter(y => y !== x); };
-  /* « oui » : écrit, ou un vocal qui ne dit que « oui / waaw » (demande du propriétaire, 06/12/2026 : Elhadji disait oui en vocal et devait l'écrire). */
+  const L = c.pends.slice(), F = c.faites || [], drop = x => { if (x === c.pend) c.pend = null; c.pends = c.pends.filter(y => y !== x); };
+  /* « oui » : écrit, ou un vocal qui ne dit que « oui / waaw » (demande du propriétaire, 06/12/2026 : Elhadji disait oui en vocal et devait l'écrire) ; les fautes et les petits mots
+     passent aussi, et le moyen de paiement tout seul (ouiNon, v1010). Un vocal court pas reconnu : la 2e écoute est essayée. */
   const yesTxt = voice ? txt.split('\n[Le même vocal')[0].replace(/[«»"]/g, '').trim() : txt;
   const shownAt = L.map(x => x.at); /* « oui » ou « non » tout seul à une question posée après ces fiches : c'est la réponse à la question (askYes, v966) */
-  if (L.length && (mt = yesTxt.match(YES)) && !askYes(ask, mt[2], shownAt)) {
-    const P = pickL(mt[2]); if (!P.length) said = 'Je ne trouve pas le n° ' + mt[2] + ' parmi ce qui attend.';
-    else { const out = []; for (const x of P) { const r = await teamDo(env, C, who, x, phoneId); out.push((x.no && P.length > 1 ? 'N° ' + x.no + ' : ' : '') + r); if (/^Fait/.test(r)) { drop(x); if (x.cap && slot.cap && slot.cap.id === x.cap) slot.cap = null; /* la capture est enregistrée : oubliée (v960) */ } } said = out.join('\n'); }
+  let Z = L.length || F.length ? ouiNon(yesTxt, L, F) || (voice && alt2 && yesTxt.split(/\s+/).length <= 3 ? ouiNon(alt2, L, F) : null) : null;
+  if (Z && !Z.nums.length && (!L.length || askYes(ask, Z.all ? 'tout' : '', shownAt))) Z = null;
+  if (Z) {
+    const P = Z.all ? L : Z.nums.length ? L.filter(x => Z.nums.indexOf(x.no) >= 0) : pLot(L), out = Z.nums.filter(k => !L.some(x => x.no === k)).map(k => finiDit(F, k, Z.k === 'non')); let after = '';
+    if (Z.k === 'corrige') { P.forEach(x => { modeSet(x, Z.mode); x.at = Date.now(); x.b = c.bat; }); if (P.length) out.push(P.map(x => 'À faire (n° ' + x.no + ') :\n' + x.preview).join('\n\n') + '\n\n' + ficheBas(c.pends, c.bat)); }
+    else if (Z.k === 'non') {
+      P.forEach(x => { drop(x); fini(c, x, 'annulee'); }); if (P.length) out.push((P.length > 1 ? 'Fiches ' + P.map(x => 'n° ' + x.no).join(', ') + ' annulées' : 'Fiche n° ' + P[0].no + ' annulée') + ' : rien n\'a été enregistré.');
+      /* « non » à la fiche d'une capture : il peut dire ce que c'est, la photo est gardée (v960). */
+      if (slot.cap && P.some(x => x.cap && x.cap === slot.cap.id)) { slot.cap = Object.assign({}, slot.cap, { ask: true }); out.push('Si cette photo est autre chose, dites-moi quoi, par écrit ou en vocal : je refais la fiche.'); }
+      after = resteDit(c.pends);
+    } else {
+      const quoi = [];
+      for (const x of P) {
+        if (Z.mode && x.kind === 'depense') modeSet(x, Z.mode); if (x.needMode) { quoi.push(x); continue; }
+        const r = await teamDo(env, C, who, x, phoneId); out.push((x.no && P.length > 1 ? 'N° ' + x.no + ' : ' : '') + r); if (/^Fait/.test(r)) { drop(x); fini(c, x, 'faite'); if (x.cap && slot.cap && slot.cap.id === x.cap) slot.cap = null; /* la capture est enregistrée : oubliée (v960) */ }
+      }
+      if (quoi.length) out.push((L.length > 1 ? quoi.map(x => 'N° ' + x.no).join(', ') + ' : ' : '') + MOD_Q + ' : c\'est enregistré tout de suite.');
+      after = resteDit(c.pends.filter(x => quoi.indexOf(x) < 0));
+    }
+    said = out.join('\n') + after;
   }
-  else if (L.length && (mt = yesTxt.match(NO)) && !askYes(ask, mt[2], shownAt)) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.';
-    /* « non » à la fiche d'une capture : il peut dire ce que c'est, la photo est gardée (v960). */
-    if (slot.cap && P.some(x => x.cap && x.cap === slot.cap.id)) { slot.cap = Object.assign({}, slot.cap, { ask: true }); said += ' Si cette photo est autre chose, dites-moi quoi, par écrit ou en vocal : je refais la fiche.'; } }
   else {
-    who.pendL = c.pends; who.lang = lang || '';
+    who.pendL = c.pends; who.faites = F; who.lang = lang || '';
     /* La capture envoyée juste avant, que ce vocal ou ce message explique (v960). */
-    const X = slot.cap ? Object.assign({ id: m.id, at: Date.now(), st: 'ok' }, slot.cap) : null, after = X && !m.media || X && voice ? capAbout(X, txt) : false, CX = X || ask ? Object.assign({}, C, X ? { cap: X } : {}, ask ? { ask } : {}) : C;
+    const X = slot.cap ? Object.assign({ id: m.id, at: Date.now(), st: 'ok' }, slot.cap, { voc: voice }) : null, after = X && !m.media || X && voice ? capAbout(X, txt) : false, CX = X || ask ? Object.assign({}, C, X ? { cap: X } : {}, ask ? { ask } : {}) : C;
     const D = after ? await capDet(env, who, X, txt).catch(() => null) : null;
     if (D && D.T) wPend(who, D.T);
     else if (D) { said = D.said; if (D.V) slot.cap = Object.assign({}, slot.cap, { ask: true, list: D.list, V: D.V }); }
@@ -10283,7 +10394,7 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
       if (c3) { c.pno = Math.max(+c.pno || 0, +c3.pno || 0); c.seen = Array.from(new Set(c.seen.concat(c3.seen || []))).slice(-40); c.pends = c.pends.concat((c3.pends || []).filter(x => x && (+x.at || 0) >= slot.t0 && k0.indexOf(x.no + '|' + x.at) < 0));
         const plus = (c3.chat || []).filter(x => (+x.t || 0) >= slot.t0 && !c.chat.some(y => y.t === x.t && y.text === x.text)); if (plus.length) c.chat = c.chat.slice(0, -1).concat(plus, c.chat.slice(-1)).slice(-40); } }
     /* La fiche faite d'après son explication remplace celle que la photo seule avait préparée. */
-    let old = []; if (X && who.pend && (who.pends || [who.pend]).some(T => T.cap === X.id)) { old = c.pends.filter(x => x.cap === X.id); c.pends = c.pends.filter(x => x.cap !== X.id); slot.cap = Object.assign({}, slot.cap, { ask: false }); }
+    let old = []; if (X && who.pend && (who.pends || [who.pend]).some(T => T.cap === X.id)) { old = c.pends.filter(x => x.cap === X.id); old.forEach(x => fini(c, x, 'remplacee')); c.pends = c.pends.filter(x => x.cap !== X.id); slot.cap = Object.assign({}, slot.cap, { ask: false }); }
     if (who.relay) {
       /* Message pour Mandiaye : il part tout de suite, comme un collègue qui fait passer le mot ; un vocal part en vocal original. */
       const P = { kind: 'msgboss', text: who.relay.text };
@@ -10295,14 +10406,14 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
     /* L'assistant à l'arrêt (plus de crédit…) : on le dit, avec la façon d'écrire qui marche sans lui (15/12/2026 ; avant : « Redites-le-moi dans un instant », sans fin). */
     if (!said && !who.pend && BMODE && await aiDown(env).catch(() => false)) said = 'L\'assistant est à l\'arrêt pour le moment : je ne comprends que les messages courts.\n\n' + (BREF_TIP[BMODE] || BREF_HELP[BMODE] || AGRO_HELP);
     if (!said && !who.pend) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
-    if (who.drop) c.pends = c.pends.filter(x => who.drop.indexOf(x.no) < 0);
+    if (who.drop) { c.pends.filter(x => who.drop.indexOf(x.no) >= 0).forEach(x => fini(c, x, who.pend ? 'remplacee' : 'annulee')); c.pends = c.pends.filter(x => who.drop.indexOf(x.no) < 0); }
     if (who.pend) {
       /* Toutes les fiches préparées par ce message (le 18/12/2026 : « vente de papaya … + 1 % frais wave » : la fiche de la vente était remplacée par celle des frais). */
       const NT = who.pends && who.pends.length ? who.pends : [who.pend];
-      NT.forEach(T => { c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); }); c.pends = c.pends.concat(NT).slice(-10);
+      NT.forEach(T => { c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); T.b = +c.bat || 0; }); c.pends = c.pends.concat(NT).slice(-10);
       said = who.err ? said : ficheAsk(said);
-      said += (said ? '\n\n' : '') + NT.map(T => 'À faire (n° ' + T.no + ') :\n' + T.preview).join('\n\n') + (old.length ? '\nElle remplace la fiche n° ' + old.map(x => x.no).join(', ') + '.' : '') + '\n\n' + (c.pends.length > 1 ? 'En attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '. Répondez « oui » pour tout faire, « oui ' + NT[0].no + ' » pour seulement une, ou « non ' + NT[0].no + ' » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.');
-    } else if (who.drop && c.pends.length) said += '\n\nEn attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '.';
+      said += (said ? '\n\n' : '') + NT.map(T => 'À faire (n° ' + T.no + ') :\n' + T.preview).join('\n\n') + (old.length ? '\nElle remplace la fiche n° ' + old.map(x => x.no).join(', ') + '.' : '') + '\n\n' + ficheBas(c.pends, +c.bat || 0);
+    } else if (who.drop) said += resteDit(c.pends);
   }
   c.eau = null; c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
   await aiSave(env, K, c); await aiReply(env, phoneId, n, said, lang); /* gardé avant d'envoyer : sa réponse, même très rapide, est lue avec cette question */
@@ -10475,6 +10586,8 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     }
     if (SOFT_RUN[name] || ['utiliser_avoir', 'partager_depense', 'facture_proforma', 'releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous', 'chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'etape_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
+      /* « Espèces » seulement si la personne l'a dit (ou si le reçu le montre, ou si la fiche qu'elle corrige le disait) : sinon la fiche demande le moyen (v1010). */
+      if (who && name === 'noter_depense') { a._eq = true; const dit = aiNorm([txt].concat((C.ask && C.ask.src) || []).join(' ')); if (a.moyen === 'especes' && !/\b(esp[eai]?[cs]\w*|cash|kash|liquides?|loxo|comptant|en main)\b/.test(dit) && !(who.pendL || []).some(x => x.kind === 'depense' && x.payload && x.payload.mode === 'especes')) a.moyen = ''; }
       capFill(C.cap, name, a); /* la capture envoyée juste avant (v960) */
       /* Nom et numéro donnés sans choisir la fiche : si l'un des deux est déjà celui d'un client, on demande d'abord (v995) ; jamais pour une vente préparée par le logiciel lui-même (chargement, message court). */
       { const K = { faire_vente: ['client_nom', 'client_tel'], ouvrir_reparation: ['nom', 'telephone'], vente_services: ['client_nom', 'client_tel'], service_exterieur: ['client_nom', 'client_tel'] }[name];
@@ -10488,7 +10601,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     }
     return { erreur: 'outil inconnu' };
   };
-  const now = new Date(), tl = who ? ((who.pendL || []).map(x => 'n° ' + x.no + ' : ' + String(x.preview || x.title).split('\n').slice(0, 6).join(' / ')).join(' ; ') || 'aucune') : wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
+  const now = new Date(), tl = who ? ((who.pendL || []).map(x => 'n° ' + x.no + ' : ' + String(x.preview || x.title).split('\n').slice(0, 6).join(' / ')).join(' ; ') || 'aucune') + '. C\'est la seule vraie liste : une fiche citée dans la discussion mais absente d\'ici n\'attend plus rien, ne dis jamais qu\'elle attend' + ((who.faites || []).length ? '. Fiches finies : ' + who.faites.slice(-8).map(x => 'n° ' + x.no + ' (' + x.title + ') ' + ({ faite: 'enregistrée', annulee: 'annulée, pas enregistrée', remplacee: 'remplacée, pas enregistrée' }[x.st] || x.st)).join(' ; ') : '') : wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
   const hist = (chat || []).slice(0, -1).map(x => chatWhen(x) + (x.r === 'M' ? (who ? who.name : 'Mandiaye') + ' : ' : 'Assistant : ') + x.text).join('\n');
   const sys = 'Tu t\'appelles '+AI_NAME+' (nom choisi par le propriétaire ; si on te demande ton nom, c\'est celui-là) : tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\nFICHE PRÉPARÉE (le propriétaire, 18/12/2026 : « on n\'a pas besoin de ces longs détails, pour économiser le crédit Claude ») : quand tu prépares une fiche, ne réponds rien ou quelques mots ; ne redis jamais le montant, la catégorie, le jour, le moyen de paiement ni un avertissement ⚠️ : la fiche les montre juste après. Pose une question seulement s\'il manque une information indispensable. PLUSIEURS ORDRES dans un même message : appelle tous les outils de préparation dans la MÊME réponse (après une préparation, tu n\'as plus de tour). \nLANGUE (demande du propriétaire) : en français, le français de tous les jours, comme le parlent les Français et les Sénégalais ; en wolof, le wolof normal et naturel que les Sénégalais parlent tous les jours à Dakar, avec les mots français qu\'on y dit vraiment (facture, client, stock…). Jamais un wolof traduit mot à mot, ni un wolof bizarre et artificiel comme celui des vidéos d\'IA sur TikTok. Si tu n\'es pas sûr d\'une tournure wolof, dis-la simplement, comme on parle au marché ou au garage.\nPRÉVENIR À TEMPS : dès que tu vois quelque chose d\'important pour lui (stock qui finit, client qui doit depuis longtemps, rendez-vous proche, tâche qui attend), dis-le-lui tout de suite en une phrase, sans attendre qu\'il demande.\nTU SAIS TOUT FAIRE COMME LUI DANS LE LOGICIEL : vendre (faire_vente), modifier une facture (modifier_facture), changer un prix (changer_prix), corriger le stock (corriger_stock), créer un client (creer_client), commander chez un fournisseur (commande_fournisseur), encaisser, noter une dépense, prendre un rendez-vous, préparer un devis, noter une récolte… Toujours en deux temps : tu prépares, il dit « oui ». S\'il manque une information (quel produit, quel client, payé ou pas), demande-la en une question courte.\nTOTAL DONNÉ PAR MANDIAYE (07/12/2026 : il avait dit « le total est 466 500 » et le devis préparé faisait 236 000 F) : quand il donne un total pour un devis, une facture ou une commande lue sur une photo, la somme des lignes DOIT faire ce total ; sinon relis la photo ligne par ligne, et s\'il reste un écart, écris-le clairement en tête de la fiche (« Attention : les lignes font X F, vous avez dit Y F ») avant son « oui ». PLUSIEURS TÂCHES : il peut répondre « non 12, 13, 14 », « oui 57 et 58 » ou « annuler tout » ; dis-le-lui quand beaucoup de tâches attendent. ARGENT REÇU PAR ABLAYE, CHEIKH OU EL HADJI : encaisser_paiement avec recu_par (l\'argent va dans son compte « Argent reçu », pas dans la caisse de la société) ; pour un paiement DÉJÀ noté, utilise compte_paiement. Un paiement n\'est dans un compte « Argent reçu » que si son champ acct vaut acc-v-ablaye, acc-v-cheikh ou acc-v-elhadji : une note ou un détail (« à verser dans le compte d\'Ablaye ») ne le met PAS dans ce compte. EXÉCUTE SANS EXPLICATIONS (décision du propriétaire, 07/12/2026) : fais tout ce qu\'il demande. Ne refuse jamais, ne fais pas de discours, n\'explique pas ce que le logiciel « n\'a pas » : prépare tout de suite. Si une chose n\'existe pas telle quelle (ex. « mets-le en liste d\'attente »), fais la plus proche qui existe (ex. rendez-vous sans date = liste d\'attente) sans en parler. JAMAIS « je ne peux pas », « d\'ici je ne peux pas », « faites-le dans le logiciel » (décision du propriétaire, 09/12/2026 : « il faut qu\'il arrête de dire je ne peux pas ») : créer un produit = creer_produit, un client = creer_client, corriger un client = modifier_client… Si aucun outil ne fait exactement la chose, prépare ce qui est possible et dis seulement, en une phrase, la touche du logiciel pour le reste.\n' +
     'COMPRENDRE. Cherche ce qu\'il veut vraiment. Un nom seul (« Nguiran », « Norou Ba »), une plaque ou un numéro : il parle de ce client, cherche-le tout de suite avec chercher_client. Un nom écrit autrement : cherche quand même. S\'il répond à ta question d\'avant (« le deuxième », « oui celui-là », un numéro), relie-le à la discussion récente.\n' +
@@ -10505,7 +10618,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     BOSS_MAP +
     'TU APPRENDS ET TU N\'OUBLIES RIEN. Le GUIDE COMPLET DU LOGICIEL ci-dessous décrit tout le logiciel, à jour (il change à chaque nouvelle version) : sers-t\'en pour comprendre chaque fonction et chaque calcul, avant de répondre. Ne cite jamais à Mandiaye les noms techniques du guide (ceux entre `…`, les noms de fichiers ou de champs) : parle avec les mots des touches. Si une question demande une donnée qu\'aucun outil ne donne, lis-la avec lire_donnees. Quand tu découvres une chose utile ou que Mandiaye te corrige, appelle retenir ; quand il change d\'avis, oublier puis retenir. Ta MÉMOIRE ci-dessous passe avant tes habitudes.\n' +
     'ANNULER, REFAIRE, CHANGER D\'AVIS. Suis toujours sa dernière décision. S\'il a annulé une tâche puis la redemande, utilise refaire_tache (regarde DERNIÈRES TÂCHES). S\'il veut défaire une chose déjà faite (un paiement, une dépense…), rien ne s\'efface dans le logiciel : explique-lui la touche qui l\'annule, ou prépare l\'opération inverse s\'il le demande.\n' +
-    'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
+    'FORME. Écris seulement ce que la personne doit lire : jamais ta réflexion, jamais une phrase qui parle d\'elle (« il veut… », « je ne vais pas décider à sa place »). WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE (chaque ligne porte sa date entre crochets ; « date inconnue » = écrite avant le 17/12/2026, parfois plusieurs jours avant) :\n' + hist : '') +
     '\n\nVENTES ET FACTURES DÉJÀ FAITES (17/12/2026 : deux ventes du vendredi 11/12 prises pour des ventes du jour, avec la proposition de les annuler) : une vente annoncée dans le NOUVEAU MESSAGE est une NOUVELLE vente (faire_vente), même si ce client a déjà des factures ; « je rectifie » corrige son message d\'avant, pas une facture enregistrée. Ne propose jamais de modifier, d\'annuler ou de changer la date d\'une facture, d\'une dépense ou d\'un paiement déjà enregistrés, sauf s\'il nomme cette pièce ou demande clairement de la corriger. Une facture d\'un autre jour n\'est jamais une « vente du jour » : regarde sa date (day) avant d\'en parler, et dis toujours la date des pièces que tu cites.' + askNote(C && C.ask, who ? who.name : 'Mandiaye') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' + VOICE_NOTE + '' : '') + ' : ' + txt;
@@ -10515,7 +10628,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
   const sysA = [{ type: 'text', text: (who ? teamSys(who) : '') + sys + (GUIDE ? '\n\nGUIDE COMPLET DU LOGICIEL (écrit pour les développeurs, mis à jour à chaque version) :\n' + GUIDE.slice(0, 60000) : ''), cache_control: { type: 'ephemeral' } },
     { type: 'text', text: 'TA MÉMOIRE (ce que tu as appris, à respecter) :\n' + ((MEM.l || []).map(x => '- ' + x.x).join('\n') || '(vide pour le moment)') + ((LQ.l || []).length ? '\n\nCE QUE TU AS APPRIS DE MANDIAYE ET DE L\'ÉQUIPE (leurs habitudes, à suivre) :\n' + LQ.l.map(x => '- ' + x).join('\n') : '') + '\n\nDERNIÈRES TÂCHES :\n' + ((who && !who.read ? '' : last) || '(aucune)') }];
   const TOOLS = who ? BOSS_TOOLS.concat(TEAM_TOOLS).filter(t => who.tools.indexOf(t.name) >= 0) : BOSS_TOOLS;
-  return aiClean(String(await aiLoop(env, sysA, who ? user.replace('NOUVEAU MESSAGE DE MANDIAYE', 'NOUVEAU MESSAGE DE ' + who.name.toUpperCase()).replace('Tâches qui attendent déjà son « oui »', 'Ce qui attend son « oui »') : user, TOOLS, who ? async (n, i) => { const o = await run(n, i); if (o && (o.erreur || o.refus)) who.err = true; return o; } : run, 8, dry && Array.isArray(dry) ? dry : null, true) || '').replace(/\*\*/g, '')).slice(0, 3500);
+  return sansPensee(aiClean(String(await aiLoop(env, sysA, who ? user.replace('NOUVEAU MESSAGE DE MANDIAYE', 'NOUVEAU MESSAGE DE ' + who.name.toUpperCase()).replace('Tâches qui attendent déjà son « oui »', 'Ce qui attend son « oui »') : user, TOOLS, who ? async (n, i) => { const o = await run(n, i); if (o && (o.erreur || o.refus)) who.err = true; return o; } : run, 8, dry && Array.isArray(dry) ? dry : null, true) || '').replace(/\*\*/g, '')), who ? who.name : 'Mandiaye').slice(0, 3500);
 }
 async function aiBossTalk(env, T, wait, focus, txt) {
   const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';
