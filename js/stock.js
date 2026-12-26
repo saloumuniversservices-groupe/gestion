@@ -253,7 +253,7 @@
     var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null;
       draw();
       /* pièce pas encore remplie, ouverte par le gérant : l'assistant la remplit (17/12/2026) ; la page se redessine toute seule quand la fiche change */
-      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { var pv = placeVague(p); if (pv) a.toast('L\'assistant cherche l\'emplacement de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (!j || !j.ok) return; if (j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (pv) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
+      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { var pv = placeVague(p), nf = needFr(p); if ((pv || nf) && !FILLED[p.id]) a.toast('L\'assistant cherche ' + (pv && nf ? 'l\'emplacement et le nom BMW' : pv ? 'l\'emplacement' : 'le nom BMW') + ' de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (!j || !j.ok) return; if (j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (j.fr) a.toast((j.rempli ? 'Emplacement trouvé. ' : '') + (j.frLu ? 'Nom BMW trouvé : ' : 'Nom en français (traduit) : ') + j.fr); else if (pv) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
     if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
     a.sub(a.db.collection('stockMoves').where('productId', '==', id).onSnapshot(function (q) {
       moves = []; q.forEach(function (d) { moves.push(d.data()); });
@@ -531,7 +531,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { autoVis: autoVis, visTxt: visTxt, refTxt: refTxt, refHTML: refHTML, akaOf: akaOf, catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { needFr: needFr, wasFilled: function (id) { return !!FILLED[id]; }, autoVis: autoVis, visTxt: visTxt, refTxt: refTxt, refHTML: refHTML, akaOf: akaOf, catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
@@ -581,7 +581,7 @@
       '<label class="field"><span>Référence FREY</span><input class="input" id="eRefF" maxlength="40" autocomplete="off" placeholder="vide si la pièce n\'est pas chez FREY" value="' + esc(p.refFrey || '') + '"></label>' +
       /* Le nom BMW en français (v1016), montré dans « Aussi appelée » ; « traduit » = pas encore vérifié mot pour mot chez BMW. */
       '<label class="field"><span>Nom BMW en français</span><input class="input" id="eBmwFr" maxlength="90" autocomplete="off" placeholder="montré dans « Aussi appelée »" value="' + esc(p.bmwFr || '') + '"></label>' +
-      '<p class="small" style="margin:-4px 0 8px">' + (p.bmwFr && p.bmwFrSrc === 'traduit' ? '<span class="muted">Ce nom est traduit du catalogue, pas encore vérifié chez BMW. </span>' : '') + '<a href="#" id="eBmwSee" style="color:var(--vert);font-weight:600">Voir le nom de cette référence chez BMW ›</a></p>' +
+      '<p class="small" style="margin:-4px 0 8px">' + (p.bmwFr && p.bmwFrSrc === 'traduit' ? '<span class="muted">Ce nom est traduit du catalogue, pas encore vérifié chez BMW. </span>' : p.bmwFr && p.bmwFrSrc === 'bmw' && p.bmwFrWhy ? '<span class="muted">Nom lu chez BMW par l\'assistant (' + esc(p.bmwFrWhy) + '). </span>' : '') + '<a href="#" id="eBmwSee" style="color:var(--vert);font-weight:600">Voir le nom de cette référence chez BMW ›</a></p>' +
       '<div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Garantie</span><input class="input" id="eWar" maxlength="60" placeholder="ex. 3 mois" value="' + esc(p.warranty || '') + '"></label></div>' +
       '<label class="field"><span>Marque de la pièce</span><input class="input" id="ePB" list="ePBL" maxlength="40" placeholder="ex. BMW, Bosch, Febi, Lemförder…" value="' + esc(p.partBrand || '') + '"><datalist id="ePBL">' + PBRANDS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></label>' +
@@ -859,7 +859,13 @@
   function needFill(p) {
     if (!p || !p.id || p.own || p.hasVariants || p.mergedInto || SU_IS_AGRO(p.cat) || p.unit === 'service' || String(p.name || '').trim().length < 3) return false;
     var tried = +p.infoTry > Date.now() - 7 * 864e5 || +p.placeTry > Date.now() - 7 * 864e5;
-    return (!tried && placeVague(p)) || !p.nameChk; /* l'emplacement, et l'orthographe du nom une seule fois (17/12/2026) : jamais la référence ni un autre nom */
+    return (!tried && placeVague(p)) || !p.nameChk || needFr(p); /* l'emplacement, l'orthographe du nom une seule fois (17/12/2026) et le nom BMW en français (v1018) : jamais la référence ni le nom de la fiche */
+  }
+  /* Le nom BMW en français reste à chercher (le propriétaire, 26/12/2026, v1018 : « on peut laisser la tâche à l'assistant, mais seulement si le gérant ouvre la pièce ») :
+     une référence BMW de 11 chiffres, un nom pas encore lu chez BMW ni écrit à la main, pas essayé depuis 30 jours. Même règle que fillOne() du relais. */
+  function needFr(p) {
+    if (!p || !p.id || p.own || p.hasVariants || p.mergedInto || SU_IS_AGRO(p.cat) || p.unit === 'service') return false;
+    return /^\d{11}/.test(String(p.ref || '').replace(/\s/g, '')) && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0 && !(+p.bmwFrTry > Date.now() - 30 * 864e5);
   }
   function fillOne(p) {
     var a = A(); if (!(a.S.owner && !a.S.ro) || !window.SU_CLIENTS || !needFill(p) || FILLED[p.id]) return Promise.resolve(false); FILLED[p.id] = 1;
@@ -940,7 +946,7 @@
     var k = [].concat((p && p.aka) || []).filter(Boolean);
     if (p && p.refFrey) k = k.filter(function (x) { x = String(x); return !(x.replace(/\D/g, '').length >= 5 && x.replace(/[^a-z]/gi, '').length <= 4); });
     var b = String((p && p.bmwFr) || '').trim(); if (!b) return k;
-    var nb = norm(b), hide = [nb, norm(p.bmwName), norm((p.frey || {}).n), norm(p.nameAuto), norm(p.offName), norm(p.name)];
+    var nb = norm(b), hide = [nb, norm(p.bmwName), norm((p.frey || {}).n), norm(p.nameAuto), norm(p.offName), norm(p.name), norm(p.bmwFrOld)]; /* bmwFrOld = le nom traduit d'avant, remplacé par le vrai nom BMW (v1018) */
     k = k.filter(function (x) { var n = norm(x); return n && hide.indexOf(n) < 0 && n.indexOf(nb + ' ') !== 0; });
     return (norm(p.name).indexOf(nb) === 0 ? [] : [b]).concat(k);
   }

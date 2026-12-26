@@ -3256,7 +3256,34 @@ async function cgRead(env, part) {
 /* La place des pièces dans la voiture (demande du propriétaire, 08/12/2026 : « l'assistant doit toujours faire des recherches chez BMW et corriger
    automatiquement celles qui ne sont pas bien décrites »). web = true : l'assistant cherche chaque référence sur Internet (catalogues BMW : RealOEM, ETK…)
    pour confirmer la pièce et son groupe, puis donne une place précise ; sans réponse, il répond de ce qu'il sait. Rien n'est recopié en masse. */
-async function placesGuess(env, items, web) {
+/* Le nom BMW en français d'une pièce que le gérant ouvre (le propriétaire, 26/12/2026 : « on peut laisser la tâche à l'assistant, mais seulement si le gérant ouvre la pièce »,
+   « et il ne doit pas laisser l'emplacement », v1018) : la désignation que BMW donne à la référence dans son catalogue en français, lue dans les résultats d'une recherche
+   sur Internet (fr_lu = true), sinon une traduction fidèle (fr_lu = false). Une seule pièce à la fois, seulement à l'ouverture d'une pièce (fillOne) : jamais en fond,
+   jamais en boucle, jamais un catalogue recopié en masse. Le nom de la fiche ne change pas : seulement bmwFr (« Aussi appelée »). */
+const FR_PROPS = {
+  nom_fr: { type: 'string', description: 'la désignation de cette référence EN FRANÇAIS, telle que BMW l\'écrit dans son catalogue de pièces en français (ex. « kit de réparation actionneur EMF », « bras de suspension avec palier caoutchouc, gauche ») ; sinon ta traduction française fidèle de la désignation BMW ; seulement le nom de la pièce, sans la référence, sans le modèle de voiture ; vide si tu n\'as pas trouvé la pièce' },
+  fr_lu: { type: 'boolean', description: 'true SEULEMENT si tu as lu cette désignation en français, telle quelle, pour cette référence exacte, dans les résultats de ta recherche (catalogue de pièces BMW en français) ; false si c\'est ta traduction ou si tu n\'es pas sûr' },
+  fr_source: { type: 'string', description: 'le site où tu as lu la désignation française (son nom de domaine) ; vide si c\'est ta traduction' } };
+const FR_SYS = 'Donne aussi la désignation officielle de BMW EN FRANÇAIS pour la référence : fais une recherche de la référence avec les mots « BMW pièce d\'origine », et recopie la désignation française telle qu\'un catalogue de pièces BMW en français l\'écrit pour cette référence exacte (fr_lu = true, avec le site). Si tu ne la lis nulle part en français, donne ta traduction fidèle de la désignation BMW (fr_lu = false). Ne l\'invente jamais : pièce pas trouvée = nom_fr vide. ';
+async function bmwFrFind(env, ref, name) {
+  const tool = { name: 'nom_bmw', description: 'La désignation BMW en français de cette référence.', input_schema: { type: 'object', properties: FR_PROPS, required: ['nom_fr', 'fr_lu'] } };
+  const sys = 'Tu es un magasinier de pièces BMW du garage Saloum Automobile (Dakar). On te donne une référence BMW de 11 chiffres et le nom que le magasin donne à la pièce. ' + FR_SYS + 'Une ou deux recherches suffisent.\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « nom_bmw » et n\'écris rien d\'autre.';
+  try {
+    const body = { model: AI_MODEL, max_tokens: 1500, system: sys, messages: [{ role: 'user', content: 'Référence BMW : ' + ref + '\nNom du magasin : ' + name + '\nRemplis la fiche « nom_bmw ».' }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }, tool], output_config: { effort: AI_EFFORT } };
+    const r = await aiPost(env, body, 100000); await aiSpend(env, AI_MODEL, r.j && r.j.usage);
+    const u = r.ok ? ((r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'nom_bmw') : null;
+    return u && u.input ? u.input : null; /* sans réponse : rien n'est noté, la pièce sera cherchée à sa prochaine ouverture */
+  } catch (e) { return null; }
+}
+/* Ce que Claude a rendu → le nom à garder : { n, lu, why }, ou null (vide, trop long, une référence dedans, le mot FREY). */
+function frNom(x) {
+  let n = String((x && x.nom_fr) || '').replace(/\s+/g, ' ').trim().replace(/^[«"'\s]+|[»"'.\s]+$/g, '').trim();
+  if (n.length < 3 || n.length > 90 || /frey/i.test(n) || /\d{7,}/.test(n)) return null;
+  n = n.charAt(0).toUpperCase() + n.slice(1);
+  const why = String((x && x.fr_source) || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[\/\s]/)[0].slice(0, 60);
+  return { n, lu: !!(x.fr_lu && why), why };
+}
+async function placesGuess(env, items, web, fr) {
   const tool = { name: 'places', description: 'La place de chaque pièce dans la voiture.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
     i: { type: 'number', description: 'le numéro i de la pièce' },
     place: { type: 'string', description: 'l\'endroit EXACT où la pièce est montée, en français simple : la zone, puis entre parenthèses l\'endroit précis avec des repères qu\'un mécanicien voit (derrière le phare, sous la batterie, contre la boîte de vitesses, dans le passage de roue…), puis le côté après « · ». Le côté est obligatoire : « gauche (côté conducteur) », « droit (côté passager) », « au milieu », ou « une de chaque côté » ; avant/arrière, haut/bas si utile. Jamais seulement « sous le capot » ou « moteur ». 200 caractères au plus. Ex. « Freins : bloc ABS (sous le capot, contre la cloison du fond, derrière la batterie) · gauche (côté conducteur) », « Moteur : turbo, actionneur (fixé sur le turbo, à l\'arrière du moteur, sous le collecteur d\'échappement) · droit (côté passager) », « Freins : capteur d\'usure des plaquettes (sur l\'étrier de la roue arrière) · gauche (côté conducteur) ». Vide si la pièce est inconnue.' },
@@ -3264,13 +3291,14 @@ async function placesGuess(env, items, web) {
     source: { type: 'string', description: 'où tu l\'as vérifié (ex. « RealOEM, groupe 34 51 ») ; vide si de mémoire' },
     sur: { type: 'boolean', description: 'true si tu es sûr de la place' } }, required: ['i', 'place', 'sur'] } } }, required: ['lignes'] } };
   const sys = 'Tu es un mécanicien BMW expérimenté du garage Saloum Automobile (Dakar). Pour chaque pièce (nom écrit par le magasin, souvent en abrégé : AV = avant, AR = arrière, D/DR = droit, G = gauche, F25/E70… = code du modèle BMW ; et sa référence : une référence BMW de 11 chiffres commence par le groupe, 34 = freins, 51 = carrosserie, 61 = électricité, 63 = éclairage… ; 7 chiffres = les 7 derniers ; un numéro de 8 chiffres ou d\'une autre forme est souvent un code du magasin, pas BMW : fie-toi alors au nom et aux modèles), dis l\'endroit EXACT où elle est montée : la zone, l\'endroit précis avec des repères, et toujours le côté (sur nos BMW, conduite à gauche, « gauche » = côté conducteur ; si le nom ne dit pas le côté et que la pièce existe des deux côtés, écris « une de chaque côté » ou le côté le plus courant selon le catalogue). ' +
-    (web ? 'Cherche d\'abord chaque pièce sur Internet (par sa référence BMW, sinon par son nom et son modèle), dans les catalogues de pièces BMW (RealOEM, ETK, catalogues des concessionnaires) et les guides de réparation, pour confirmer de quelle pièce il s\'agit et où elle est montée ; jusqu\'à trois recherches par pièce : la référence, puis l\'endroit de montage (schéma du catalogue, guide de réparation) ; quand deux sources ne disent pas la même chose, prends celle du catalogue BMW. ' : '') +
+    (web ? 'Cherche d\'abord chaque pièce sur Internet (par sa référence BMW, sinon par son nom et son modèle), dans les catalogues de pièces BMW (RealOEM, ETK, catalogues des concessionnaires) et les guides de réparation, pour confirmer de quelle pièce il s\'agit et où elle est montée ; jusqu\'à trois recherches par pièce : la référence, puis l\'endroit de montage (schéma du catalogue, guide de réparation) ; quand deux sources ne disent pas la même chose, prends celle du catalogue BMW. ' : '') + (web && fr ? FR_SYS : '') +
     'Réponds en français simple, sans jargon. Ne devine pas une pièce inconnue : laisse la place vide.\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « places » et n\'écris rien d\'autre.';
+  if (web && fr) Object.assign(tool.input_schema.properties.lignes.items.properties, FR_PROPS); /* la pièce ouverte par le gérant : sa place et son nom BMW en français dans la même demande (v1018) */
   const msg = [{ role: 'user', content: 'Pièces :\n' + items.map(x => x.i + '. ' + x.n + (x.r ? ' (réf. ' + x.r + ')' : '')).join('\n') + '\nRemplis la fiche « places ».' }];
   const pick = j => { const u = ((j && j.content) || []).find(c => c.type === 'tool_use' && c.name === 'places'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null; };
   if (web) {
     try {
-      const body = { model: AI_MODEL, max_tokens: 6000, system: sys, messages: msg, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Math.min(24, items.length * 3) }, tool], output_config: { effort: AI_EFFORT } };
+      const body = { model: AI_MODEL, max_tokens: 6000, system: sys, messages: msg, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Math.min(24, items.length * (fr ? 4 : 3)) }, tool], output_config: { effort: AI_EFFORT } };
       const r = await aiPost(env, body, 150000); await aiSpend(env, AI_MODEL, r.j && r.j.usage);
       const L = r.ok ? pick(r.j) : null; if (L) { L.forEach(x => { x.web = true; }); return L; }
     } catch (e) {}
@@ -3509,37 +3537,53 @@ async function placeTick(env, see) {
 /* Seulement la pièce que Mandiaye ouvre (décision du propriétaire, 17/12/2026, après la nuit du 16 au 17 où le travail de fond a vidé le crédit Claude en 2 heures :
    « il cherche seulement les pièces que Mandiaye ouvre ; si elle n'est pas remplie, il la remplit tout seul ») : placeTick, freyTick et infoTick ne sont plus lancés
    toutes les 5 minutes (on peut encore les lancer à la main par /wa/setup/places, /wa/setup/frey, /wa/setup/info). Quand le gérant ouvre une pièce pas encore remplie,
-   le logiciel appelle /wa/remplir : une seule pièce, une seule demande à Claude avec la recherche web, pour sa place exacte seulement (depuis le 17/12/2026, v851) ;
-   le nom, la référence, les véhicules, le prix, le stock et les photos ne sont jamais touchés ; pas trouvée : rien ne change ; une pièce essayée n'est pas refaite avant 7 jours. */
+   le logiciel appelle /wa/remplir : une seule pièce, une seule demande à Claude avec la recherche web, pour sa place exacte (depuis le 17/12/2026, v851) et, depuis le 26/12/2026 (v1018), son nom BMW en français (bmwFr, « Aussi appelée ») dans la même demande ;
+   le nom de la fiche, la référence, les véhicules, le prix, le stock et les photos ne sont jamais touchés ; pas trouvée : rien ne change ; une pièce essayée n'est pas refaite avant 7 jours. */
 async function fillOne(env, id) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now(), dg = s => String(s || '').replace(/\D/g, ''), root = FS.replace('https://firestore.googleapis.com/v1/', '');
-  const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'place', 'placeSrc', 'placeV', 'placeTry', 'infoTry', 'nameChk', 'aka']);
+  const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'place', 'placeSrc', 'placeV', 'placeTry', 'infoTry', 'nameChk', 'aka', 'bmwFr', 'bmwFrSrc', 'bmwFrTry']);
   const p = l.find(x => x.id === id); if (!p) return { error: 'introuvable' };
   if (p.mergedInto || p.own || p.hasVariants || /^(agro|legumes|cereales|tilapia|fruits|poissons?)$/.test(String(p.cat || '')) || p.unit === 'service' || String(p.name || '').trim().length < 3) return { rien: true };
   /* Seulement l'emplacement, et l'orthographe du nom (décisions du propriétaire, 17/12/2026 : « l'assistant remplit seulement les emplacements des pièces, mais seulement quand
      Mandiaye les a touchées », « sauf si un nom est mal écrit ») : ni la référence, ni les véhicules, ni la photo, et jamais un autre nom. Une place écrite à la main ou déjà vérifiée
      (niveau 3) n'est jamais refaite ; une place essayée attend 7 jours ; le nom n'est relu qu'une fois (nameChk). */
   const needPlace = !(String(p.place || '').trim() && (p.placeSrc !== 'auto' || +p.placeV >= 3)) && !(+p.placeTry > now - 7 * 864e5 || +p.infoTry > now - 7 * 864e5), needName = !p.nameChk;
-  if (!needPlace && !needName) return { deja: 'remplie' };
-  const f = {};
+  /* Le nom BMW en français (v1018) : seulement une référence BMW de 11 chiffres (la lettre de qualité de la fin ignorée), pas déjà lu chez BMW ni écrit à la main,
+     pas essayé depuis 30 jours. Le nom de la fiche ne change jamais : seulement bmwFr, montré dans « Aussi appelée ». */
+  const ref11 = (String(p.ref || '').replace(/\s/g, '').match(/^\d{11}/) || [''])[0];
+  const needFr = !!ref11 && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0 && !(+p.bmwFrTry > now - 30 * 864e5);
+  if (!needPlace && !needName && !needFr) return { deja: 'remplie' };
+  const f = {}; let frX = null;
   if (needName) {
     const nf = await nameFix(env, p.name);
     if (nf !== null) { f.nameChk = now; if (nf) Object.assign(f, { name: nf, nameOld: String(p.name || ''), nameFix: 'orthographe', aka: Array.from(new Set((p.aka || []).concat([String(p.name || '')]).filter(Boolean))).slice(0, 40) }); }
   }
   if (needPlace) {
-    const L = await placesGuess(env, [{ i: 0, n: String(f.name || p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true);
+    const L = await placesGuess(env, [{ i: 0, n: String(f.name || p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true, needFr);
     if (L) { /* sans réponse : rien n'est noté, la pièce sera cherchée à sa prochaine ouverture */
       Object.assign(f, { infoTry: now, placeTry: now });
       const x = L.find(y => y && +y.i === 0), pl = x && String(x.place || '').trim().slice(0, 320);
       if (pl) Object.assign(f, { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now });
+      if (needFr && x && x.web) frX = x; /* la même demande a aussi cherché le nom BMW en français */
+    }
+  }
+  if (needFr && !frX) frX = await bmwFrFind(env, ref11, String(f.name || p.name).slice(0, 120));
+  if (frX) {
+    f.bmwFrTry = now;
+    const o = frNom(frX), cur = String(p.bmwFr || '').trim();
+    /* Lu chez BMW : il remplace un nom traduit (gardé dans bmwFrOld). Seulement traduit : gardé si la fiche n'avait rien. */
+    if (o && (o.lu || !cur)) {
+      Object.assign(f, { bmwFr: o.n, bmwFrSrc: o.lu ? 'bmw' : 'traduit', bmwFrAt: now, bmwFrWhy: o.lu ? o.why : '' });
+      if (cur && cur !== o.n) f.bmwFrOld = cur;
+      f.aka = Array.from(new Set((f.aka || p.aka || []).concat([o.n]).filter(Boolean)));
     }
   }
   if (!Object.keys(f).length) return { attente: 'pas de réponse de Claude' };
   f.updatedAt = now; f.updatedBy = 'Assistant (pièce ouverte)';
   await fsCommitTx(tok, null, [fsUpd(root, 'products/' + p.id, f)]);
-  if (f.name) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
-  return { ok: true, rempli: !!f.place, nom: f.name || '', f };
+  if (f.name || f.bmwFr) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
+  return { ok: true, rempli: !!f.place, nom: f.name || '', fr: f.bmwFr || '', frLu: f.bmwFrSrc === 'bmw', f };
 }
 /* L'orthographe du nom d'une pièce, rien d'autre (le propriétaire, 17/12/2026 : « sauf si un nom est mal écrit ») : Haiku, une petite demande. Mêmes mots, même ordre,
    mêmes codes et chiffres, mêmes majuscules ; jamais un autre nom ni une traduction. Rend le nom corrigé, '' si rien à corriger ou pas sûr, null sans réponse de Claude. */

@@ -268,7 +268,7 @@
         row('Prix de vente', p.price > 0 ? a.fmt(priceOf(p)) + ' F <small>/ ' + esc(U) + '</small>' + (p.promo > 0 && p.promo < p.price ? ' <s class="muted small">' + a.fmt(p.price) + ' F</s>' : '') : '<span class="muted">pas de prix</span>', p.price > 0 ? '' : 'bad') +
         (qty === null ? row('Stock', 'Service (pas de stock)') : row('Disponible ici', out ? 'Rupture' : a.fmt(qty) + ' ' + esc(U), out ? 'bad' : 'ok') +
           (places.length > 1 || (places.length === 1 && places[0] !== site()) ? row('Stock par lieu', places.map(function (k) { return esc(k) + ' : ' + a.fmt(p.stock[k]); }).join('<br>'), 'wide') : '')) +
-        (inCart ? row('Déjà dans le panier', a.fmt(inCart)) : '') + (function () { var k = S().akaOf ? S().akaOf(p) : (p.aka || []); return k.length ? row('Aussi appelée', esc(k.join(', ')), 'wide') : ''; })() + '</div>' +
+        (inCart ? row('Déjà dans le panier', a.fmt(inCart)) : '') + '<span id="cdAka" style="display:contents">' + (function () { var k = S().akaOf ? S().akaOf(p) : (p.aka || []); return k.length ? row('Aussi appelée', esc(k.join(', ')), 'wide') : ''; })() + '</span></div>' +
       (p.desc ? '<div class="small" style="margin:0 0 10px">' + esc(p.desc) + '</div>' : '') +
       (fx.length ? '<div class="cd2-fix"><b>⚠ À corriger</b>' + fx.map(function (f, i) { return '<div class="cd2-fx"><span class="grow">' + esc(f[1]) + '</span><button type="button" class="btn sm" data-fx="' + i + '">' + f[2] + '</button></div>'; }).join('') + '</div>' : '') +
       '<div class="cd-bt cd2-bt">' + (fixer ? '<button class="btn ghost full" id="cdEd">Modifier la fiche</button>' + (p.ref ? '<button class="btn ghost full" id="cdLab">Imprimer l\'étiquette</button>' : '') : '') +
@@ -277,8 +277,11 @@
         var $ = function (q) { return el.querySelector(q); };
         $('#cdClose').onclick = function () { close(); };
         /* La pièce ouverte par le gérant : l'assistant cherche seulement sa place exacte, et corrige l'orthographe du nom s'il est mal écrit (17/12/2026). */
+        /* Le nom BMW en français trouvé par l'assistant (v1018) : la ligne « Aussi appelée » se refait sur place. */
+        var akaPut = function () { var bx = $('#cdAka'); if (!bx) return; var k = S().akaOf ? S().akaOf(p) : (p.aka || []); bx.innerHTML = k.length ? row('Aussi appelée', esc(k.join(', ')), 'wide') : ''; };
+        if (fixer && S().needFr && S().needFr(p) && S().needFill && S().needFill(p) && !(S().wasFilled && S().wasFilled(p.id))) a.toast('L\'assistant cherche le nom BMW de cette pièce…');
         var fillP = fixer && S().fillOne && S().needFill && S().needFill(p) ? S().fillOne(p) : null;
-        if (fillP) fillP.then(function (j) { if (j && j.ok && j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (j && j.ok && j.f && j.f.place) a.toast('Emplacement trouvé par l\'assistant'); });
+        if (fillP) fillP.then(function (j) { if (j && j.ok && j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (j && j.ok && j.fr) { a.toast((j.f && j.f.place ? 'Emplacement trouvé. ' : '') + (j.frLu ? 'Nom BMW trouvé : ' : 'Nom en français (traduit) : ') + j.fr); akaPut(); } else if (j && j.ok && j.f && j.f.place) a.toast('Emplacement trouvé par l\'assistant'); });
         if (seek) (fillP || Promise.resolve()).then(function () { var bx = $('#cdSeek'); if (!bx) return; var o = S().placeOf(p); bx.querySelector('b').textContent = o.t || 'Pas trouvée : touchez « Modifier la fiche » pour l\'écrire'; bx.querySelector('em').textContent = o.src === 'assistant' ? (+p.placeV >= 3 ? 'Endroit exact vérifié chez BMW, enregistré sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : +p.placeV >= 2 ? 'Vérifiée chez BMW, enregistrée sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : 'Trouvée par l\'assistant, enregistrée sur la fiche') : 'Recherche sans réponse'; });
         if ($('#cdAdd')) $('#cdAdd').onclick = function () { if (add(id, 1)) { close(); a.toast('Ajouté au panier'); } };
         /* Règle du Retour (v955) : « Modifier la fiche » s'ouvre par-dessus ; le Retour ramène à cette fiche, qui se refait si le produit a changé. */
