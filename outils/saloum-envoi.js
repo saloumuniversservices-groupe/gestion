@@ -2720,7 +2720,7 @@ async function elHear(env, buf, mime) {
   const run = async (model, code) => {
     const go = k => { const fd = new FormData(); fd.append('model_id', model); fd.append('tag_audio_events', 'false'); if (code) fd.append('language_code', code); if (k) mots.forEach(x => fd.append('keyterms', x)); fd.append('file', new Blob([buf], { type: mime || 'audio/ogg' }), 'vocal.ogg');
       return fetch(EL + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY }, body: fd }); };
-    const k0 = kt && mots.length > 0 && !/_v1$/.test(model); let r = await go(k0); if (k0 && (r.status === 400 || r.status === 422 || r.status === 402)) { r = await go(false); if (r.ok) kt = false; }
+    const k0 = kt && mots.length > 0 && !/_v1$/.test(model); let r = await go(k0); if (k0 && !r.ok) { r = await go(false); if (r.ok) kt = false; }
     if (r.status === 400 || r.status === 422 || r.status === 404) return 'suivant';
     if (!r.ok) return null; const j = await r.json().catch(() => ({})); return { text: String(j.text || '').trim(), code: String(j.language_code || '') };
   };
