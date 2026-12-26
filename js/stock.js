@@ -562,7 +562,7 @@
       (isNew && !own ? '<label class="row" id="eOwnL" style="gap:8px;align-items:flex-start' + (SU_IS_AGRO(p.cat) ? '' : ';display:none') + '"><input type="checkbox" id="eOwn"' + (opt.agro || p.pep ? ' checked' : '') + ' style="width:20px;height:20px;flex:none;accent-color:var(--vert)"><div><b>C\'est notre production</b><div class="small muted">Pas de prix d\'achat ; il se vend même si le stock n\'est pas compté. Décochez si nous l\'avons acheté pour le revendre.</div></div></label>' : '') +
       /* Vendu au sac : le poids d'un sac, et le prix du kilo si on le connaît ; le prix du sac et les kilos se calculent tout seuls (15/12/2026). */
       '<div id="eSacB"' + (p.unit === 'sac' ? '' : ' style="display:none"') + '><div class="grid2f"><label class="field"><span>Poids d\'un sac (kg)</span><input class="input" id="eSac" type="number" inputmode="decimal" min="0" step="any" placeholder="ex. 50" value="' + (+p.sacKg > 0 ? +p.sacKg : '') + '"></label>' +
-      '<label class="field"><span>Prix du kg (F)</span><input class="input" id="eKgP" type="number" inputmode="decimal" min="0" step="any" placeholder="le prix du sac se calcule" value="' + (+p.sacKg > 0 && p.price > 0 ? Math.round(p.price / p.sacKg * 100) / 100 : '') + '"></label></div><div class="small muted" id="eSacI"></div></div>' +
+      '<label class="field"><span>Prix du kg (F)</span><input class="input" id="eKgP" type="number" inputmode="decimal" min="0" step="any" placeholder="le prix du sac se calcule" value="' + (+p.sacKg > 0 && p.price > 0 ? Math.round(p.price / p.sacKg * 100) / 100 : '') + '"></label></div><div class="small muted" id="eSacI"></div></div><div class="small muted" id="eUniI" style="display:none"></div>' +
       /* Le rayon se donne dans le menu Rayons (bouton « Ajouter une pièce à ce rayon »). */
       /* Référence d'origine (demande du propriétaire, 07/12/2026) : scanner le code-barres de l'étiquette, ou la photographier (l'assistant lit le numéro).
          Laissée vide : le numéro écrit dans le nom, sinon une référence à nous (SA-00001, AG-00001), donnée à l'enregistrement. */
@@ -615,14 +615,16 @@
           var c = catV(), pv = pepV(); $('eAuto').hidden = c !== 'bmw'; if ($('eRefT')) $('eRefT').textContent = c === 'bmw' ? 'Référence d\'origine (BMW)' : 'Référence d\'origine'; $('ePlaceL').style.display = SU_IS_AGRO(c) ? 'none' : ''; $('eName').placeholder = pv ? 'ex. tomate, manguier greffé' : '';
           if (isNew && !first && !uSet) { var u = $('eUnit'), w = pv ? 'plant' : u.value === 'plant' ? (SU_IS_AGRO(c) ? 'kg' : 'piece') : u.value; if (w !== u.value) { u.value = w; sacSync('unit'); } }
           if ($('eOwnL')) { $('eOwnL').style.display = SU_IS_AGRO(c) ? '' : 'none'; if (!first && !oSet) $('eOwn').checked = !!(opt.agro || pv); }
-          pepName(); ownLook();
+          pepName(); ownLook(); uniLook();
         };
         $('eCat').onchange = function () { catLook(false); }; $('eName').addEventListener('change', pepName); if ($('eOwn')) $('eOwn').onchange = function () { oSet = true; ownLook(); };
         /* Sac : poids du sac × prix du kg = prix du sac (et l'inverse), montré tout de suite. */
+        /* Pépinière vendue par ligne (v1022) : sous « Vendu par », un mot dit ce qu'est une ligne (un rang de plants), et le rappelle pour un plant. */
+        var uniLook = function () { var uI = $('eUniI'), uv = $('eUnit').value; if (!uI) return; uI.textContent = uv === 'ligne' ? 'Vendu par ligne : une ligne est un rang de plants de la pépinière. Le prix écrit est celui d\'une ligne.' : pepV() && uv === 'plant' ? 'Pépinière : si ces plants se vendent par ligne (un rang), choisissez « ligne » dans « Vendu par ».' : ''; uI.style.display = uI.textContent ? '' : 'none'; };
         var sacNum = function () { return $('eUnit').value === 'sac' ? Math.round((parseFloat(String($('eSac').value).replace(',', '.')) || 0) * 1000) / 1000 : 0; };
         var sacSync = function (from) {
           var isSac = $('eUnit').value === 'sac', kg = sacNum(), kp = parseFloat(String($('eKgP').value).replace(',', '.')) || 0, pr = +$('ePrice').value || 0;
-          $('eSacB').style.display = isSac ? '' : 'none'; $('ePriceT').textContent = isSac ? 'Prix de vente du sac (F)' : 'Prix de vente (F)';
+          $('eSacB').style.display = isSac ? '' : 'none'; $('ePriceT').textContent = isSac ? 'Prix de vente du sac (F)' : $('eUnit').value === 'ligne' ? 'Prix de vente d\'une ligne (F)' : 'Prix de vente (F)'; uniLook();
           if (kg > 0) {
             if ((from === 'kgp' || from === 'sac') && kp > 0) { pr = Math.round(kp * kg); $('ePrice').value = pr; }
             else if (from !== 'kgp' && pr > 0) $('eKgP').value = Math.round(pr / kg * 100) / 100;

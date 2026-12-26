@@ -62,10 +62,12 @@ window.SU_CATS = [
   { id: "tilapia", label: "Poissons", shop: "agro" },
   { id: "transport", label: "Transport et services", shop: "transport" }
 ];
-window.SU_UNITS = { piece: "pièce", plant: "plant", kg: "kg", tonne: "tonne", sac: "sac", carton: "carton", caisse: "caisse", lot: "lot", litre: "litre" };
+window.SU_UNITS = { piece: "pièce", plant: "plant", ligne: "ligne", kg: "kg", tonne: "tonne", sac: "sac", carton: "carton", caisse: "caisse", lot: "lot", litre: "litre" };
 /* Pépinière (Cheikh, 25/12/2026 : « dans Vente on doit aussi pouvoir ajouter de nouveaux produits comme pépinière de légumes, fruitiers… », v975) : les plants à repiquer
    et les jeunes arbres que l'on vend. Un plant garde une vraie catégorie agro (légumes, fruits : mêmes droits, sans TVA, argent dans Saloum Agro) et la marque `pep` sur sa fiche ;
-   vendu par « plant ». Son nom commence toujours par « Plant de … » (SU_PEP_NOM) : un plant de papayer ne se confond jamais avec la papaya. Même règle dans le relais (PEP, pepNom). */
+   vendu par « plant ». Son nom commence toujours par « Plant de … » (SU_PEP_NOM) : un plant de papayer ne se confond jamais avec la papaya. Même règle dans le relais (PEP, pepNom).
+   Vendu aussi par « ligne » (le propriétaire, 26/12/2026, v1022) : une ligne = un rang de plants de la pépinière ; le prix est celui d'une ligne, et la vente se fait
+   comme la papaya au kilo ou le manioc au sac (le nombre de lignes, ou le montant). Même liste d'unités dans le relais (S5_U) et sur la boutique (SHOP_UNITS). */
 window.SU_PEP = [
   { id: "legumes", cat: "legumes", label: "Pépinière · légumes" },
   { id: "fruitiers", cat: "agro", label: "Pépinière · fruitiers" },
