@@ -10318,7 +10318,7 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
           /* Plusieurs reçus envoyés à la suite (le 06/12, 2 reçus : le 2e avait remplacé le 1er) : on relit la discussion juste avant d'écrire et on les garde tous, numérotés. */
           const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
           if (cap) c2.chat = (c2.chat || []).concat([{ r: 'M', text: '[photo d\'un reçu] ' + cap.slice(0, 300) }]).slice(-40); /* ce qu'il a écrit sous la photo reste dans la discussion (v959) */
-          if (avant) c2.ask = null; /* la photo répond à la question posée après son vocal (v1010) */
+          c2.bat = +c2.bat || 0; if (avant) c2.ask = null; /* la photo répond à la question posée après son vocal (v1010) */
           const said = recuPush(c2, RT); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
         }
       }
