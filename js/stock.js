@@ -101,12 +101,24 @@
   }
   window.SU_STOCKVAL = stockVal;
   function stockValue(site) { if (!cache.raw) return null; var c = {}; Object.keys(cache.priv || {}).forEach(function (k) { c[k] = (cache.priv[k] || {}).cost || 0; }); return stockVal(cache.raw, c, site); }
+  /* Pièce créée sans prix (panier ou catalogue du fournisseur) : cachée de la boutique tant qu'elle n'a pas de prix de vente ;
+     dès qu'un prix est mis, où que ce soit (fiche, Prix et références, WhatsApp), elle s'affiche toute seule (le propriétaire, 26/12/2026).
+     Fait sur l'appareil du gérant ou du compte de l'entreprise, les seuls à écrire toutes les fiches. */
+  var AVD = {};
+  function visTxt(p) { return p.visible === false ? (p.autoVis === true && !(+p.price > 0) ? 'cachée : en ligne dès qu\'elle a un prix' : 'hors ligne') : 'en ligne sur la boutique'; }
+  function autoVis(list) {
+    var a = A(); if (!a || !a.S || !a.S.owner || a.S.ro || !list || !list.length) return;
+    var L = list.filter(function (p) { return p && p.id && p.autoVis === true && +p.price > 0 && !p.mergedInto && !p.hasVariants && !AVD[p.id]; }).slice(0, 60); if (!L.length) return;
+    var b = a.db.batch(), now = Date.now(); L.forEach(function (p) { AVD[p.id] = 1; b.update(a.db.collection('products').doc(p.id), { visible: true, autoVis: false, autoVisAt: now, updatedAt: now, updatedBy: a.S.tag || '' }); });
+    b.commit().then(function () { a.toast(L.length === 1 ? '« ' + L[0].name + ' » a maintenant un prix : elle est sur la boutique' : L.length + ' pièces ont maintenant un prix : elles sont sur la boutique'); if (a.log) a.log('stock', 'Sur la boutique toute seule (prix mis) : ' + L.slice(0, 5).map(function (p) { return p.name; }).join(', ') + (L.length > 5 ? '… (' + L.length + ' pièces)' : '')); },
+      function () { L.forEach(function (p) { delete AVD[p.id]; }); });
+  }
   function watchProducts(cb) {
     var a = A();
     a.sub(SU_DATA.products.onSnapshot(function (q) {
       var l = [], raw = []; q.forEach(function (d) { var p = d.data(); p.id = d.id; raw.push(p); if (p.hasVariants || p.mergedInto) return; /* fiche fusionnée dans une autre : cachée, rien n'est effacé */ /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
       l.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
-      cache.products = l; cache.raw = raw; cb(l);
+      cache.products = l; cache.raw = raw; autoVis(l); cb(l);
     }, function () { cb(null); }));
     if (canCost()) a.sub(SU_DATA.priv.onSnapshot(function (q) {
       cache.priv = {}; q.forEach(function (d) { cache.priv[d.id] = d.data(); }); cb(cache.products);
@@ -169,7 +181,7 @@
       el.innerHTML = FX.banner() + (rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
-          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + (p.refFrey ? 'FREY ' + esc(p.refFrey) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catLab(p)) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div>' + placeLine(p) + '</div>' + FX.shot(p) + stockBadge(p, st.site) + '</a>';
+          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + (p.refFrey ? 'FREY ' + esc(p.refFrey) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catLab(p)) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · ' + visTxt(p) : '') + '</div>' + placeLine(p) + '</div>' + FX.shot(p) + stockBadge(p, st.site) + '</a>';
       }).map(function (h, i) { return FX.head(rows[i]) + h; }).join('') : '<div class="empty">' + (FX.on ? 'Rien à compléter ici.' : list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>');
       var more = document.getElementById('pMore');
       if (more) {
@@ -211,7 +223,7 @@
       var price = p.promo ? a.fmt(p.promo) + ' F <s class="muted small">' + a.fmt(p.price) + '</s>' : a.fmt(p.price) + ' F';
       var margin = canCost() && priv.cost ? Math.round(((p.promo || p.price) - priv.cost) / (p.promo || p.price) * 100) : null;
       el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a>' +
-        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (refTxt(p) ? esc(refTxt(p)) + ' · ' : '') + esc(catLab(p)) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div>' + placeHTML(p, true) + (canEdit(p.cat) && !A().S.ro ? '<div class="row" style="gap:6px;margin-top:4px">' + (p.ref ? '<button type="button" class="btn sm ghost" id="pLab">Imprimer l\'étiquette</button>' : '<button type="button" class="btn sm ghost" id="pGenRef">Donner une réf.</button>') + '</div>' : '') + '</div></div>' +
+        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (refTxt(p) ? esc(refTxt(p)) + ' · ' : '') + esc(catLab(p)) + ' · ' + visTxt(p) + '</div>' + placeHTML(p, true) + (canEdit(p.cat) && !A().S.ro ? '<div class="row" style="gap:6px;margin-top:4px">' + (p.ref ? '<button type="button" class="btn sm ghost" id="pLab">Imprimer l\'étiquette</button>' : '<button type="button" class="btn sm ghost" id="pGenRef">Donner une réf.</button>') + '</div>' : '') + '</div></div>' +
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
@@ -519,7 +531,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { refTxt: refTxt, refHTML: refHTML, akaOf: akaOf, catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { autoVis: autoVis, visTxt: visTxt, refTxt: refTxt, refHTML: refHTML, akaOf: akaOf, catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
@@ -573,7 +585,8 @@
       '<label class="field"><span>Véhicules compatibles (séparés par des virgules)</span><input class="input" id="eModels" maxlength="300" placeholder="Série 3, X5, Toyota Corolla…" value="' + esc((p.models || []).join(', ')) + '"></label></div>' +
       '<label class="field"><span>Description (facultatif)</span><textarea class="input" id="eDesc" rows="3" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(p.desc || '') + '</textarea></label>' +
       '<div class="field"><span>Photos (4 au maximum)</span><div class="photos" id="ePh"></div><label class="btn ghost" style="width:max-content">Ajouter des photos<input type="file" id="eFile" accept="image/*" multiple hidden></label></div>' +
-      '<label class="row" style="gap:8px"><input type="checkbox" id="eVis"' + (p.visible === false ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--vert)"> Afficher sur la boutique en ligne</label>' +
+      '<label class="row" style="gap:8px"><input type="checkbox" id="eVis"' + (p.visible === false && p.autoVis !== true ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--vert)"> Afficher sur la boutique en ligne</label>' +
+      (p.autoVis === true ? '<div class="small muted" style="margin:2px 0 10px 28px">Cette pièce est cachée tant qu\'elle n\'a pas de prix. Dès que vous mettez un prix de vente, elle s\'affiche toute seule sur la boutique. Décochez la case pour la garder cachée.</div>' : '') +
       (isNew ? '<div class="grid2f"><label class="field"><span>Stock de départ</span><input class="input" id="eQty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>' +
         (SITES.length > 1 ? '<label class="field"><span>Lieu</span><select class="input" id="eSite">' + SITES.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' : '') +
       '<div id="eErr" class="small" style="color:var(--orange)" hidden></div>' +
@@ -657,6 +670,7 @@
           if (gros > 0 && cst > 0 && gros <= cst && !saveP.okG) { var me0 = this; a.ask('Le prix en gros (' + a.fmt(gros) + ' F) n\'est pas plus haut que le prix d\'achat (' + a.fmt(cst) + ' F). Enregistrer quand même ?', 'Enregistrer quand même', true).then(function (ok) { if (ok) { saveP.okG = 1; saveP.call(me0); } }); return; } saveP.okG = 0;
           var d = { name: name, cat: catV(), family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), place: ($('ePlace') ? $('ePlace').value.trim() : p.place || ''), placeSrc: ($('ePlace') && $('ePlace').value.trim() !== String(p.place || '')) ? '' : (p.placeSrc || ''), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
+          if (!isNew && p.autoVis === true) { /* créée sans prix : cachée, puis en ligne toute seule dès qu'elle a un prix (v1015) */ if (!$('eVis').checked) d.autoVis = false; else if (price > 0) { d.visible = true; d.autoVis = false; d.autoVisAt = Date.now(); } else d.visible = false; }
           if (d.unit === 'sac') d.sacKg = sacNum(); else if (p.sacKg) d.sacKg = 0;
           if (pepV()) d.pep = pepV(); else if (p.pep) d.pep = '';
           if (ow) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
