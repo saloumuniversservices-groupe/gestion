@@ -581,7 +581,7 @@
       '<label class="field"><span>Référence FREY</span><input class="input" id="eRefF" maxlength="40" autocomplete="off" placeholder="vide si la pièce n\'est pas chez FREY" value="' + esc(p.refFrey || '') + '"></label>' +
       /* Le nom BMW en français (v1016), montré dans « Aussi appelée » ; « traduit » = pas encore vérifié mot pour mot chez BMW. */
       '<label class="field"><span>Nom BMW en français</span><input class="input" id="eBmwFr" maxlength="90" autocomplete="off" placeholder="montré dans « Aussi appelée »" value="' + esc(p.bmwFr || '') + '"></label>' +
-      (p.bmwFr && p.bmwFrSrc === 'traduit' ? '<p class="small muted" style="margin:-4px 0 8px">Ce nom est traduit du catalogue : corrigez-le s\'il n\'est pas celui de BMW.</p>' : '') +
+      '<p class="small" style="margin:-4px 0 8px">' + (p.bmwFr && p.bmwFrSrc === 'traduit' ? '<span class="muted">Ce nom est traduit du catalogue, pas encore vérifié chez BMW. </span>' : '') + '<a href="#" id="eBmwSee" style="color:var(--vert);font-weight:600">Voir le nom de cette référence chez BMW ›</a></p>' +
       '<div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Garantie</span><input class="input" id="eWar" maxlength="60" placeholder="ex. 3 mois" value="' + esc(p.warranty || '') + '"></label></div>' +
       '<label class="field"><span>Marque de la pièce</span><input class="input" id="ePB" list="ePBL" maxlength="40" placeholder="ex. BMW, Bosch, Febi, Lemförder…" value="' + esc(p.partBrand || '') + '"><datalist id="ePBL">' + PBRANDS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></label>' +
@@ -631,6 +631,14 @@
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
         var rInfo = function (t) { $('eRInfo').textContent = t || ''; };
         if ($('eRScan')) $('eRScan').onclick = function () { scan(function (c) { var r = refClean(c); $('eRef').value = r; if (!$('eBar').value) $('eBar').value = c; rInfo('Référence scannée : vérifiez qu\'elle est bien celle écrite sur l\'étiquette.'); }); };
+        /* « Voir le nom chez BMW » (v1017) : la page de cette référence dans un catalogue BMW en français s'ouvre à côté ; on y lit le vrai nom et on l'écrit dans la case.
+           Une page à la fois, à la main : on ne recopie jamais un catalogue en masse (ses mentions légales l'interdisent). */
+        if ($('eBmwSee')) $('eBmwSee').onclick = function (ev) {
+          ev.preventDefault();
+          var r = String($('eRef').value || '').replace(/\s/g, '').toUpperCase().match(/^[0-9A-Z]{11}/);
+          if (!r || /^(SA|AG)/.test(r[0])) return a.toast('Écrivez d\'abord la référence BMW complète (11 chiffres).');
+          window.open('https://www.pieces-bmw.fr/bmw-voiture/affectation_pieces_detachees/' + r[0], '_blank', 'noopener');
+        };
         var AP = null, lab = $('eLab');
         if (lab) lab.onclick = function () {
           var li = $('eLabI'), say = function (t, bad) { li.hidden = !t; li.textContent = t; li.style.color = bad ? 'var(--rouge)' : 'var(--vert)'; };
