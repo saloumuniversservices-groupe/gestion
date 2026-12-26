@@ -3552,7 +3552,11 @@ async function fillOne(env, id) {
   /* Le nom BMW en français (v1018) : seulement une référence BMW de 11 chiffres (la lettre de qualité de la fin ignorée), pas déjà lu chez BMW ni écrit à la main,
      pas essayé depuis 30 jours. Le nom de la fiche ne change jamais : seulement bmwFr, montré dans « Aussi appelée ». */
   const ref11 = (String(p.ref || '').replace(/\s/g, '').match(/^\d{11}/) || [''])[0];
-  const needFr = !!ref11 && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0 && !(+p.bmwFrTry > now - 30 * 864e5);
+  /* v1019, pour ne pas dépenser de crédit pour rien (essai du 26/12/2026 sur de vraies pièces : une recherche sur Internet montre rarement la désignation française de BMW
+     pour une référence) : une demande faite exprès pour le nom seulement quand la fiche n'a AUCUN nom en français (needFr) ; quand l'emplacement est cherché de toute façon,
+     le nom est demandé dans la même demande (frAsk), sans demande de plus. Un nom déjà traduit n'est remplacé que par un nom lu tel quel chez BMW. */
+  const frAsk = !!ref11 && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0;
+  const needFr = frAsk && !String(p.bmwFr || '').trim() && !(+p.bmwFrTry > now - 30 * 864e5);
   if (!needPlace && !needName && !needFr) return { deja: 'remplie' };
   const f = {}; let frX = null;
   if (needName) {
@@ -3560,12 +3564,12 @@ async function fillOne(env, id) {
     if (nf !== null) { f.nameChk = now; if (nf) Object.assign(f, { name: nf, nameOld: String(p.name || ''), nameFix: 'orthographe', aka: Array.from(new Set((p.aka || []).concat([String(p.name || '')]).filter(Boolean))).slice(0, 40) }); }
   }
   if (needPlace) {
-    const L = await placesGuess(env, [{ i: 0, n: String(f.name || p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true, needFr);
+    const L = await placesGuess(env, [{ i: 0, n: String(f.name || p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true, frAsk);
     if (L) { /* sans réponse : rien n'est noté, la pièce sera cherchée à sa prochaine ouverture */
       Object.assign(f, { infoTry: now, placeTry: now });
       const x = L.find(y => y && +y.i === 0), pl = x && String(x.place || '').trim().slice(0, 320);
       if (pl) Object.assign(f, { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now });
-      if (needFr && x && x.web) frX = x; /* la même demande a aussi cherché le nom BMW en français */
+      if (frAsk && x && x.web) frX = x; /* la même demande a aussi cherché le nom BMW en français */
     }
   }
   if (needFr && !frX) frX = await bmwFrFind(env, ref11, String(f.name || p.name).slice(0, 120));

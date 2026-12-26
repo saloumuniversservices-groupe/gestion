@@ -862,10 +862,11 @@
     return (!tried && placeVague(p)) || !p.nameChk || needFr(p); /* l'emplacement, l'orthographe du nom une seule fois (17/12/2026) et le nom BMW en français (v1018) : jamais la référence ni le nom de la fiche */
   }
   /* Le nom BMW en français reste à chercher (le propriétaire, 26/12/2026, v1018 : « on peut laisser la tâche à l'assistant, mais seulement si le gérant ouvre la pièce ») :
-     une référence BMW de 11 chiffres, un nom pas encore lu chez BMW ni écrit à la main, pas essayé depuis 30 jours. Même règle que fillOne() du relais. */
+     une référence BMW de 11 chiffres, AUCUN nom en français sur la fiche (v1019 : une recherche sur Internet montre rarement le nom exact de BMW, on ne dépense pas de crédit
+     pour une pièce qui a déjà un nom traduit ; pour elle, le nom est demandé seulement avec la recherche de l'emplacement), pas essayé depuis 30 jours. Même règle que fillOne() du relais. */
   function needFr(p) {
     if (!p || !p.id || p.own || p.hasVariants || p.mergedInto || SU_IS_AGRO(p.cat) || p.unit === 'service') return false;
-    return /^\d{11}/.test(String(p.ref || '').replace(/\s/g, '')) && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0 && !(+p.bmwFrTry > Date.now() - 30 * 864e5);
+    return /^\d{11}/.test(String(p.ref || '').replace(/\s/g, '')) && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0 && !String(p.bmwFr || '').trim() && !(+p.bmwFrTry > Date.now() - 30 * 864e5);
   }
   function fillOne(p) {
     var a = A(); if (!(a.S.owner && !a.S.ro) || !window.SU_CLIENTS || !needFill(p) || FILLED[p.id]) return Promise.resolve(false); FILLED[p.id] = 1;
