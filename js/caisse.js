@@ -12,7 +12,7 @@
   var ALL = 'Tous les lieux';
   /* Petit chariot de la touche « Ajouter au panier » des lignes de Nouvelle vente (demande du propriétaire, 08/12/2026 : discrète, minuscule, décorée). */
   var CARTI = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h3l2.6 11.2h10.6l2.2-8H7"/><path d="M13 8.5v4M11 10.5h4"/></svg>';
-  var curSite = '', mainPK = null, coChosen = false, resetSale = null; /* coChosen : l'entreprise a été choisie à l'étape 2 */ /* boutique choisie à l'étape 2, et le choix du client de l'étape 1 */
+  var curSite = '', mainPK = null, payPK = null, coChosen = false, resetSale = null; /* payPK : le client montré dans Encaisser */ /* coChosen : l'entreprise a été choisie à l'étape 2 */ /* boutique choisie à l'étape 2, et le choix du client de l'étape 1 */
 
   function A() { return window.SU; }
   function S() { return window.SU_STOCK; }
@@ -26,8 +26,7 @@
   function slotFull(x) { return !!(x && ((x.cart && x.cart.length) || (x.client && (x.client.name || x.client.phone)))); }
   /* L'onglet ouvert reprend ce qui est à l'écran (appelé à chaque changement). */
   function slotSave() {
-    if (!SLOTS || !mainPK || slotMute) return; var g = {}; try { g = mainPK.get() || {}; } catch (e) {}
-    var c = g.picked && g.client ? { name: g.client.name || '', phone: g.client.phone || '', plate: (g.vehicle && g.vehicle.plate) || '', key: g.client.key || '', tw: g.tw || null } : null;
+    if (!SLOTS || !mainPK || slotMute) return; var c = null; try { c = mainPK.carry(); } catch (e) {} /* tout ce qui est écrit : client, véhicule, chauffeur (v1009) */
     var x = { cart: cart.slice(), client: c, co: coChosen ? (agroOn ? 'AGRO' : payCo) : '', site: curSite || '', quote: fromQuote && fromQuote.id ? fromQuote.id : '', disc: disc || 0 };
     var old = SLOTS[CUR] || {}; x.since = slotFull(x) ? (old.since || Date.now()) : 0;
     SLOTS[CUR] = x; slotsKeep(); drawSlots();
@@ -122,9 +121,9 @@
       var wh = document.getElementById('cWhere'); if (wh) wh.textContent = site() + ' · ' + a.myName();
       var t3 = s3.querySelector('b'); if (t3) t3.textContent = '4. Les produits' + (curSite ? ' · stock de ' + curSite : '');
     };
-    var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate, key: g0.client.key, tw: g0.tw } : null; })();
+    var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (mainPK && mainPK.carry());
     /* À la caisse : le client, et son véhicule si on veut (facultatif, jamais obligatoire). */
-    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '', key: init0.key, tw: init0.tw } : null, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? init0 : null, onType: slotSave, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
     slotInit = null; drawSlots();
     document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
     document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; if (b.dataset.co === 'AGRO' && cart.some(isMo)) return a.toast('Une vente Saloum Agro n\'a pas de main d\'œuvre : retirez-la d\'abord du panier'); agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
@@ -209,6 +208,11 @@
     el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg'); el.classList.toggle('pos-agro', !!agroOn);
     var bg = el.parentNode, mo = new MutationObserver(function () { if (document.body.contains(bg)) return; mo.disconnect(); if (posSh && posSh.bg === bg) posSh = null; zero(); mainPK = null; if (/^#\/caisse\/?$/.test(location.hash)) location.replace('#/caisse/jour'); });
     mo.observe(document.body, { childList: true }); posSh = { bg: bg, close: close, mo: mo };
+    /* Retour depuis Encaisser sans valider : ce qui y a été changé (client, véhicule, chauffeur) revient à l'étape 1. */
+    if (A().onTop) A().onTop(el, function () {
+      var p = payPK, c = null, m = null; if (!p || !mainPK) return; payPK = null; try { c = p.carry(); m = mainPK.carry(); } catch (e) {}
+      if (!c) return; if (!c.driver && m) { c.veh = m.veh; c.plate = m.plate; c.driver = m.driver; } if (JSON.stringify(c) !== JSON.stringify(m)) mainPK.fill(c);
+    });
   }
   function closePos() { if (!posSh) return; var p = posSh; posSh = null; p.mo.disconnect(); try { p.close(); } catch (e) {} zero(); mainPK = null; }
   function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }
@@ -456,7 +460,7 @@
   try { localStorage.removeItem('su_caisse_co'); localStorage.removeItem('su_caisse_site'); } catch (e) {}
   function keepCo() {}
   /* Remise à zéro complète de la vente (fermée ou terminée). */
-  function zero() { slotMute = true; cart = []; disc = 0; st.q = ''; fromQuote = null; coChosen = false; agroOn = false; agroLook(); curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} slotMute = false; }
+  function zero() { slotMute = true; payPK = null; cart = []; disc = 0; st.q = ''; fromQuote = null; coChosen = false; agroOn = false; agroLook(); curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} slotMute = false; }
   function coInfo(co, act) {
     var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = net(), tva = Math.round(ht * rate / 100);
     return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Auto' };
@@ -557,8 +561,9 @@
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
-        var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate, key: g1.client.key, tw: g1.tw } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
-        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct0 === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '', key: init.key, tw: init.tw } : null });
+        /* Tout ce qui est écrit à l'étape 1 (client, nouveau véhicule, chauffeur…) arrive ici, montré en une ligne : rien n'est redemandé (v1009). */
+        var g1 = mainPK ? mainPK.carry() : null, init = g1 && (g1.name || g1.phone) ? g1 : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
+        var PK = payPK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct0 === 'agro' ? 'none' : 'optional', brief: true, init: init && (init.name || init.phone) ? init : null });
         var ckOf = function (c) { var k = c && (/^\d{11,15}(-[ep])?$/.test(c.key || '') ? c.key : (window.SU_CLIENTS ? SU_CLIENTS.keyOf(c.phone) : '')); k = String(k || ''); return k.length >= 11 ? k : ''; };
         var avDraw = function () {
           var box = $('pAv'); if (!box) return;
@@ -622,7 +627,7 @@
               if (sale && sale.id && Object.keys(RC).length && window.SU_PREUVE) window.SU_PREUVE.send({ sale: sale.id, pays: sale._pays, rec: RC });
               /* La commission de la vendeuse : notée par le relais sur la vente qui vient d'être enregistrée (jamais deux, elle suit l'annulation de la facture). */
               if (venSel && sale && sale.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vs = venSel; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: sale.id, v: vs, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Commission notée'); }, function (e) { A().toast('Commission d\'Awa et Fatima pas notée (' + ((e && e.error) || 'réseau') + ') : dites-le à l\'assistant ou notez-la dans Dépenses.'); }); }, 1500); }
-              var FQ = fromQuote; close(); cart = []; disc = 0; drawCart(); if (FQ && FQ.id) quoteSold(FQ.id, sale); fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
+              var FQ = fromQuote; payPK = null; close(); cart = []; disc = 0; drawCart(); if (FQ && FQ.id) quoteSold(FQ.id, sale); fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
