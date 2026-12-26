@@ -4669,19 +4669,20 @@ function fsUpd(root, path, obj) { const f = toFs(obj).mapValue.fields; return { 
 let PROD_CACHE = null;
 async function prodAll(env, fresh) {
   if (!fresh && PROD_CACHE && Date.now() - PROD_CACHE.at < 600e3) return PROD_CACHE.l;
-  const l = await fsQuery(await saToken(env), 'products', ['name', 'ref', 'price', 'promo', 'cat', 'unit', 'stock', 'qty', 'own', 'min', 'active', 'archived', 'warranty', 'sacKg', 'pep', 'refOld', 'barcode', 'aka', 'models', 'family', 'partBrand', 'mergedInto', 'hasVariants']);
+  const l = await fsQuery(await saToken(env), 'products', ['name', 'ref', 'price', 'promo', 'cat', 'unit', 'stock', 'qty', 'own', 'min', 'active', 'archived', 'warranty', 'sacKg', 'pep', 'refOld', 'refFrey', 'barcode', 'aka', 'models', 'family', 'partBrand', 'mergedInto', 'hasVariants']);
   PROD_CACHE = { at: Date.now(), l }; return l;
 }
 /* Chercher une pièce : la même règle que SU_CHERCHE de js/data.js (Cheikh, 25/12/2026, v1004 ; les deux changent ensemble). Tout ce qui correspond, ruptures comprises, le plus
    conforme à ce qui est écrit d'abord : référence exacte, références qui FINISSENT par les chiffres écrits (Mandiaye écrit les 3 ou 4 derniers), nom qui commence par le texte,
-   mots dans l'ordre écrit, puis le reste ; ordre des numéros ou alphabétique. */
+   mots dans l'ordre écrit, puis le reste ; ordre des numéros ou alphabétique.
+   Deux références par pièce (Cheikh, 26/12/2026, v1014) : la référence d'origine BMW (ref) et la référence FREY (refFrey) comptent pareil, on trouve la pièce en donnant l'une ou l'autre. */
 const chCo = x => aiNorm(x).replace(/ /g, ''), chArr = x => [].concat(x == null ? [] : x), chCmp = new Intl.Collator('fr', { numeric: true }).compare;
 const chIsRef = x => String(x || '').replace(/\D/g, '').length >= 5 && String(x).replace(/[^a-z]/gi, '').length <= 4;
 const chNum = (L, c) => { let b = -1; L.forEach(r => { const i = r.indexOf(c), v = i < 0 ? -1 : r === c ? 0 : r.slice(-c.length) === c ? 1 : i === 0 ? 2 : 3; if (v >= 0 && (b < 0 || v < b)) b = v; }); return b; };
 const chIn = (s, w) => (' ' + s).indexOf(' ' + w), chSing = w => w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : '';
 const chHas = (s, w) => s.indexOf(w) >= 0 || (!!chSing(w) && s.indexOf(chSing(w)) >= 0), chStart = (s, w) => { const i = chIn(s, w), g = chSing(w); return i < 0 && g ? chIn(s, g) : i; };
 function chLvl(p, q) {
-  const k0 = chArr(p.aka), N = aiNorm(p.name), S = ' ' + N + ' ', R = [p.ref].map(chCo).filter(Boolean), A = [p.refOld].concat(k0.filter(chIsRef), [p.barcode]).map(chCo).filter(Boolean);
+  const k0 = chArr(p.aka), N = aiNorm(p.name), S = ' ' + N + ' ', R = [p.ref, p.refFrey].map(chCo).filter(Boolean), A = [p.refOld].concat(k0.filter(chIsRef), [p.barcode]).map(chCo).filter(Boolean);
   const B = aiNorm(k0.join(' ')), M = aiNorm(chArr(p.models).concat([p.family, p.partBrand, p.pep ? 'pepiniere' : '']).filter(Boolean).join(' ')), r = chNum(R, q.c), k = chNum(A, q.c);
   if (r === 0) return 0; if (k === 0) return 1;
   if (q.dg && q.c.length > 1) {
@@ -4707,7 +4708,7 @@ function chLvl(p, q) {
 function chercheP(list, text) {
   const t = aiNorm(text), c = t.replace(/ /g, ''); if (!c) return list || [];
   const q = { t, w: t.split(' '), c, dg: /^\d+$/.test(c), hd: /\d/.test(c) };
-  return (list || []).map((p, i) => { const v = chLvl(p, q), n = aiNorm(p.name); return [v, q.dg && (v < 4 || (v > 5 && v < 10)) ? chCo(p.ref) || chCo(p.refOld) || (chArr(p.aka).filter(chIsRef).map(chCo)[0] || '') : n, n, i, p]; })
+  return (list || []).map((p, i) => { const v = chLvl(p, q), n = aiNorm(p.name); return [v, q.dg && (v < 4 || (v > 5 && v < 10)) ? chCo(p.ref) || chCo(p.refFrey) || chCo(p.refOld) || (chArr(p.aka).filter(chIsRef).map(chCo)[0] || '') : n, n, i, p]; })
     .filter(z => z[0] >= 0).sort((x, y) => x[0] - y[0] || chCmp(x[1], y[1]) || chCmp(x[2], y[2]) || x[3] - y[3]).map(z => z[4]);
 }
 /* Les produits qui se cherchent : pas une fiche réunie à une autre, ni une famille. */
@@ -4715,12 +4716,12 @@ const chLive = l => l.filter(p => p.active !== false && !p.archived && !p.merged
 function prodFind(list, text) {
   const t = aiNorm(text); if (!t) return [];
   const live = list.filter(p => p.active !== false && !p.archived);
-  const byRef = live.filter(p => p.ref && aiNorm(p.ref) === t); if (byRef.length) return byRef;
+  const byRef = live.filter(p => (p.ref && aiNorm(p.ref) === t) || (p.refFrey && aiNorm(p.refFrey) === t)); if (byRef.length) return byRef; /* la référence BMW ou la référence FREY (v1014) */
   const exact = live.filter(p => aiNorm(p.name) === t); if (exact.length) return exact;
   /* « la 2583 » : les pièces dont la référence finit par ces chiffres, avant celles qui les ont au milieu (v1004). */
-  const dg = t.replace(/ /g, ''); if (/^\d{3,}$/.test(dg)) { const e = chercheP(live.filter(p => [p.ref, p.refOld].concat(chArr(p.aka).filter(chIsRef)).some(r => chCo(r).slice(-dg.length) === dg)), dg); if (e.length) return e.slice(0, 8); }
+  const dg = t.replace(/ /g, ''); if (/^\d{3,}$/.test(dg)) { const e = chercheP(live.filter(p => [p.ref, p.refFrey, p.refOld].concat(chArr(p.aka).filter(chIsRef)).some(r => chCo(r).slice(-dg.length) === dg)), dg); if (e.length) return e.slice(0, 8); }
   const words = t.split(' ').filter(w => w.length > 1);
-  const h0 = live.filter(p => { const n = aiNorm(p.name + ' ' + (p.ref || '')); return words.every(w => n.indexOf(w) >= 0); }), h1 = h0.length ? chercheP(h0, t) : chercheP(live, t), hit = h1.length ? h1 : h0, np = pepTxt(t) ? hit : hit.filter(p => !isPep(p)); /* « oignon » : l'oignon, pas le plant d'oignon, sauf s'il n'y a que lui (v975) */
+  const h0 = live.filter(p => { const n = aiNorm(p.name + ' ' + (p.ref || '') + ' ' + (p.refFrey || '')); return words.every(w => n.indexOf(w) >= 0); }), h1 = h0.length ? chercheP(h0, t) : chercheP(live, t), hit = h1.length ? h1 : h0, np = pepTxt(t) ? hit : hit.filter(p => !isPep(p)); /* « oignon » : l'oignon, pas le plant d'oignon, sauf s'il n'y a que lui (v975) */
   return (np.length ? np : hit).slice(0, 8);
 }
 /* Un produit de notre production par son nom : « papaye » / « papaya », « mangues » / « mangue » (mêmes 5 premières lettres d'un mot) ; jamais un plant de pépinière quand on parle du fruit, ni l'inverse (v975). */
@@ -10510,7 +10511,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       let all = chercheP(chLive(await prodAll(env)), T); if (!all.length) all = aiFind(await aiCatalogue(env), { besoin: T, mots: aiNorm(T).split(' '), ref: T }).slice(0, 6);
       const hits = all.slice(0, 12), docs = await Promise.all(hits.map(h => fsGet('products/' + h.id, tok).catch(() => null))), out = [];
       for (let i = 0; i < hits.length; i++) { const h = hits[i], f = docs[i]; if (!f) continue; const st = fsVal(f.stock) || {}, lieux = Object.keys(st).filter(k => typeof st[k] === 'number' && st[k]).map(k => k + ' : ' + st[k]);
-        out.push({ nom: fsVal(f.name) || h.name || h.n, reference: fsVal(f.ref) || '', prix_vente: fmtF(+(fsVal(f.promo) || fsVal(f.price)) || 0) + ' F', stock_total: fsVal(f.qty) != null ? +fsVal(f.qty) : lieux.length ? Object.keys(st).reduce((t, k) => t + (+st[k] || 0), 0) : 0, stock_par_lieu: lieux }); }
+        out.push(Object.assign({ nom: fsVal(f.name) || h.name || h.n, reference: fsVal(f.ref) || '' }, fsVal(f.refFrey) ? { reference_frey: String(fsVal(f.refFrey)) } : {}, { prix_vente: fmtF(+(fsVal(f.promo) || fsVal(f.price)) || 0) + ' F', stock_total: fsVal(f.qty) != null ? +fsVal(f.qty) : lieux.length ? Object.keys(st).reduce((t, k) => t + (+st[k] || 0), 0) : 0, stock_par_lieu: lieux })); }
       return Object.assign({ trouve: all.length, ordre: 'la plus conforme à ce qui est demandé d\'abord', pieces: out }, all.length > 12 ? { autres: all.length - 12, suite: 'dis combien il y en a en tout et demande une précision (modèle, avant/arrière, derniers chiffres de la référence)' } : {});
     }
     if (name === 'reparations') {

@@ -169,7 +169,7 @@
       el.innerHTML = FX.banner() + (rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
-          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catLab(p)) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div>' + placeLine(p) + '</div>' + FX.shot(p) + stockBadge(p, st.site) + '</a>';
+          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + (p.refFrey ? 'FREY ' + esc(p.refFrey) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catLab(p)) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div>' + placeLine(p) + '</div>' + FX.shot(p) + stockBadge(p, st.site) + '</a>';
       }).map(function (h, i) { return FX.head(rows[i]) + h; }).join('') : '<div class="empty">' + (FX.on ? 'Rien à compléter ici.' : list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>');
       var more = document.getElementById('pMore');
       if (more) {
@@ -211,7 +211,7 @@
       var price = p.promo ? a.fmt(p.promo) + ' F <s class="muted small">' + a.fmt(p.price) + '</s>' : a.fmt(p.price) + ' F';
       var margin = canCost() && priv.cost ? Math.round(((p.promo || p.price) - priv.cost) / (p.promo || p.price) * 100) : null;
       el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a>' +
-        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(refShow(p.ref)) + ' · ' : '') + esc(catLab(p)) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div>' + placeHTML(p, true) + (canEdit(p.cat) && !A().S.ro ? '<div class="row" style="gap:6px;margin-top:4px">' + (p.ref ? '<button type="button" class="btn sm ghost" id="pLab">Imprimer l\'étiquette</button>' : '<button type="button" class="btn sm ghost" id="pGenRef">Donner une réf.</button>') + '</div>' : '') + '</div></div>' +
+        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (refTxt(p) ? esc(refTxt(p)) + ' · ' : '') + esc(catLab(p)) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div>' + placeHTML(p, true) + (canEdit(p.cat) && !A().S.ro ? '<div class="row" style="gap:6px;margin-top:4px">' + (p.ref ? '<button type="button" class="btn sm ghost" id="pLab">Imprimer l\'étiquette</button>' : '<button type="button" class="btn sm ghost" id="pGenRef">Donner une réf.</button>') + '</div>' : '') + '</div></div>' +
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
@@ -519,13 +519,13 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { refTxt: refTxt, refHTML: refHTML, akaOf: akaOf, catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
   function editSheet(p, opt) {
     opt = opt || {};
-    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; /* onglet « Pépinière » de Produits, ou de Nouvelle vente (opt.pep) */ var pep0 = isNew && (opt.pep || (!opt.agro && fc === 'pep')); if (fc === 'pep') fc = 'legumes'; if (opt.agro) fc = opt.cat || 'agro'; if (pep0) fc = 'legumes'; p = p || (opt.own ? { name: opt.name || '', cat: 'agro', unit: 'kg', visible: true, own: true } : { name: opt.name || '', cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true }); if (isNew && opt.ref && !p.ref) p.ref = opt.ref; if (isNew && opt.place && !p.place) p.place = opt.place;
+    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; /* onglet « Pépinière » de Produits, ou de Nouvelle vente (opt.pep) */ var pep0 = isNew && (opt.pep || (!opt.agro && fc === 'pep')); if (fc === 'pep') fc = 'legumes'; if (opt.agro) fc = opt.cat || 'agro'; if (pep0) fc = 'legumes'; p = p || (opt.own ? { name: opt.name || '', cat: 'agro', unit: 'kg', visible: true, own: true } : { name: opt.name || '', cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true }); if (isNew && opt.ref && !p.ref) p.ref = opt.ref; if (isNew && opt.refFrey && !p.refFrey) p.refFrey = opt.refFrey; if (isNew && opt.place && !p.place) p.place = opt.place;
     /* Notre production (fruits, légumes, poissons) : pas de fournisseur ni de prix d'achat ; vendue par Saloum Univers Services Groupe, sans TVA. */
     var own = !!p.own;
     var priv = cache.priv[p.id] || {};
@@ -554,7 +554,7 @@
       /* Le rayon se donne dans le menu Rayons (bouton « Ajouter une pièce à ce rayon »). */
       /* Référence d'origine (demande du propriétaire, 07/12/2026) : scanner le code-barres de l'étiquette, ou la photographier (l'assistant lit le numéro).
          Laissée vide : le numéro écrit dans le nom, sinon une référence à nous (SA-00001, AG-00001), donnée à l'enregistrement. */
-      '<div class="grid2f"><label class="field"><span>Référence d\'origine</span><div class="row"><input class="input" id="eRef" maxlength="60" placeholder="vide = donnée toute seule" value="' + esc(p.ref || '') + '">' +
+      '<div class="grid2f"><label class="field"><span id="eRefT">' + (p.cat === 'bmw' ? 'Référence d\'origine (BMW)' : 'Référence d\'origine') + '</span><div class="row"><input class="input" id="eRef" maxlength="60" placeholder="vide = donnée toute seule" value="' + esc(p.ref || '') + '">' +
         ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eRScan" aria-label="Scanner la référence" title="Scanner le code-barres de l\'étiquette">' + SCAN + '</button>' : '') +
         '<button class="icon-btn" type="button" id="eRPh" aria-label="Photo de l\'étiquette" title="Photographier l\'étiquette : l\'assistant lit la référence">' + a.I.camera + '</button></div><div class="small muted" id="eRInfo"></div></label>' +
       '<label class="field"><span>Code-barres</span><div class="row"><input class="input" id="eBar" maxlength="40" inputmode="numeric" value="' + esc(p.barcode || '') + '">' + ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eScan" aria-label="Scanner">' + SCAN + '</button>' : '') + '</div></label></div>' +
@@ -564,7 +564,10 @@
       (canCost() ? '<label class="field"><span>Prix en gros (F) · minimum permis · privé</span><input class="input" id="eGros" type="number" inputmode="numeric" min="0" value="' + (priv.gros || '') + '"></label>' : '') +
       '<div class="grid2f">' + (canCost() && !own ? '<label class="field" id="eCostL"><span>Prix d\'achat (F) · privé</span><input class="input" id="eCost" type="number" inputmode="numeric" min="0" value="' + (priv.cost || '') + '"></label>' : '') +
       '<label class="field"><span>Seuil d\'alerte</span><input class="input" id="eAlert" type="number" inputmode="numeric" min="0" value="' + alertOf(p) + '"></label></div>' +
-      '<div id="eAuto"' + (p.cat === 'bmw' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
+      '<div id="eAuto"' + (p.cat === 'bmw' ? '' : ' hidden') + '>' +
+      /* 2e case (Cheikh, 26/12/2026, v1014) : la référence FREY ; la pièce se trouve en écrivant l'une ou l'autre. */
+      '<label class="field"><span>Référence FREY</span><input class="input" id="eRefF" maxlength="40" autocomplete="off" placeholder="vide si la pièce n\'est pas chez FREY" value="' + esc(p.refFrey || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Garantie</span><input class="input" id="eWar" maxlength="60" placeholder="ex. 3 mois" value="' + esc(p.warranty || '') + '"></label></div>' +
       '<label class="field"><span>Marque de la pièce</span><input class="input" id="ePB" list="ePBL" maxlength="40" placeholder="ex. BMW, Bosch, Febi, Lemförder…" value="' + esc(p.partBrand || '') + '"><datalist id="ePBL">' + PBRANDS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></label>' +
       '<label class="field"><span>Véhicules compatibles (séparés par des virgules)</span><input class="input" id="eModels" maxlength="300" placeholder="Série 3, X5, Toyota Corolla…" value="' + esc((p.models || []).join(', ')) + '"></label></div>' +
@@ -591,7 +594,7 @@
         /* « Tomate » en pépinière devient « Plant de tomate » (jamais confondu avec la tomate) ; remis autrement à la main, on n'y touche plus. */
         var pepName = function () { var e = $('eName'), n = e.value.trim(), t; if (!pepV() || nSet || !isNew || n.length < 2) return; t = window.SU_PEP_NOM(n); if (t !== n) { e.value = t; nSet = true; } };
         var catLook = function (first) {
-          var c = catV(), pv = pepV(); $('eAuto').hidden = c !== 'bmw'; $('ePlaceL').style.display = SU_IS_AGRO(c) ? 'none' : ''; $('eName').placeholder = pv ? 'ex. tomate, manguier greffé' : '';
+          var c = catV(), pv = pepV(); $('eAuto').hidden = c !== 'bmw'; if ($('eRefT')) $('eRefT').textContent = c === 'bmw' ? 'Référence d\'origine (BMW)' : 'Référence d\'origine'; $('ePlaceL').style.display = SU_IS_AGRO(c) ? 'none' : ''; $('eName').placeholder = pv ? 'ex. tomate, manguier greffé' : '';
           if (isNew && !first && !uSet) { var u = $('eUnit'), w = pv ? 'plant' : u.value === 'plant' ? (SU_IS_AGRO(c) ? 'kg' : 'piece') : u.value; if (w !== u.value) { u.value = w; sacSync('unit'); } }
           if ($('eOwnL')) { $('eOwnL').style.display = SU_IS_AGRO(c) ? '' : 'none'; if (!first && !oSet) $('eOwn').checked = !!(opt.agro || pv); }
           pepName(); ownLook();
@@ -657,7 +660,7 @@
           if (d.unit === 'sac') d.sacKg = sacNum(); else if (p.sacKg) d.sacKg = 0;
           if (pepV()) d.pep = pepV(); else if (p.pep) d.pep = '';
           if (ow) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
-          if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
+          if (d.cat === 'bmw') { if ($('eRefF')) d.refFrey = $('eRefF').value.trim().slice(0, 40); d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           /* Pas de référence : le numéro d'origine écrit dans le nom, sinon une référence à nous (SA- pièces, AG- agro). */
           if (!d.ref) { var nr = refFromName(name); if (!nr || (cache.products || []).some(function (x) { return x.id !== p.id && x.ref === nr; })) nr = nextRef(SU_IS_AGRO(d.cat) || ow); d.ref = nr; $('eRef').value = nr; }
           var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
@@ -809,7 +812,7 @@
   function pickRow(p, attr, o) {
     o = o || {}; var a = A(), esc = a.esc, pl = p.unit === 'service' ? '' : placeTxt(p), q = p.unit === 'service' ? null : qtyAt(p, o.site || ALL);
     return '<button type="button" class="pl-row" ' + (attr || '') + '>' + thumb(p, 36) + '<span class="pl-m"><span class="pl-n">' + esc(p.name || '') + '</span><span class="pl-d">' +
-      (p.ref ? '<span>Réf. <b>' + esc(refShow(p.ref)) + '</b></span>' : '') + (pl ? '<span>📍 ' + esc(pl) + '</span>' : '') + (p.unit === 'service' ? '<span>Service</span>' : '') + (p.warranty ? '<span>🛡 ' + esc(p.warranty) + '</span>' : '') + (o.extra || '') + '</span></span>' +
+      (refHTML(p) ? '<span>' + refHTML(p) + '</span>' : '') + (pl ? '<span>📍 ' + esc(pl) + '</span>' : '') + (p.unit === 'service' ? '<span>Service</span>' : '') + (p.warranty ? '<span>🛡 ' + esc(p.warranty) + '</span>' : '') + (o.extra || '') + '</span></span>' +
       (o.noPrice ? '' : '<span class="pl-p"><b>' + a.fmt(p.promo || p.price || 0) + ' F</b><span class="small ' + (q !== null && q <= 0 && !p.own ? 'pl-out' : 'muted') + '">' + (q === null ? '' : q <= 0 ? (p.own ? cropT(p).toLowerCase() : 'rupture') : 'stock ' + a.qty(q)) + '</span></span>') +
       '<span class="pl-cart"><span>' + esc(o.btn || '+ Ajouter') + '</span></span></button>';
   }
@@ -899,6 +902,12 @@
     var r; do { n++; r = g + '99' + ('000000' + n).slice(-7); } while (refHit(r).same);
     return r;
   }
+  /* Deux références (Cheikh, 26/12/2026, v1014 : « ça doit avoir deux cases et on doit les trouver en tapant n'importe laquelle des deux, comme dans le site de FREY ») :
+     la référence d'origine BMW (ref) et la référence FREY (refFrey). refTxt(p) = « Réf. BMW … · FREY … » (sans référence FREY : « Réf. … », comme avant) ; refHTML(p) = le même, numéros en gras ;
+     akaOf(p) = ses autres noms ; pour une pièce qui a les deux références, les autres références (anciennes, de remplacement) ne sont plus montrées (elles restent cherchables). */
+  function refTxt(p) { var r = p && p.ref ? refShow(p.ref) : '', f = String((p && p.refFrey) || '').trim(); return f ? (r ? 'Réf. BMW ' + r + ' · ' : 'Réf. ') + 'FREY ' + f : r ? 'Réf. ' + r : ''; }
+  function refHTML(p) { var e = A().esc, r = p && p.ref ? refShow(p.ref) : '', f = String((p && p.refFrey) || '').trim(); return f ? (r ? 'Réf. BMW <b>' + e(r) + '</b> · ' : 'Réf. ') + 'FREY <b>' + e(f) + '</b>' : r ? 'Réf. <b>' + e(r) + '</b>' : ''; }
+  function akaOf(p) { var k = [].concat((p && p.aka) || []).filter(Boolean); return p && p.refFrey ? k.filter(function (x) { x = String(x); return !(x.replace(/\D/g, '').length >= 5 && x.replace(/[^a-z]/gi, '').length <= 4); }) : k; }
   function refShow(r) { r = String(r || ''); return /^\d{11}$/.test(r) ? r.replace(/^(\d\d)(\d\d)(\d)(\d{3})(\d{3})$/, '$1 $2 $3 $4 $5') : r; }
   function refHit(r, pid) {
     var c = String(r || '').replace(/\s/g, '').toUpperCase(), d = c.replace(/\D/g, ''), same = null, near = null;

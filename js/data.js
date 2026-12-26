@@ -14,6 +14,7 @@ window.SU_NEUF = function (l, f) {
 /* Chercher : la même règle partout, produits, références, clients (Cheikh, 25/12/2026, v1004 : « ce qui s'affiche en premier doit toujours être conforme à ce
    qu'on a écrit », « il doit tout afficher, même les produits en rupture », « pour les références même chose, Mandiaye utilise le plus souvent les 3 ou 4 derniers chiffres »).
    SU_CHERCHE(liste, texte, o) rend tout ce qui correspond, le plus conforme d'abord ; sans texte, la liste telle quelle. Le stock ne compte jamais dans l'ordre.
+   Deux références par pièce (v1014) : la référence d'origine BMW (ref) et la référence FREY (refFrey) comptent pareil, on trouve la pièce en écrivant l'une ou l'autre.
    Des chiffres : la référence exacte, puis celles qui FINISSENT par ces chiffres, puis le nombre écrit dans le nom, puis celles qui commencent par, puis celles qui les contiennent (ordre des numéros).
    Des mots : le nom exact, le nom qui commence par ce texte, les mots dans l'ordre où on les a écrits, puis dans un autre ordre, puis les anciens noms et les véhicules (ordre alphabétique).
    o.get(x) : la fiche du produit ; o.doc(x) : autre chose qu'un produit { n: nom, r: [numéros], a: [autres numéros], b: [autres noms], m: [reste] } (o.id : son nom, pour le garder) ;
@@ -26,13 +27,13 @@ window.SU_NEUF = function (l, f) {
   var cmp = window.Intl && Intl.Collator ? new Intl.Collator('fr', { numeric: true }).compare : function (x, y) { return x < y ? -1 : x > y ? 1 : 0; };
   var isRef = function (x) { var d = String(x || '').replace(/\D/g, ''); return d.length >= 5 && String(x).replace(/[^a-z]/gi, '').length <= 4; };
   var MEM = window.WeakMap ? new WeakMap() : null;
-  function prod(p) { var k = arr(p.aka); return { n: p.name, r: [p.ref], a: [p.refOld].concat(k.filter(isRef)), code: p.barcode, b: k.concat([p.nameAuto, p.nameOld, p.bmwName, p.offName]), m: arr(p.models).concat([p.family, p.partBrand, p.pep ? 'pepiniere' : '']), mn: 1 }; }
+  function prod(p) { var k = arr(p.aka); return { n: p.name, r: [p.ref, p.refFrey], a: [p.refOld].concat(k.filter(isRef)), code: p.barcode, b: k.concat([p.nameAuto, p.nameOld, p.bmwName, p.offName]), m: arr(p.models).concat([p.family, p.partBrand, p.pep ? 'pepiniere' : '']), mn: 1 }; }
   function pre(d) {
     var c = co(d.code), N = nz(d.n);
     return { N: N, W: N ? N.split(' ') : [], C: N.replace(/ /g, ''), R: arr(d.r).map(co).filter(Boolean), A: arr(d.a).map(co).filter(Boolean), K: c ? [c] : [], B: nz(arr(d.b).join(' ')), M: nz(arr(d.m).join(' ')), mn: d.mn };
   }
   function docOf(x, p, o) {
-    var id = o.id || (o.doc ? '' : 'p'), sig = o.doc ? '' : [p.name, p.ref, p.refOld, p.barcode, arr(p.aka).length, arr(p.models).length].join('|'), m = MEM && id && MEM.get(p);
+    var id = o.id || (o.doc ? '' : 'p'), sig = o.doc ? '' : [p.name, p.ref, p.refFrey, p.refOld, p.barcode, arr(p.aka).length, arr(p.models).length].join('|'), m = MEM && id && MEM.get(p);
     if (m && m.id === id && m.sig === sig) return m.d;
     var d = pre(o.doc ? o.doc(x) : prod(p)); if (MEM && id) MEM.set(p, { id: id, sig: sig, d: d }); return d;
   }

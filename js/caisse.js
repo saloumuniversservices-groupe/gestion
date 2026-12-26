@@ -140,7 +140,7 @@
     /* Toutes les informations utiles à la vente, en entier (demande du propriétaire, 08/12/2026), jamais le prix d'achat ni le prix en gros (privés). */
     var plInfo = function (p, pl) {
       var c = window.SU_COND || {};
-      return [p.ref ? '<span>Réf. <b>' + esc(S().refShow ? S().refShow(p.ref) : p.ref) + '</b></span>' : (a.S.owner && !a.S.ro && S().refSheet ? '<button type="button" class="pl-gen" data-genref="' + esc(p.id) + '">+ Donner une réf.</button>' : '<span class="muted">Sans référence</span>'), pl ? '<span>📍 ' + esc(pl) + '</span>' : '',
+      return [p.ref ? '<span>' + (S().refHTML ? S().refHTML(p) : 'Réf. <b>' + esc(p.ref) + '</b>') + '</span>' : (p.refFrey ? '<span>Réf. FREY <b>' + esc(p.refFrey) + '</b></span>' : '') + (a.S.owner && !a.S.ro && S().refSheet ? '<button type="button" class="pl-gen" data-genref="' + esc(p.id) + '">+ Donner une réf.</button>' : '<span class="muted">Sans référence</span>'), pl ? '<span>📍 ' + esc(pl) + '</span>' : '',
         p.barcode && p.barcode !== p.ref ? '<span>Code-barres ' + esc(p.barcode) + '</span>' : '', p.cond && c[p.cond] ? '<span>' + esc(c[p.cond]) + '</span>' : '',
         p.partBrand ? '<span>Marque ' + esc(p.partBrand) + '</span>' : '', (p.models || []).length ? '<span>Pour : ' + esc(p.models.join(', ')) + '</span>' : '',
         p.warranty ? '<span>🛡 Garantie ' + esc(p.warranty) + '</span>' : ''].filter(Boolean).join('');
@@ -258,17 +258,17 @@
       var dg = S().dupGroups ? S().dupGroups(products).filter(function (g) { return g.items.some(function (x) { return x.id === id; }); })[0] : null;
       if (dg) fx.push(['mg', 'En double (' + dg.why + ') avec : ' + dg.items.filter(function (x) { return x.id !== id; }).map(function (x) { return x.name; }).join(', '), 'Fusionner…']);
     }
-    var badges = [p.ref ? '<span class="cd2-b">Réf. ' + esc(S().refShow ? S().refShow(p.ref) : p.ref) + '</span>' : '<span class="cd2-b no">Sans référence</span>', p.cond && C[p.cond] ? '<span class="cd2-b alt">' + esc(C[p.cond]) + '</span>' : '', p.warranty ? '<span class="cd2-b alt">🛡 ' + esc(p.warranty) + '</span>' : ''].join('');
+    var badges = [p.ref ? '<span class="cd2-b">Réf. ' + (p.refFrey ? 'BMW ' : '') + esc(S().refShow ? S().refShow(p.ref) : p.ref) + '</span>' : '<span class="cd2-b no">Sans référence</span>', p.refFrey ? '<span class="cd2-b">FREY ' + esc(p.refFrey) + '</span>' : '', p.cond && C[p.cond] ? '<span class="cd2-b alt">' + esc(C[p.cond]) + '</span>' : '', p.warranty ? '<span class="cd2-b alt">🛡 ' + esc(p.warranty) + '</span>' : ''].join('');
     a.sheet('<div class="cd2-head"><div class="cd2-ph">' + S().thumb(p, 104) + '</div><div class="grow" style="min-width:0"><h2 class="cd2-n">' + esc(p.name || '(sans nom)') + '</h2><div class="cd2-bs">' + badges + '</div></div></div>' +
       (seek ? '<div class="cd2-place" id="cdSeek"><span class="cd2-pin">📍</span><div><small>Dans la voiture</small><b>' + (po.t ? esc(po.t) : '…') + '</b><em>L\'assistant cherche la place exacte chez BMW…</em></div></div>' : '') +
       (po.t && !seek ? '<div class="cd2-place"><span class="cd2-pin">📍</span><div><small>Dans la voiture</small><b>' + esc(po.t) + '</b>' + (po.src && po.src !== 'fiche' ? '<em>' + (po.src === 'assistant' ? (+p.placeV >= 3 ? 'endroit exact vérifié chez BMW' + (p.placeWhy ? ' · ' + esc(p.placeWhy) : '') : +p.placeV >= 2 ? 'vérifiée chez BMW' + (p.placeWhy ? ' · ' + esc(p.placeWhy) : '') : 'trouvée par l\'assistant') : 'd\'après ' + esc(po.src === 'nom' ? 'le nom' : 'la référence, ' + po.src)) + '</em>' : '') + '</div></div>' : '') +
       '<div class="cd2-grid">' +
-        row('Référence', p.ref ? esc(S().refShow ? S().refShow(p.ref) : p.ref) : '<span class="muted">aucune</span>', 'big') + row('Code-barres', p.barcode && p.barcode !== p.ref ? esc(p.barcode) : '') +
+        row(p.refFrey ? 'Référence BMW' : 'Référence', p.ref ? esc(S().refShow ? S().refShow(p.ref) : p.ref) : '<span class="muted">aucune</span>', 'big') + (p.refFrey ? row('Référence FREY', esc(p.refFrey), 'big') : '') + row('Code-barres', p.barcode && p.barcode !== p.ref ? esc(p.barcode) : '') +
         row('État', p.cond && C[p.cond] ? esc(C[p.cond]) : '') + row('Marque', esc(p.partBrand || '')) + row('Pour', esc((p.models || []).join(', '))) + row('Garantie', esc(p.warranty || '')) +
         row('Prix de vente', p.price > 0 ? a.fmt(priceOf(p)) + ' F <small>/ ' + esc(U) + '</small>' + (p.promo > 0 && p.promo < p.price ? ' <s class="muted small">' + a.fmt(p.price) + ' F</s>' : '') : '<span class="muted">pas de prix</span>', p.price > 0 ? '' : 'bad') +
         (qty === null ? row('Stock', 'Service (pas de stock)') : row('Disponible ici', out ? 'Rupture' : a.fmt(qty) + ' ' + esc(U), out ? 'bad' : 'ok') +
           (places.length > 1 || (places.length === 1 && places[0] !== site()) ? row('Stock par lieu', places.map(function (k) { return esc(k) + ' : ' + a.fmt(p.stock[k]); }).join('<br>'), 'wide') : '')) +
-        (inCart ? row('Déjà dans le panier', a.fmt(inCart)) : '') + (p.aka && p.aka.length ? row('Aussi appelée', esc(p.aka.join(', ')), 'wide') : '') + '</div>' +
+        (inCart ? row('Déjà dans le panier', a.fmt(inCart)) : '') + (function () { var k = S().akaOf ? S().akaOf(p) : (p.aka || []); return k.length ? row('Aussi appelée', esc(k.join(', ')), 'wide') : ''; })() + '</div>' +
       (p.desc ? '<div class="small" style="margin:0 0 10px">' + esc(p.desc) + '</div>' : '') +
       (fx.length ? '<div class="cd2-fix"><b>⚠ À corriger</b>' + fx.map(function (f, i) { return '<div class="cd2-fx"><span class="grow">' + esc(f[1]) + '</span><button type="button" class="btn sm" data-fx="' + i + '">' + f[2] + '</button></div>'; }).join('') + '</div>' : '') +
       '<div class="cd-bt cd2-bt">' + (fixer ? '<button class="btn ghost full" id="cdEd">Modifier la fiche</button>' + (p.ref ? '<button class="btn ghost full" id="cdLab">Imprimer l\'étiquette</button>' : '') : '') +

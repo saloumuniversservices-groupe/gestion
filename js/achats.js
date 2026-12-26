@@ -609,7 +609,7 @@
         /* Une ligne horizontale par produit, comme Nouvelle vente (demande du propriétaire, 13/12/2026 : « toujours en horizontal comme dans caisse »). */
         var pl = window.SU_STOCK && window.SU_STOCK.placeTxt ? window.SU_STOCK.placeTxt(p) : '';
         return '<div class="tile card pl ach-t' + (c ? ' on' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Choisir la quantité de ' + esc(p.name) + '">' + S.thumb(p, 38) +
-          '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d">' + (p.ref ? '<span>Réf. <b>' + esc(p.ref) + '</b></span>' : '') + (pl ? '<span>📍 ' + esc(pl) + '</span>' : '') + (cs ? '<span>' + esc(cs) + '</span>' : '') + '</div></div>' +
+          '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d">' + (p.ref || p.refFrey ? '<span>' + (window.SU_STOCK && SU_STOCK.refHTML ? SU_STOCK.refHTML(p) : 'Réf. <b>' + esc(p.ref) + '</b>') + '</span>' : '') + (pl ? '<span>📍 ' + esc(pl) + '</span>' : '') + (cs ? '<span>' + esc(cs) + '</span>' : '') + '</div></div>' +
           '<div class="pl-p"><span class="ach-st ' + stt[0] + '">' + stt[1] + '</span></div>' + (FX ? FX.shot(p) : '') +
           '<button type="button" class="tile-add' + (c ? ' ach-n' : '') + '" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' à la commande" title="Ajouter à la commande">' + (c ? qf(c.qty) : '+') + '</button></div>';
       };
@@ -646,7 +646,7 @@
       var qtySheet = function (pid) {
         var r = byId[pid], c = inCart(pid), p = r ? r.p : null, name = p ? p.name : (c ? c.name : ''), lp = lastPriceMap(D, cur.sid)[pid], cost = canBuy() && S.costOf ? S.costOf(pid) : 0;
         var info = r ? [r.q === null ? 'Stock non compté' : (stkOf(r.p) || {}).t || 'En stock : ' + qf(r.q), 'seuil d\'alerte : ' + qf(r.al), 'vendu en 30 jours : ' + qf(r.v), r.ord > 0 ? 'déjà commandé : ' + qf(r.ord) : ''].filter(Boolean).join(' · ') : '';
-        a.sheet('<h2>' + esc(name) + '</h2>' + (p && p.ref ? '<div class="small muted">Réf. ' + esc(p.ref) + '</div>' : '') + (p && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(p) : '') + (info ? '<div class="ach-np">' + esc(info) + (r && r.want > 0 ? ' · <b>conseillé : ' + qf(r.want) + '</b>' : '') + '</div>' : '') +
+        a.sheet('<h2>' + esc(name) + '</h2>' + (p && (p.ref || p.refFrey) ? '<div class="small muted">' + esc(window.SU_STOCK && SU_STOCK.refTxt ? SU_STOCK.refTxt(p) : 'Réf. ' + p.ref) + '</div>' : '') + (p && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(p) : '') + (info ? '<div class="ach-np">' + esc(info) + (r && r.want > 0 ? ' · <b>conseillé : ' + qf(r.want) + '</b>' : '') + '</div>' : '') +
           (canBuy() && (lp || cost) ? '<div class="small muted">' + (lp ? 'Dernier prix chez ce fournisseur : ' + a.fmt(lp.cost) + ' F' : 'Dernier prix d\'achat : ' + a.fmt(cost) + ' F') + '</div>' : '') +
           '<label class="field"><span>Quantité à commander</span><input class="input" id="qN" type="number" inputmode="decimal" step="any" min="0" value="' + (c ? c.qty : (r && r.want) || 1) + '"></label>' +
           (canBuy() && cur.px === 'avec' ? '<label class="field"><span>Prix pour 1 (le prix actuel, à corriger si besoin)</span><input class="input" id="qP" type="number" inputmode="numeric" min="0" placeholder="Pas de prix connu" value="' + (c && c.cost ? c.cost : '') + '"></label>' : '') +

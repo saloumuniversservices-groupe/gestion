@@ -71,7 +71,7 @@
       }).join('') || '<div class="empty">Aucune pièce trouvée.</div>';
       $('fyMore').innerHTML = L.length > shown ? '<button type="button" class="btn ghost full" id="moreBtn">Afficher plus (' + (L.length - shown) + ')</button>' : '';
       if ($('moreBtn')) $('moreBtn').onclick = function () { shown += 40; draw(); };
-      [].forEach.call($('fyL').querySelectorAll('[data-new]'), function (b) { b.onclick = function () { var x = CAT[+b.dataset.new]; if (window.SU_STOCK) SU_STOCK.editSheet(null, { name: x[7], ref: x[0] }); }; });
+      [].forEach.call($('fyL').querySelectorAll('[data-new]'), function (b) { b.onclick = function () { var x = CAT[+b.dataset.new]; if (window.SU_STOCK) SU_STOCK.editSheet(null, { name: x[7], ref: x[0], refFrey: x[1] }); }; });
     };
     $('fyQ').oninput = function () { var v = this.value; clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = v.trim() ? window.SU_CHERCHE.N : 40; draw(); }, 170); };
     [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (b) { b.onclick = function () { onlyNew = b.dataset.f === '1'; onlyPh = b.dataset.f === '2'; [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (c) { c.classList.toggle('on', c === b); }); shown = 40; draw(); }; });

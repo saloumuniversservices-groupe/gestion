@@ -140,7 +140,7 @@
     });
     /* Les pièces : le plus conforme d'abord, ruptures comprises, derniers chiffres d'une référence en tête (SU_CHERCHE de data.js, v1004). */
     if (k === 'p') CH(D.p, raw).forEach(function (p, i) {
-      out.push([i, 0, row('p', esc(p.name || 'Pièce'), [p.ref ? 'Réf. ' + p.ref : '', stockTxt(p), p.price ? fmt(p.price) + ' F' : ''].filter(Boolean).join(' · ')), function () { openProduct(p); }]);
+      out.push([i, 0, row('p', esc(p.name || 'Pièce'), [window.SU_STOCK && SU_STOCK.refTxt ? SU_STOCK.refTxt(p) : (p.ref ? 'Réf. ' + p.ref : ''), stockTxt(p), p.price ? fmt(p.price) + ' F' : ''].filter(Boolean).join(' · ')), function () { openProduct(p); }]);
     });
     if (k === 'f') {
       var seenS = {}, nums = n.length >= 2 && /\d/.test(n);
@@ -199,7 +199,7 @@
   function openProduct(p) {
     var a = A(); if (stockCan()) { location.hash = '#/stock/' + encodeURIComponent(p.id); return; }
     var esc = a.esc, S = window.SU_STOCK, sites = (S && S.SITES) || [], promo = p.promo > 0 && p.promo < p.price;
-    a.sheet('<h2>' + esc(p.name || 'Pièce') + '</h2><div class="row" style="gap:10px;align-items:center">' + (S && S.thumb ? S.thumb(p, 64) : '') + '<div class="grow"><div class="small muted">' + esc([p.ref ? 'Réf. ' + p.ref : '', p.barcode ? 'code ' + p.barcode : ''].filter(Boolean).join(' · ')) + '</div>' + (S && S.placeLine ? S.placeLine(p) : '') + '</div></div>' +
+    a.sheet('<h2>' + esc(p.name || 'Pièce') + '</h2><div class="row" style="gap:10px;align-items:center">' + (S && S.thumb ? S.thumb(p, 64) : '') + '<div class="grow"><div class="small muted">' + esc([S && S.refTxt ? S.refTxt(p) : (p.ref ? 'Réf. ' + p.ref : ''), p.barcode ? 'code ' + p.barcode : ''].filter(Boolean).join(' · ')) + '</div>' + (S && S.placeLine ? S.placeLine(p) : '') + '</div></div>' +
       '<div class="card list" style="margin-top:10px">' + (p.price ? '<div class="item"><span class="grow">Prix de vente</span><b>' + a.fmt(promo ? p.promo : p.price) + ' F' + (promo ? ' <s class="muted small">' + a.fmt(p.price) + ' F</s>' : '') + '</b></div>' : '') +
       sites.map(function (s) { var n = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (n === null ? '—' : a.fmt(n)) + '</b></div>'; }).join('') + '</div>' +
       ((p.models || []).length ? '<div class="small muted">Pour : ' + esc(p.models.join(', ')) + '</div>' : ''), function () {});
