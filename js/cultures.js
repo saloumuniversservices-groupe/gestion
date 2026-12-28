@@ -136,8 +136,17 @@
     if (i.type === 'laser') { if (+i.diam > 0) L.push('gaine de ' + nb(i.diam) + ' mm de diamètre'); if (+i.larg > 0) L.push('une gaine arrose ' + nb(i.larg) + ' m de large'); }
     if (i.note) L.push(i.note); return L.join(' · ');
   }
+  /* Culture en préparation (le propriétaire, 28/12/2026 : « on doit pouvoir ajouter une nouvelle culture avant la date du semis, pour noter le matériel acheté, comme le
+     système d'irrigation » ; « et Mandiaye doit pouvoir le faire », v1023) : `prep: true`, `sow` vide, `sowP` = date prévue (facultative). Ses achats et ses travaux se notent
+     déjà ; ses étapes se datent seulement quand elle commence (startSheet()). Avec une date prévue, une seule étape, « semis », pour le rappel du matin. Même chose dans cropPlan() du relais. */
+  function semer(T) { return T.mode === 'pep' || T.mode === 'dir' ? 'Semis' : 'Plantation'; }
+  function prepPlan(c, T) { return /^\d{4}-\d{2}-\d{2}$/.test(c.sowP || '') ? [{ k: 'semis', d: c.sowP, t: semer(T) + (semer(T) === 'Semis' ? ' prévu' : ' prévue') }] : []; }
+  function prepTxt(c, T) { return 'en préparation' + (c.sowP ? ', ' + semer(T).toLowerCase() + ' ' + (semer(T) === 'Semis' ? 'prévu' : 'prévue') + ' le ' + fr(c.sowP) : ''); }
+  /* Le matériel d'une culture (irrigation, outils) : catégorie « Matériel agricole » de Dépenses, déjà créée par l'équipe. */
+  var MAT = ['materiel', 'Matériel (irrigation, outils…)'];
   /* Le plan daté d'une culture : chaque étape avec son jour. Les arbres : les rappels du mois, de cette année et de la suivante. */
   function plan(c) {
+    if (c.prep) return prepPlan(c, CROPS[c.crop] || CROPS.autre);
     var T = CROPS[c.crop] || CROPS.autre, out = [], s = c.sow || day(), r = c.rep || (T.mode === 'pep' ? add(s, T.pep || 30) : s), shift = c.cyc && T.cyc ? c.cyc - T.cyc : 0;
     if (T.mode === 'arbre') { var y = +day().slice(0, 4); [y, y + 1].forEach(function (yy) { (T.mois || []).forEach(function (m, i) { var d = yy + '-' + ('0' + m[0]).slice(-2) + '-01'; if (d >= day().slice(0, 7) + '-01') out.push({ k: 'm' + yy + '-' + i, d: d, t: m[1] }); }); }); return out.sort(function (x, y) { return x.d < y.d ? -1 : 1; }); }
     (T.steps || []).forEach(function (st, i) { var base = st[2] === 'r' ? r : s, n = st[0] + (/[Rr]écolte|Sécher|Arrêter/.test(st[1]) ? shift : 0);
@@ -172,13 +181,14 @@
       document.getElementById('cuT').innerHTML = todo.length ? todo.slice(0, 40).map(function (x, i) { var n = diff(x.p.d, t);
         return '<div class="item"><div class="grow"><b>' + esc(x.p.t) + '</b><div class="small muted">' + esc((CROPS[x.c.crop] || {}).l || '') + (x.c.variety ? ' ' + esc(x.c.variety) : '') + (chName(x.c.champ) ? ' · ' + esc(chName(x.c.champ)) : '') + ' · ' + fr(x.p.d) +
           ' <b style="color:' + (n < 0 ? 'var(--rouge)' : 'var(--vert)') + '">' + (n < 0 ? 'en retard de ' + (-n) + ' j' : n === 0 ? 'aujourd\'hui' : 'dans ' + n + ' j') + '</b>' + (x.p.ok === false ? ' · à valider' : '') + '</div></div>' +
-          (ed ? '<button class="btn sm" data-done="' + i + '">Fait</button>' : '') + '</div>'; }).join('') : '<div class="empty">Rien à faire dans les 14 prochains jours.</div>';
-      [].forEach.call(document.querySelectorAll('#cuT [data-done]'), function (b) { b.onclick = function () { var x = todo[+b.dataset.done]; mark(x.c, x.p.k, true); }; });
-      var L = cults().filter(function (c) { return flt === 'fin' ? c.status === 'fin' : c.status !== 'fin'; }).sort(function (x, y) { return (y.sow || '') < (x.sow || '') ? -1 : 1; });
+          (ed ? '<button class="btn sm" data-done="' + i + '">' + (x.c.prep ? 'Commencer' : 'Fait') + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Rien à faire dans les 14 prochains jours.</div>';
+      [].forEach.call(document.querySelectorAll('#cuT [data-done]'), function (b) { b.onclick = function () { var x = todo[+b.dataset.done]; if (x.c.prep) return startSheet(x.c); mark(x.c, x.p.k, true); }; });
+      var kd = function (c) { return c.sow || c.sowP || (c.createdAt ? new Date(c.createdAt).toISOString().slice(0, 10) : ''); }; /* en préparation : sa date prévue, sinon le jour où elle est notée */
+      var L = cults().filter(function (c) { return flt === 'fin' ? c.status === 'fin' : c.status !== 'fin'; }).sort(function (x, y) { return kd(y) < kd(x) ? -1 : 1; });
       document.getElementById('cuL').innerHTML = L.length ? L.map(function (c) { var T = CROPS[c.crop] || CROPS.autre, pl = c.plan || [], last = pl[pl.length - 1], nx = pl.filter(function (p) { return !(c.done || {})[p.k]; })[0];
-        var pc = T.mode === 'arbre' || !last ? 0 : Math.max(0, Math.min(100, Math.round(diff(t, c.sow) / Math.max(1, diff(last.d, c.sow)) * 100)));
-        return '<button type="button" class="item" data-c="' + esc(c.id) + '"><div class="grow"><b>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</b><div class="small muted">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', T.mode === 'arbre' ? 'plantée le ' + fr(c.sow) : 'semée le ' + fr(c.sow)].filter(Boolean).join(' · ')) +
-          (nx ? '<br>Prochaine étape : ' + esc(nx.t) + ' (' + fr(nx.d) + ')' : '') + '</div>' + (pc ? '<div style="height:5px;background:#e6efe6;border-radius:4px;margin-top:6px"><div style="height:5px;width:' + pc + '%;background:var(--vert);border-radius:4px"></div></div>' : '') + '</div><span class="badge">' + (cost(c) ? a.fmt(cost(c)) + ' F' : 'Voir') + '</span></button>'; }).join('') : '<div class="empty">' + (flt === 'fin' ? 'Aucune culture terminée.' : 'Aucune culture en cours. Touchez « + Nouvelle culture ».') + '</div>';
+        var pc = T.mode === 'arbre' || !last || c.prep ? 0 : Math.max(0, Math.min(100, Math.round(diff(t, c.sow) / Math.max(1, diff(last.d, c.sow)) * 100)));
+        return '<button type="button" class="item" data-c="' + esc(c.id) + '"><div class="grow"><b>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</b><div class="small muted">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', c.prep ? '' : T.mode === 'arbre' ? 'plantée le ' + fr(c.sow) : 'semée le ' + fr(c.sow)].filter(Boolean).join(' · ')) +
+          (c.prep ? '<br><b style="color:var(--vert)">' + esc(prepTxt(c, T).replace(/^e/, 'E')) + '</b>' : nx ? '<br>Prochaine étape : ' + esc(nx.t) + ' (' + fr(nx.d) + ')' : '') + '</div>' + (pc ? '<div style="height:5px;background:#e6efe6;border-radius:4px;margin-top:6px"><div style="height:5px;width:' + pc + '%;background:var(--vert);border-radius:4px"></div></div>' : '') + '</div><span class="badge">' + (cost(c) ? a.fmt(cost(c)) + ' F' : 'Voir') + '</span></button>'; }).join('') : '<div class="empty">' + (flt === 'fin' ? 'Aucune culture terminée.' : 'Aucune culture en cours. Touchez « + Nouvelle culture ».') + '</div>';
       [].forEach.call(document.querySelectorAll('#cuL [data-c]'), function (b) { b.onclick = function () { open(b.dataset.c); }; });
       document.getElementById('cuP').innerHTML = champs().length ? champs().map(function (c) { var n = cults().filter(function (x) { return x.champ === c.id && x.status !== 'fin'; }).length;
         return '<button type="button" class="item" data-p="' + esc(c.id) + '"><div class="grow"><b>' + esc(c.name) + '</b><div class="small muted">' + esc([c.place, c.ha ? String(c.ha).replace('.', ',') + ' ha' : '', WATER[c.water] || '', c.soil].filter(Boolean).join(' · ')) + '</div></div><span class="badge">' + n + ' culture' + (n > 1 ? 's' : '') + '</span></button>'; }).join('') : '<div class="empty">Aucun champ. Touchez « + Nouveau champ ».</div>';
@@ -216,12 +226,13 @@
     }
 
     function cultSheet(c) {
-      c = c || {}; var crop = c.crop || 'oignon';
+      c = c || {}; var crop = c.crop || 'oignon', prep = !!c.prep, canPrep = !c.id || c.prep || (!c.rep && !(c.harvests || []).length && !Object.keys(c.done || {}).length); /* déjà commencée pour de vrai : on ne revient plus en préparation */
       a.sheet('<h2>' + (c.id ? 'Modifier la culture' : 'Nouvelle culture') + '</h2>' +
         '<div class="field"><span>Culture *</span><div><input class="input" id="kCt" maxlength="60" autocomplete="off" data-nogarde value="' + esc((CROPS[crop] || CROPS.autre).l) + '"></div><input type="hidden" id="kC" value="' + esc(crop) + '"><div class="small muted" id="kCw" hidden></div></div>' +
         '<div class="grid2f"><div class="field"><span>Variété</span><div><input class="input" id="kV" maxlength="60" placeholder="Touchez pour choisir" autocomplete="off" value="' + esc(c.variety || '') + '"></div></div>' +
         '<label class="field"><span>Champ *</span><select class="input" id="kP">' + champs().map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.champ ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label></div>' +
-        '<div class="grid2f"><label class="field"><span id="kSl">Date du semis *</span><input class="input" id="kS" type="date" value="' + esc(c.sow || day()) + '"></label>' +
+        '<div class="field" id="kEw"' + (canPrep ? '' : ' hidden') + '><span>Où en est cette culture ? *</span><div class="chips" id="kE" style="flex-wrap:wrap"><button type="button" class="chip' + (prep ? '' : ' on') + '" data-e="0"></button><button type="button" class="chip' + (prep ? ' on' : '') + '" data-e="1"></button></div><div class="small muted" id="kEh"></div></div>' +
+        '<div class="grid2f"><label class="field"><span id="kSl">Date du semis *</span><input class="input" id="kS" type="date" value="' + esc(prep ? c.sowP || '' : c.sow || day()) + '"></label>' +
         '<label class="field" id="kRw"><span>Date du repiquage (si déjà faite)</span><input class="input" id="kR" type="date" value="' + esc(c.rep || '') + '"></label></div>' +
         '<label class="field" id="kPw"><span>Surface de la pépinière (m²)</span><input class="input" id="kPa" type="number" inputmode="decimal" min="0" step="any" value="' + esc(c.pepArea || '') + '" placeholder="ex. 50"></label>' +
         '<div class="grid2f"><label class="field"><span id="kAl">Surface de la culture (m²)</span><input class="input" id="kA" type="number" inputmode="decimal" min="0" step="any" value="' + esc(c.area || '') + '" placeholder="ex. 300"></label>' +
@@ -233,8 +244,14 @@
         '<div class="note" id="kI"></div><button class="btn full" id="kGo">Enregistrer</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
           var info = function () { var T = CROPS[$('kC').value] || CROPS.autre;
-            $('kRw').hidden = T.mode !== 'pep'; $('kPw').hidden = T.mode !== 'pep'; $('kAl').textContent = T.mode === 'pep' ? 'Surface repiquée, au champ (m²)' : 'Surface de la culture (m²)'; $('kSl').textContent = T.mode === 'pep' ? 'Date du semis en pépinière *' : T.mode === 'dir' ? 'Date du semis *' : 'Date de plantation *';
+            var arb = T.mode === 'plant' || T.mode === 'arbre', E = $('kE').children; E[0].textContent = arb ? 'Déjà plantée' : 'Déjà semée'; E[1].textContent = arb ? 'Pas encore plantée' : 'Pas encore semée';
+            $('kEh').textContent = prep ? 'En préparation : notez déjà le matériel acheté (irrigation, outils), la semence, les travaux. Les étapes se calculent quand vous touchez « Commencer la culture ».' : '';
+            $('kRw').hidden = T.mode !== 'pep' || prep; $('kPw').hidden = T.mode !== 'pep'; $('kAl').textContent = T.mode === 'pep' ? 'Surface repiquée, au champ (m²)' : 'Surface de la culture (m²)'; $('kSl').textContent = prep ? (arb ? 'Date prévue de la plantation (si vous la connaissez)' : 'Date prévue du semis (si vous la connaissez)') : T.mode === 'pep' ? 'Date du semis en pépinière *' : T.mode === 'dir' ? 'Date du semis *' : 'Date de plantation *';
             $('kI').innerHTML = '<b>Fiche technique · ' + esc(T.l) + '</b><br>' + esc([T.seed ? 'Semence : ' + T.seed : '', T.mode === 'pep' ? 'Pépinière : environ ' + T.pep + ' jours' : '', T.cyc ? 'Récolte : environ ' + T.cyc + ' jours après ' + (T.mode === 'pep' ? 'le repiquage' : T.mode === 'dir' ? 'le semis' : 'la plantation') : '', T.rdt ? 'Rendement : ' + T.rdt : '', T.q.length ? 'Qualités : ' + T.q.join(', ') : ''].filter(Boolean).join(' · ')) + (T.note ? '<br>' + esc(T.note) : '') + '<br><span class="small muted">Les étapes et les rappels se calculent tout seuls. « À valider » = à confirmer par l\'ANCAR ou l\'ISRA.</span>'; };
+          /* Déjà semée, ou pas encore : le jour d'aujourd'hui n'est pas une date prévue (vidé) ; une date à venir veut dire « pas encore semée ». */
+          var setP = function (v, keep) { prep = v; [].forEach.call($('kE').children, function (x) { x.classList.toggle('on', x.dataset.e === (v ? '1' : '0')); }); var s = $('kS'); if (!keep) s.value = v ? (s.value > day() ? s.value : c.sowP || '') : c.sow || day(); info(); };
+          $('kE').onclick = function (e) { var b = e.target.closest('[data-e]'); if (b && (b.dataset.e === '1') !== prep) setP(b.dataset.e === '1'); };
+          $('kS').addEventListener('change', function () { if (!prep && canPrep && !c.sow && this.value > day()) { setP(true, true); a.toast('Date à venir : la culture est notée « pas encore ' + ($('kE').children[1].textContent.split(' ').pop()) + ' »'); } });
           var FAM = { 'Légume': 'légume', 'Plein champ': 'plein champ', 'Fruit': 'fruit', 'Autre': '' };
           combo(el, { input: $('kCt'), hint: 'Pour une autre culture, écrivez son nom dans la case', cur: function () { return $('kC').value; },
             items: function () { return Object.keys(CROPS).map(function (k) { return { v: k, l: CROPS[k].l, s: (FAM[CROPS[k].f] || '') + (CROPS[k].own ? ' · ajoutée' : '') }; }); },
@@ -249,13 +266,15 @@
           /* L'arrosage : celui de la culture, sinon celui du champ choisi (suit le champ tant qu'on n'y a pas touché). */
           var wOf = function () { return irrOf(c, champs().filter(function (x) { return x.id === $('kP').value; })[0]).type || ''; }, wTouched = !!((c.irr || {}).type);
           $('kW').value = wOf(); $('kW').onchange = function () { wTouched = true; }; $('kP').addEventListener('change', function () { if (!wTouched) $('kW').value = wOf(); });
-          $('kGo').onclick = function () { var b = this, d = { kind: 'culture', crop: $('kC').value, variety: $('kV').value.trim(), champ: $('kP').value, sow: $('kS').value, rep: $('kRw').hidden ? '' : $('kR').value, area: +String($('kA').value).replace(',', '.') || 0, pepArea: $('kPw').hidden ? 0 : +String($('kPa').value).replace(',', '.') || 0, units: +$('kN').value || 0, seed: $('kQ').value.trim(), seedCost: Math.round(+$('kK').value || 0), pid: $('kL').value };
-            if (!d.champ) return a.toast('Choisissez le champ'); if (!d.sow) return a.toast('Écrivez la date');
+          $('kGo').onclick = function () { var b = this, d = { kind: 'culture', crop: $('kC').value, variety: $('kV').value.trim(), champ: $('kP').value, prep: prep, sow: prep ? '' : $('kS').value, sowP: prep ? $('kS').value : c.sowP || '', rep: $('kRw').hidden ? '' : $('kR').value, area: +String($('kA').value).replace(',', '.') || 0, pepArea: $('kPw').hidden ? 0 : +String($('kPa').value).replace(',', '.') || 0, units: +$('kN').value || 0, seed: $('kQ').value.trim(), seedCost: Math.round(+$('kK').value || 0), pid: $('kL').value };
+            if (!d.champ) return a.toast('Choisissez le champ'); if (!prep && !d.sow) return a.toast('Écrivez la date, ou touchez « ' + $('kE').children[1].textContent + ' »');
             /* Arachide : le cycle de la variété (90, 110 ou 125 jours) décale la récolte. */
             var m = d.variety.match(/(\d{2,3})\s*j/); if (m) d.cyc = +m[1]; else if (/73-33/.test(d.variety)) d.cyc = 110;
             if ($('kW').value && $('kW').value !== ((c.irr || {}).type || '')) d.irr = Object.assign({}, c.irr || {}, { type: $('kW').value, at: Date.now(), by: a.myName() });
             if (!c.id) d.status = 'cours'; d.plan = plan(d); d.cropL = (CROPS[d.crop] || CROPS.autre).l; d.champName = chName(d.champ); /* lus par le relais pour les rappels WhatsApp */ b.disabled = true;
-            save(c.id, d).then(function (ref) { close(); a.toast('Culture enregistrée. L\'assistant calcule les pieds, l\'espacement et chaque étape…'); a.log('agro', a.myName() + ' a noté la culture ' + (CROPS[d.crop] || {}).l + (d.variety ? ' ' + d.variety : ''));
+            save(c.id, d).then(function (ref) {
+              if (prep) { close(); a.toast('Culture en préparation enregistrée : notez maintenant ce que vous achetez'); a.log('agro', a.myName() + ' a noté la culture ' + (CROPS[d.crop] || {}).l + (d.variety ? ' ' + d.variety : '') + ' (' + prepTxt(d, CROPS[d.crop] || CROPS.autre) + ')'); if (!c.id && ref) setTimeout(function () { open(ref.id); }, 350); return; }
+              close(); a.toast('Culture enregistrée. L\'assistant calcule les pieds, l\'espacement et chaque étape…'); a.log('agro', a.myName() + ' a noté la culture ' + (CROPS[d.crop] || {}).l + (d.variety ? ' ' + d.variety : ''));
               aiPlan(Object.assign({}, c, d, { id: c.id || (ref && ref.id) })); })
               .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
@@ -277,7 +296,7 @@
        et nous rappeler chaque étape et ce que nous devons faire, comme un vrai agronome ») : relais /wa/culture mode « plan » → `ai` (pieds, espacement, semence, intrants)
        et `plan` refait avec ses étapes détaillées (`x` = quoi faire et la dose pour cette surface), lues aussi par les rappels WhatsApp. */
     function ctxOf(c) { var T = CROPS[c.crop] || CROPS.autre, ch = champs().filter(function (x) { return x.id === c.champ; })[0] || {};
-      return { cropL: T.l, mode: T.mode, variety: c.variety || '', champName: ch.name || '', place: ch.place || '', ha: ch.ha || '', water: WATER[ch.water] || '', zone: ZONES[ch.zone] || '', arrosage: irrTxt(irrOf(c, ch)), soil: ch.soil || '', area: c.area || 0, pepArea: c.pepArea || 0, units: c.units || 0, seed: c.seed || '', sow: c.sow || '', rep: c.rep || '',
+      return { cropL: T.l, mode: T.mode, variety: c.variety || '', champName: ch.name || '', place: ch.place || '', ha: ch.ha || '', water: WATER[ch.water] || '', zone: ZONES[ch.zone] || '', arrosage: irrTxt(irrOf(c, ch)), soil: ch.soil || '', area: c.area || 0, pepArea: c.pepArea || 0, units: c.units || 0, seed: c.seed || '', prep: !!c.prep, sow: c.sow || c.sowP || '', rep: c.rep || '',
         faites: (c.plan || []).filter(function (p) { return (c.done || {})[p.k]; }).map(function (p) { return p.t; }).join(' ; '), travaux: (c.works || []).map(function (w) { return [w.d, w.t, w.x].filter(Boolean).join(' '); }).join(' ; ') }; }
     function aiPlan(c, btn) {
       if (!c || !c.id) return; var T = CROPS[c.crop] || CROPS.autre;
@@ -287,9 +306,22 @@
           .filter(function (x) { return x.t; }).sort(function (x, y) { return x.d < y.d ? -1 : 1; });
         var ai = { pieds: +r.pieds || 0, piedsTxt: String(r.pieds_detail || '').slice(0, 300), esp: String(r.espacement || '').slice(0, 300), pep: String(r.pepiniere || '').slice(0, 400), semence: String(r.semence || '').slice(0, 300),
           intrants: (r.intrants || []).slice(0, 15).map(function (x) { return { n: String(x.nom || '').slice(0, 80), q: String(x.quantite || '').slice(0, 120), w: String(x.quand || '').slice(0, 160) }; }), recolte: String(r.recolte || '').slice(0, 300), conseil: String(r.conseil || '').slice(0, 800), at: Date.now() };
+        if (c.prep) return save(c.id, { ai: ai }).then(function () { a.toast('L\'assistant a calculé ' + (piedsOf(ai) ? a.fmt(piedsOf(ai)) + ' pieds, ' : '') + 'la semence et les intrants à prévoir'); }); /* en préparation : ses étapes se datent quand elle commence */
         var u = { ai: ai, plan: pl }; Object.keys(old).forEach(function (k) { if (!/^a\d/.test(k)) u['done.' + k] = firebase.firestore.FieldValue.delete(); });
         return save(c.id, u).then(function () { a.toast('L\'assistant a préparé le plan : ' + (piedsOf(ai) ? a.fmt(piedsOf(ai)) + ' pieds, ' : '') + pl.length + ' étapes'); }); })
         .catch(function () { if (btn) btn.disabled = false; a.toast('L\'assistant n\'a pas pu calculer le plan pour l\'instant : touchez « Calcul de l\'assistant » dans la culture.'); });
+    }
+    /* « Commencer la culture » : le semis (ou la plantation) est fait. Tout ce qui a été noté pendant la préparation reste ; les étapes se datent depuis ce jour. */
+    function startSheet(c) {
+      var T = CROPS[c.crop] || CROPS.autre, arb = semer(T) !== 'Semis';
+      a.sheet('<h2>Commencer la culture</h2><div class="muted small">' + esc(cName(c)) + '</div>' +
+        '<label class="field"><span>' + (T.mode === 'pep' ? 'Date du semis en pépinière *' : arb ? 'Date de plantation *' : 'Date du semis *') + '</span><input class="input" id="sD" type="date" max="' + day() + '" value="' + esc(c.sowP && c.sowP <= day() ? c.sowP : day()) + '"></label>' +
+        '<div class="note small">Les achats et les travaux déjà notés restent dans cette culture. Les étapes et les rappels se calculent depuis ce jour.</div><button class="btn full" id="sGo">' + (arb ? 'La plantation est faite' : 'Le semis est fait') + '</button>', function (el, close) {
+          el.querySelector('#sGo').onclick = function () { var b = this, s = el.querySelector('#sD').value; if (!s) return a.toast('Écrivez la date'); if (s > day()) return a.toast('Cette date n\'est pas encore arrivée');
+            var d = { prep: false, sow: s }, n = Object.assign({}, c, d); d.plan = n.plan = plan(n); b.disabled = true;
+            save(c.id, d).then(function () { close(); a.toast('La culture commence. L\'assistant calcule chaque étape…'); a.log('agro', a.myName() + ' a commencé la culture ' + cName(c) + ' le ' + fr(s)); aiPlan(n); })
+              .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+        });
     }
     var QS = ['Engrais et urée : quoi, combien, quand ?', 'Traitements contre les ravageurs et maladies', 'Arrosage', 'Récolte et qualité Extra', 'Conservation après la récolte'];
     function ask(c, el) {
@@ -312,13 +344,14 @@
       var c, T, t, h, co, ir, np, p, val, repaint = function () {};
       var calc = function () { c = cults().filter(function (x) { return x.id === id; })[0]; if (!c) return false; T = CROPS[c.crop] || CROPS.autre; t = day(); h = harv(c); co = cost(c); ir = irrOf(c, champs().filter(function (x) { return x.id === c.champ; })[0]); np = piedsOf(c.ai); p = prods.filter(function (x) { return x.id === c.pid; })[0]; val = p ? Math.round(h * (+p.price || 0)) : 0; return true; };
       if (!calc()) return;
-      var html = function () { return '<h2>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</h2><div class="muted small">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', 'depuis le ' + fr(c.sow)].filter(Boolean).join(' · ')) + '</div>' +
+      var html = function () { return '<h2>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</h2><div class="muted small">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', c.prep ? prepTxt(c, T) : 'depuis le ' + fr(c.sow)].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="grid2f" style="margin:10px 0"><div class="kpi" id="oKd"><div class="muted small">Dépensé</div><b>' + a.fmt(co) + ' F</b></div><div class="kpi" id="oKh"><div class="muted small">Récolté</div><b>' + a.fmt(h) + ' ' + esc(T.u) + '</b>' + (p ? '<div class="small muted">≈ ' + a.fmt(val) + ' F au prix de vente</div>' : '') + '</div></div>' +
         (p ? '<div class="note">Bénéfice estimé : <b>' + a.fmt(val - co) + ' F</b> (valeur de la récolte au prix de vente − dépenses de cette culture : travaux, semences, engrais et traitements payés)</div>' : '') +
+        (c.prep ? '<div class="note"><div><b>Culture en préparation.</b> Notez déjà le matériel acheté (irrigation, outils), la semence et les travaux du champ.' + (ed ? ' Quand c\'est ' + (semer(T) === 'Semis' ? 'semé' : 'planté') + ', touchez « Commencer la culture ».' : '') + '</div></div>' + (ed ? '<button type="button" class="btn full" data-st style="margin:0 0 12px">Commencer la culture</button>' : '') : '') +
         /* Ajouter, tout en haut (le propriétaire, 21/12/2026, vidéo : il cherchait où ajouter une dépense ; les touches étaient tout en bas, sous le long calcul de l'assistant). */
-        (ed ? '<div class="cu-add"><div class="cu-add-t">Ajouter une dépense payée pour cette culture</div><div class="cu-add-r">' + QPAY.map(function (q) { return '<button type="button" class="btn sm" data-pq="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+        (ed ? '<div class="cu-add"><div class="cu-add-t">Ajouter une dépense payée pour cette culture</div><div class="cu-add-r">' + (c.prep ? [MAT].concat(QPAY) : QPAY.slice(0, -1).concat([MAT], QPAY.slice(-1))).map(function (q) { return '<button type="button" class="btn sm" data-pq="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
           '<div class="small muted">Elle est notée dans Dépenses, l\'argent sort du compte, et elle compte dans cette culture.</div>' +
-          '<div class="cu-add-r" style="margin-top:8px"><button type="button" class="btn sm ghost" data-ow>+ Travail fait</button><button type="button" class="btn sm ghost" data-oh>+ Récolte</button></div></div>' : '') +
+          '<div class="cu-add-r" style="margin-top:8px"><button type="button" class="btn sm ghost" data-ow>+ Travail fait</button>' + (c.prep ? '' : '<button type="button" class="btn sm ghost" data-oh>+ Récolte</button>') + '</div></div>' : '') +
         '<div class="card"><div class="card-h"><span>Système d\'arrosage</span>' + (ed ? '<button type="button" class="btn sm ghost" id="oIr">' + (ir.type && !ir.def ? 'Modifier' : 'Définir') + '</button>' : '') + '</div><div style="padding:10px 12px">' +
           (ir.type ? '💧 ' + esc(irrTxt(ir)) + (ir.def ? '<div class="small muted">D\'après le champ. Touchez « Définir » pour préciser : l\'eau, la pompe, combien de fois par jour.</div>' : '') : '<span class="muted">Pas encore défini' + (ed ? ' : touchez « Définir ».' : '.') + '</span>') + '</div></div>' +
         (c.ai ? '<div class="card"><div class="card-h"><span>Calcul de l\'assistant agronome</span><button type="button" class="btn sm ghost" id="oAiT">Voir le détail</button></div><div style="padding:10px 12px">' +
@@ -329,9 +362,9 @@
           ((c.ai.intrants || []).length ? '<div style="margin-top:8px"><b>Intrants pour cette surface :</b>' + c.ai.intrants.map(function (x) { return '<div class="small" style="margin:4px 0">• <b>' + esc(x.n) + '</b> : ' + esc(x.q) + (x.w ? ' · ' + esc(x.w) : '') + '</div>'; }).join('') + '</div>' : '') +
           (c.ai.conseil ? '<div class="note small" style="margin-top:8px;white-space:pre-wrap">' + esc(c.ai.conseil) + '</div>' : '') + '</div>' +
           '<div class="small muted">Calculé le ' + new Date(c.ai.at).toLocaleDateString('fr-FR') + '</div></div></div>' : '') +
-        (ed ? '<button class="btn ghost full" id="oAi" style="margin:6px 0">' + (c.ai ? 'Refaire le calcul de l\'assistant' : 'Calcul de l\'assistant : pieds, espacement, étapes') + '</button>' : '') +
+        (ed ? '<button class="btn ghost full" id="oAi" style="margin:6px 0">' + (c.ai ? 'Refaire le calcul de l\'assistant' : c.prep ? 'Calcul de l\'assistant : pieds, semence, intrants à prévoir' : 'Calcul de l\'assistant : pieds, espacement, étapes') + '</button>' : '') +
         '<div class="card"><div class="card-h"><span>Étapes</span></div><div class="list">' + (c.plan || []).map(function (s) { var dn = (c.done || {})[s.k], n = diff(s.d, t);
-          return '<div class="item"><div class="grow">' + (dn ? '✅ ' : n < 0 ? '⚠️ ' : '⏳ ') + esc(s.t) + (s.x ? (String(s.x).length > 170 ? '<div class="small" style="margin-top:3px" data-more="' + esc(s.x) + '">' + esc(court(s.x, 150)) + ' <u>voir plus</u></div>' : '<div class="small" style="margin-top:3px">' + esc(s.x) + '</div>') : '') + '<div class="small muted">' + fr(s.d) + (dn ? ' · fait par ' + esc(dn.by || '') : '') + (s.ok === false ? ' · à valider' : '') + '</div></div>' + (ed ? '<button class="btn sm ghost" data-k="' + esc(s.k) + '">' + (dn ? 'Annuler' : 'Fait') + '</button>' : '') + '</div>'; }).join('') + '</div></div>' +
+          return '<div class="item"><div class="grow">' + (dn ? '✅ ' : n < 0 ? '⚠️ ' : '⏳ ') + esc(s.t) + (s.x ? (String(s.x).length > 170 ? '<div class="small" style="margin-top:3px" data-more="' + esc(s.x) + '">' + esc(court(s.x, 150)) + ' <u>voir plus</u></div>' : '<div class="small" style="margin-top:3px">' + esc(s.x) + '</div>') : '') + '<div class="small muted">' + fr(s.d) + (dn ? ' · fait par ' + esc(dn.by || '') : '') + (s.ok === false ? ' · à valider' : '') + '</div></div>' + (!ed ? '' : c.prep ? '<button type="button" class="btn sm ghost" data-st>Commencer</button>' : '<button class="btn sm ghost" data-k="' + esc(s.k) + '">' + (dn ? 'Annuler' : 'Fait') + '</button>') + '</div>'; }).join('') + (c.prep ? '<div class="empty">Les étapes se calculent quand la culture commence.</div>' : '') + '</div></div>' +
         '<div class="card" id="oTd" style="scroll-margin-top:64px"><div class="card-h"><span>Travaux et dépenses</span>' + (ed ? '<button type="button" class="btn sm" data-pq="">+ Dépense</button>' : '') + '</div><div class="list">' + (function () {
           /* Un coût noté seulement dans la culture (avant la v949) n'est ni dans Dépenses ni dans les comptes : « Mettre dans Dépenses » en fait une vraie dépense, comptée une seule fois. */
           var P = paid(c), L = (c.works || []).map(function (w, i) { return { d: w.d || '', h: '<div class="item"><div class="grow"><b>' + esc(w.t) + '</b>' + (w.x ? ' · ' + esc(w.x) : '') + '<div class="small muted">' + fr(w.d) + ' · ' + esc(w.by || '') + (w.exp ? ' · coût noté dans Dépenses' : +w.cost > 0 ? ' · noté ici seulement, pas encore dans Dépenses ni dans les comptes' : '') + '</div>' + (ed && +w.cost > 0 ? '<div style="margin-top:4px"><button type="button" class="btn sm ghost" data-wx="' + i + '">Mettre dans Dépenses</button></div>' : '') + '</div><b>' + (w.cost ? a.fmt(w.cost) + ' F' : '') + '</b></div>' }; })
@@ -339,7 +372,7 @@
           if (c.seedCost && !P.some(function (x) { return x.cat === 'semences'; })) L.push({ d: c.sow || '', h: '<div class="item"><div class="grow"><b>Semence</b>' + (c.seed ? ' · ' + esc(c.seed) : '') + '<div class="small muted">coût écrit dans la fiche de la culture, pas encore dans Dépenses ni dans les comptes</div>' + (ed ? '<div style="margin-top:4px"><button type="button" class="btn sm ghost" id="oSx">Mettre dans Dépenses</button></div>' : '') + '</div><b>' + a.fmt(c.seedCost) + ' F</b></div>' });
           L.sort(function (x, y) { return x.d < y.d ? 1 : -1; });
           return L.length ? L.map(function (x) { return x.h; }).join('') : '<div class="empty">Aucun travail ni dépense notés.</div>'; })() + '</div></div>' +
-        '<div class="card" id="oRc" style="scroll-margin-top:64px"><div class="card-h"><span>Récoltes</span>' + (ed ? '<button type="button" class="btn sm" data-oh>+ Récolte</button>' : '') + '</div><div class="list">' + ((c.harvests || []).length ? window.SU_NEUF(c.harvests).map(function (r) { return '<div class="item"><div class="grow">' + fr(r.d) + (r.qual ? ' · ' + esc(r.qual) : '') + '</div><b>' + a.fmt(r.q) + ' ' + esc(T.u) + '</b></div>'; }).join('') : '<div class="empty">Pas encore de récolte.</div>') + '</div></div>' +
+        '<div class="card" id="oRc" style="scroll-margin-top:64px"><div class="card-h"><span>Récoltes</span>' + (ed && !c.prep ? '<button type="button" class="btn sm" data-oh>+ Récolte</button>' : '') + '</div><div class="list">' + ((c.harvests || []).length ? window.SU_NEUF(c.harvests).map(function (r) { return '<div class="item"><div class="grow">' + fr(r.d) + (r.qual ? ' · ' + esc(r.qual) : '') + '</div><b>' + a.fmt(r.q) + ' ' + esc(T.u) + '</b></div>'; }).join('') : '<div class="empty">Pas encore de récolte.</div>') + '</div></div>' +
         (T.note ? '<div class="note small">' + esc(T.note) + '</div>' : '') +
         '<div class="card"><div class="card-h"><span>Conseils de l\'assistant : techniques et intrants</span></div><div style="padding:10px 12px">' +
           '<div class="chips" id="oQ" style="flex-wrap:wrap">' + QS.map(function (q, i) { return '<button type="button" class="chip" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
@@ -347,7 +380,7 @@
           '<button class="btn full" id="oAsk" style="margin-top:8px">Demander à l\'assistant</button><div id="oAns"></div>' +
           ((c.advice || []).length ? '<div class="list" style="margin-top:8px">' + c.advice.slice().reverse().map(function (v) { return '<div class="item"><div class="grow"><b>' + esc(v.q) + '</b><div class="small" style="white-space:pre-wrap">' + esc(v.r) + '</div><div class="small muted">' + new Date(v.at).toLocaleDateString('fr-FR') + ' · ' + esc(v.by || '') + '</div></div></div>'; }).join('') + '</div>' : '') +
         '</div></div>' +
-        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oP">+ Dépense payée (engrais, traitement, journaliers…)</button><button class="btn" id="oW">+ Travail</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''); };
+        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oP">+ Dépense payée (engrais, traitement, journaliers…)</button><button class="btn" id="oW">+ Travail</button>' + (c.prep ? '' : '<button class="btn" id="oH">+ Récolte</button>') + '<button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''); };
       a.sheet(html(), function (el, close) {
         var busy = false; /* l'assistant calcule : on ne redessine pas dessous */
         var wire = function () {
@@ -360,11 +393,12 @@
           el.querySelector('#oKd').onclick = function () { jump('oTd'); }; el.querySelector('#oKh').onclick = function () { jump('oRc'); };
           if (!ed) return;
           var later = function (f) { f(); }; /* par-dessus : la culture reste ouverte dessous (règle du Retour) */
-          [].forEach.call(el.querySelectorAll('[data-pq]'), function (b) { b.onclick = function () { var k = b.dataset.pq; later(function () { payExp(c, k === 'eau' ? { cat: ir.pump === 'moto' ? 'carburant' : 'electricite', note: 'Arrosage' } : { cat: k }); }); }; });
+          [].forEach.call(el.querySelectorAll('[data-pq]'), function (b) { b.onclick = function () { var k = b.dataset.pq; later(function () { payExp(c, k === 'materiel' ? { cat: 'Matériel agricole', catNew: true } : k === 'eau' ? { cat: ir.pump === 'moto' ? 'carburant' : 'electricite', note: 'Arrosage' } : { cat: k }); }); }; });
           [].forEach.call(el.querySelectorAll('[data-ow]'), function (b) { b.onclick = function () { later(function () { workSheet(c); }); }; });
           [].forEach.call(el.querySelectorAll('[data-oh]'), function (b) { b.onclick = function () { later(function () { harvSheet(c); }); }; });
           [].forEach.call(el.querySelectorAll('[data-wx]'), function (b) { b.onclick = function () { var w = (c.works || [])[+b.dataset.wx]; if (!w || !(+w.cost > 0)) return;
             later(function () { payExp(c, { cat: WCAT[w.t] || 'autres', amount: w.cost, note: [w.t, w.x].filter(Boolean).join(' : '), date: w.d, done: function (id) { if (id) workMoved(c.id, w, id); } }); }); }; });
+          [].forEach.call(el.querySelectorAll('[data-st]'), function (b) { b.onclick = function () { later(function () { startSheet(c); }); }; });
           var sx = el.querySelector('#oSx'); if (sx) sx.onclick = function () { later(function () { payExp(c, { cat: 'semences', amount: c.seedCost, note: 'Semence' + (c.seed ? ' : ' + c.seed : ''), date: c.sow }); }); };
           el.querySelector('#oIr').onclick = function () { later(function () { irrSheet(c); }); };
           el.querySelector('#oAi').onclick = function () { var b = this; b.disabled = true; b.textContent = '⏳ L\'assistant calcule… (jusqu\'à 2 minutes)'; busy = true; aiPlan(c, b).then(function () { busy = false; repaint(true); }, function () { busy = false; repaint(true); }); };
@@ -372,7 +406,7 @@
           el.querySelector('#oF').onclick = function () { save(c.id, { status: c.status === 'fin' ? 'cours' : 'fin' }).then(function () { close(); a.toast('Enregistré'); }); };
           el.querySelector('#oW').onclick = function () { later(function () { workSheet(c); }); };
           el.querySelector('#oP').onclick = function () { later(function () { payExp(c); }); };
-          el.querySelector('#oH').onclick = function () { later(function () { harvSheet(c); }); };
+          if (!c.prep) el.querySelector('#oH').onclick = function () { later(function () { harvSheet(c); }); };
         }; wire();
           var bgA = el.closest('.sheet-bg'), under = false, rt = 0, sig = function () { return JSON.stringify([c, co, h, val, ir]); }, shown = sig();
           var isTop = function () { var L = document.querySelectorAll('.sheet-bg:not(.su-choix-bg)'); return L[L.length - 1] === bgA; };

@@ -1204,7 +1204,7 @@
   var CUL = null, CULat = 0;
   function cultName(c) { return [c.cropL, c.variety].filter(Boolean).join(' · ') + (c.champName ? ' (' + c.champName + ')' : ''); }
   function cultList() { var a = A(); if (CUL && Date.now() - CULat < 60000) return Promise.resolve(CUL);
-    return a.db.collection('cultures').where('kind', '==', 'culture').get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); l.push({ id: d.id, name: cultName(x), fin: x.status === 'fin', sow: x.sow || '' }); });
+    return a.db.collection('cultures').where('kind', '==', 'culture').get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); l.push({ id: d.id, name: cultName(x), fin: x.status === 'fin', sow: x.sow || x.sowP || '' }); });
       l.sort(function (x, y) { return (x.fin ? 1 : 0) - (y.fin ? 1 : 0) || String(y.sow).localeCompare(String(x.sow)); }); CUL = l; CULat = Date.now(); return l; }).catch(function () { return []; }); }
   function cultOpts(l, cur) { return '<option value="">— plusieurs cultures, ou aucune —</option>' + l.filter(function (c) { return !c.fin || c.id === cur; }).map(function (c) { return '<option value="' + A().esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + A().esc(c.name) + (c.fin ? ' (terminée)' : '') + '</option>'; }).join(''); }
   /* Dépense d'un service confié à un ouvrier extérieur (v989) : elle ouvre ce service. */
@@ -1361,6 +1361,8 @@
         /* Remplie d'avance (Suivi des cultures) ; une culture choisie pour Semences, Engrais ou Traitements met l'activité sur Saloum Agro. */
         var xC = el.querySelector('#xC'), xCu = el.querySelector('#xCu'), cuW = el.querySelector('#xCuW'), CL0 = [];
         if (o.cat && [].some.call(xC.options, function (op) { return op.value === o.cat; })) xC.value = o.cat;
+        /* Une catégorie de l'équipe (« Matériel agricole », depuis le Suivi des cultures, v1023) : celle qui existe déjà, quelle que soit sa façon d'être écrite ; sinon son nom est ajouté ici. */
+        else if (o.cat && o.catNew) { var ex = [].filter.call(xC.options, function (op) { return op.value && catCore(op.value) === catCore(o.cat); })[0]; if (!ex) xC.insertAdjacentHTML('beforeend', '<option value="' + a.esc(o.cat) + '">' + a.esc(o.cat) + '</option>'); xC.value = ex ? ex.value : o.cat; }
         if (o.amount) el.querySelector('#xA').value = Math.round(o.amount); if (o.note) el.querySelector('#xN').value = String(o.note).slice(0, 160); if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') && o.date <= today) el.querySelector('#xD').value = o.date;
         /* Toute dépense de Saloum Agro peut être reliée à une culture (le propriétaire, 21/12/2026 : engrais, traitement, journaliers… « tout synchroniser avec les dépenses et les comptes », v949) :
            la case se montre pour Semences, Engrais, Traitements, ou dès que l'activité est Saloum Agro, ou quand on vient du Suivi des cultures. */
