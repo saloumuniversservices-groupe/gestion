@@ -3060,3 +3060,15 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
   .row:has(>button[data-cgg]):not(.pk-cgrow)>:not(button){grid-column:1/-1}
 }
 .nc-sel>.grow{min-width:0;overflow-wrap:anywhere}
+
+/* Parking (v1028) : total à payer, nombre de jours, détails repliés. */
+.pk-tot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px;background:#eaf5e6;border-color:#b9d8b0;margin:0 0 12px}
+.stack>.pk-tot{margin:0}
+.pk-tot span{font-weight:700}
+.pk-tot small{display:block;font-weight:400;font-size:13px;color:#4a5546;margin-top:2px}
+.pk-tot>b{font-size:21px;white-space:nowrap}
+.pk-n{display:flex;align-items:center;gap:12px}
+.pk-n b{min-width:76px;text-align:center}
+.pk-n .btn{min-width:46px;font-size:19px;line-height:1}
+.pk-more{margin:4px 0 8px}
+.pk-more>summary{cursor:pointer;padding:10px 0;font-weight:600;color:var(--vert)}
