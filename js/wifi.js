@@ -228,7 +228,7 @@
       setTimeout(function () { var x = $('wnAide'); if (x && $('wnFr') && !(window.SU_WF_OK >= t0) && !x.classList.contains('on')) { x.classList.add('on'); x.setAttribute('data-auto', '1'); conFit(); } }, 9000);
     };
     var card = function (title, right, rc, l2, l3, attr) { return '<button type="button" class="wfn-card"' + (attr || '') + '><div class="grow"><div class="wfn-ct"><b>' + esc(title) + '</b>' + (right ? '<em style="color:' + (rc || 'var(--wo)') + '">' + esc(right) + '</em>' : '') + '</div>' + (l2 ? '<div class="wfn-cl">' + esc(l2) + '</div>' : '') + (l3 ? '<div class="wfn-cl">' + esc(l3) + '</div>' : '') + '</div><i>›</i></button>'; };
-    var dlg = function (title, lines, btns, ready) { a.sheet('<div class="wfn-dlg"><h2>' + esc(title) + '</h2><div class="wfn-dl">' + lines + '</div><div class="wfn-db">' + (btns || '') + '</div></div>', ready); };
+    var dlg = function (title, lines, btns, ready) { a.sheet('<div class="wfn-dlg"><h2>' + esc(title) + '</h2><div class="wfn-dl">' + lines + '</div><div class="wfn-db">' + (btns || '') + '</div></div>', ready || function () {}); }; /* sans touche à brancher (ticket archivé), la fenêtre s'ouvre quand même en entier */
     var noData = function () { return !d.D.at ? '<div class="wfn-note">Les détails du routeur (tickets, historique, comptabilité) arrivent dès que le routeur envoie ses données (toutes les 10 minutes).</div>' : ''; };
     var clock = function () { var e = $('wnClk'); if (!e || me !== LIVE) { clearInterval(clk); return; } var n = new Date(); e.innerHTML = '<span>' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).format(n).replace(/^./, function (c) { return c.toUpperCase(); }) + '</span><b>' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(n) + '</b>'; };
 
@@ -460,7 +460,8 @@
         if (v.at <= q0.t0) mo[v.d.slice(0, 7)] = (mo[v.d.slice(0, 7)] || 0) + +v.price; });
       Object.keys(mo).forEach(function (m) { gb += Math.round(mo[m] * rate(e) / 100); });
       c.W.forEach(function (x) { if (x.k === 'commission' && !x.keep && x.st === 'ok' && (!q0.d0 || x.d > q0.d0)) paid += +x.amount || 0; });
-      return { enc: enc, com: c.gain - gb, paid: paid, before: vNet(c) - (enc - (c.gain - gb) + paid) };
+      var b0 = vNet(c) - (enc - (c.gain - gb) + paid); if (b0 + paid === 0) b0 = paid = 0; /* la commission du dernier versement payée un peu après : c'est réglé, rien à montrer */
+      return { enc: enc, com: c.gain - gb, paid: paid, before: b0 };
     };
     /* Les noms : chaque ligne ouvre son ticket. */
     var tkRow = function (v) { var cr = v.mode === 'Crédit'; return '<button type="button" class="wfv-l wfv-b" data-tk="' + esc(v.u) + '" data-noic="1"><span class="wfv-d">' + esc(dName(v.d).slice(0, 5)) + '</span><span class="wfv-t">' + esc(v.client || 'Sans nom client') + '<small>' + esc(planLabel(v.prof) + ' · ID ' + v.u + ' · ') + (cr && !v.paidAt ? '<b>à crédit, pas payé</b>' : esc(cr ? 'crédit payé' : v.mode || '')) + '</small></span><b class="wfv-m">' + (v.price ? F0(v.price) : 'gratuit') + '</b></button>'; };
