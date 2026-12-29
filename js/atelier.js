@@ -1474,7 +1474,7 @@
     if (!n && !can) return '';
     var st = PHU[r.id + ':' + k] || '';
     return '<div class="dg"><div class="dg-h"><div class="grow"><b>' + KIND[k] + '</b><div class="small muted">' + (n ? n + ' photo' + (n > 1 ? 's' : '') : DGT[k]) + '</div></div>' +
-      (can ? '<label class="dg-b dg-c">' + CAM + '<span>Prendre</span><input type="file" data-dga="' + k + '" accept="image/*" capture="environment" hidden></label><label class="dg-b">' + IMGI + '<span>Choisir</span><input type="file" data-dga="' + k + '" accept="image/*" multiple hidden></label>' : '') + '</div>' +
+      (can ? '<label class="dg-b dg-c">' + CAM + '<span>Prendre</span><input type="file" data-dga="' + k + '" data-cam="' + esc(KIND[k]) + '" accept="image/*" capture="environment" multiple hidden></label><label class="dg-b">' + IMGI + '<span>Choisir</span><input type="file" data-dga="' + k + '" accept="image/*" multiple hidden></label>' : '') + '</div>' +
       (H ? '<div class="dg-g">' + H + '</div>' : '') + '<div class="small muted dg-s" data-dgs="' + esc(r.id + ':' + k) + '">' + esc(st) + '</div></div>';
   }
   /* win : la fenêtre où sont les cadres ; une photo ouverte par-dessus (mot changé, photo retirée) puis fermée : les cadres se refont. */
@@ -1547,7 +1547,7 @@
     var a = A();
     a.sheet('<h2>Photo de pièce</h2><div class="field"><span>C\'est</span><div class="seg" id="kS"><button type="button" data-m="ancienne" class="on">Ancienne pièce</button><button type="button" data-m="nouvelle">Nouvelle pièce</button><button type="button" data-m="autre">Autre</button></div></div>' +
       '<label class="field"><span>Note (facultatif)</span><input class="input" id="kN" maxlength="60" placeholder="ex. plaquettes avant"></label>' +
-      '<div class="stack" style="gap:8px"><label class="btn full dg-c" style="cursor:pointer">' + 'Prendre une photo<input type="file" data-kf accept="image/*" capture="environment" hidden></label><label class="btn ghost full" style="cursor:pointer">' + 'Choisir des photos<input type="file" data-kf accept="image/*" multiple hidden></label></div><div class="small muted" id="kSt"></div>',
+      '<div class="stack" style="gap:8px"><label class="btn full dg-c" style="cursor:pointer">' + 'Prendre une photo<input type="file" data-kf data-cam="Photo de pièce" accept="image/*" capture="environment" multiple hidden></label><label class="btn ghost full" style="cursor:pointer">' + 'Choisir des photos<input type="file" data-kf accept="image/*" multiple hidden></label></div><div class="small muted" id="kSt"></div>',
       function (el, close) {
         el.querySelector('#kS').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         el.querySelectorAll('[data-kf]').forEach(function (i) { i.onchange = function () {
@@ -1710,7 +1710,7 @@
     var el = bg.querySelector('.at-pop');
     var thumbs = function () {
       var box = el.querySelector('#pzP'); if (!box) return; var L = P.of(z);
-      box.innerHTML = L.map(function (p) { return '<img src="' + esc(p.url) + '" alt="Photo du dégât">'; }).join('') + (P.room() > 0 ? '<label class="at-add sm">' + CAM + '<span>Photo</span><input type="file" accept="image/*" capture="environment" hidden></label>' : '');
+      box.innerHTML = L.map(function (p) { return '<img src="' + esc(p.url) + '" alt="Photo du dégât">'; }).join('') + (P.room() > 0 ? '<label class="at-add sm">' + CAM + '<span>Photo</span><input type="file" data-cam="Photo du dégât" accept="image/*" capture="environment" hidden></label>' : '');
       var inp = box.querySelector('input'); if (inp) inp.onchange = function () { var fl = [].slice.call(this.files || []).slice(0, 1); if (!fl.length) return; box.insertAdjacentHTML('beforeend', '<span class="small muted">Envoi…</span>'); P.add(fl, 'dmg', z).then(thumbs, thumbs); };
     };
     thumbs();
@@ -1774,7 +1774,7 @@
           '<div class="at-slots">' + PSLOT.map(function (s) {
             var k = -1; all.forEach(function (ph, i) { if (k < 0 && ph.kind === s[0]) k = i; });
             return k >= 0 ? '<div class="at-slot has"><img src="' + esc(all[k].url) + '" alt="' + esc(s[1]) + '" loading="lazy"><span>' + esc(s[1]) + '</span><button type="button" class="icon-btn btn-retirer" data-px="' + k + '" aria-label="Retirer la photo ' + esc(s[1]) + '">Retirer</button></div>'
-              : '<label class="at-slot">' + CAM + '<span>' + esc(s[1]) + '</span><input type="file" data-ps="' + s[0] + '" accept="image/*" capture="environment" hidden></label>';
+              : '<label class="at-slot">' + CAM + '<span>' + esc(s[1]) + '</span><input type="file" data-ps="' + s[0] + '" data-cam="' + esc(s[1]) + '" accept="image/*" capture="environment" hidden></label>';
           }).join('') + '</div>' +
           '<div class="at-sec at-pad" style="margin-bottom:0">Autres photos</div><div class="at-ph">' + other.map(function (x) { return '<div class="at-phi"><img src="' + esc(x[0].url) + '" alt="' + esc(x[0].kind === 'dmg' ? 'Dégât : ' + (ZN[x[0].z] || '') : 'Photo') + '" loading="lazy">' + (x[0].kind === 'dmg' ? '<small>' + esc(ZN[x[0].z] || 'Dégât') + '</small>' : '') + '<button type="button" class="icon-btn btn-retirer" data-px="' + x[1] + '" aria-label="Retirer la photo">Retirer</button></div>'; }).join('') +
           (nb < PMAX ? '<label class="at-add">' + '<span>Ajouter des photos</span><input type="file" data-ps="" accept="image/*" capture="environment" multiple hidden></label>' : '') + '</div>' +
