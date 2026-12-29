@@ -43,7 +43,7 @@
       '<div class="note pk-sel" hidden></div>' +
       '<div class="pk-cf" hidden><div class="grid2f">' + inp('firstName', 'Prénom', ' maxlength="40" autocapitalize="words"') + inp('lastName', 'Nom', ' maxlength="60" autocapitalize="words"') + '</div>' +
       '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div><div class="pk-tw" hidden></div><div class="note pk-bf" hidden></div>' +
-      (vmode === 'none' ? '' : '<div class="pk-v" hidden><div class="field pk-vlw"><span>Véhicule' + (vmode === 'required' ? ' *' : ' (facultatif)') + '</span><div class="card list vh-list pk-vl"></div></div><div class="pk-vsum" hidden></div>' +
+      (vmode === 'none' ? '' : '<div class="pk-v" hidden><div class="field pk-vlw"><span>Véhicule' + (vmode === 'required' ? ' *' : ' (facultatif)') + '</span><div class="card list vh-list pk-vl" data-liste="1"></div></div><div class="pk-vsum" hidden></div>' +
         '<div class="pk-vf" hidden><div class="row pk-cgrow" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm pk-cg">Photo de la carte grise</button><span class="small muted pk-cgi">Remplit tout seul.</span></div><div class="grid2f">' + inp('plate', 'Matricule' + (vmode === 'required' ? ' *' : ''), ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('brand', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
         '<div class="grid2f">' + inp('model', 'Modèle', ' maxlength="60" placeholder="X5"') + '<label class="field"><span>Carburant</span><select class="input" data-k="fuel">' + FUELS.map(function (f) { return '<option value="' + f + '">' + (f || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
         inp('vin', 'N° de châssis (VIN)', ' maxlength="17" style="text-transform:uppercase"') + '</div>' +
@@ -78,7 +78,7 @@
         var hd = box.querySelector('.pk-vh'); if (!hd) { hd = document.createElement('div'); hd.className = 'small pk-vh'; box.insertBefore(hd, box.firstChild); }
         hd.innerHTML = '<b>Son véhicule</b>' + (vmode === 'required' ? '' : ' (facultatif : laissez vide s\'il n\'en a pas)'); hd.hidden = false; return; }
       var hd0 = box.querySelector('.pk-vh'); if (hd0) hd0.hidden = true;
-      /* Ses véhicules, une ligne chacun : on touche la ligne et c'est fait. */
+      /* Ses véhicules, une ligne chacun ; js/listes.js en fait une liste dans une case (v1025). Un client sans véhicule connu garde la ligne « Nouveau véhicule ». */
       var vl = $('.pk-vl');
       vl.innerHTML = (L.length ? '' : '<div class="empty">Aucun véhicule connu pour ce client.</div>') + L.map(function (v, i) {
         return '<button type="button" class="item tv-row vh-row" data-vh="' + i + '"><span class="plate">' + esc(v.plate || v.id) + '</span><div class="grow"><b>' + esc([v.brand, v.model, v.year].filter(Boolean).join(' ') || 'Véhicule') + '</b><div class="small muted">' + esc([v.fuel, v.vin ? 'VIN ' + v.vin : ''].filter(Boolean).join(' · ')) + '</div></div><span class="vh-ok">Choisir</span></button>';

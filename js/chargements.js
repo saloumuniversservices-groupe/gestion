@@ -574,12 +574,11 @@
       '<label class="field"><span>Quantité</span>' + uCase('<input class="input" id="lQ" type="number" inputmode="decimal" placeholder="Combien ?">', '<select id="lQu" aria-label="Unité"></select>') + '</label>' +
       '<div class="small" id="lSt" style="margin:-2px 0 8px;color:var(--vert)" hidden></div>' +
       '<label class="field"><span>Destination</span>' + uCase('<input class="input" id="lT" placeholder="Kaolack, Dakar, Bamako…">', pickIn('lTs', dests)) + '</label>' +
-      '<div class="card-h" style="margin-top:10px"><span>Vendeur</span></div><div class="small muted" id="lVh"></div><div class="chips" id="lVk"></div><div id="lV"></div>' +
-      '<button type="button" class="btn ghost" id="lVa">+ Un autre vendeur</button>' +
+      '<label class="field" style="margin-top:10px"><span>Vendeur</span><select class="input" id="lVk"></select></label><div class="small muted" id="lVh" style="margin:-4px 0 6px"></div><div id="lV"></div>' +
       '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div id="lFl"></div>' +
       '<div id="lFx" hidden><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
       FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span>' + uCase('<input class="input" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant">', '<select id="lM' + f[0] + '" aria-label="Unité"></select>') + '' + uCase('<input class="input" type="number" inputmode="decimal" id="lN' + f[0] + '" placeholder="Nombre">', '<i></i>').replace('class="u-in"', 'class="u-in" style="margin-top:4px;display:none"') + '<select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') + '</div><button type="button" class="btn ghost" id="lFb">Changer les frais</button>' +
-      '<div class="field" id="lQw" style="margin-top:12px" hidden><span>Qui paie ces frais ?</span><div class="roles" id="lQui"></div></div>' +
+      '<div class="field" id="lQw" style="margin-top:12px" hidden><span>Qui paie ces frais ?</span><div class="roles" id="lQui"></div></div>' +
       '<div class="field lot-pay" id="lPw" hidden><span>Vous les payez en</span>' + radios('lPm', '') + '</div></div>' +
       '<details id="lPl" class="lot-plus"><summary><b>Plus de détails</b> <span class="small muted" id="lPs"></span></summary>' +
       '<label class="field"><span>Jour du départ</span><input class="input" id="lD" type="date" value="' + day() + '"></label>' +
@@ -634,7 +633,8 @@
         var R = rows(), q = qv(), au = R.filter(function (r) { return !r.dataset.hq; }), fx = R.reduce(function (t, r) { return t + (r.dataset.hq ? num(r.querySelector('[data-q]').value) : 0); }, 0);
         au.forEach(function (r) { r.querySelector('[data-q]').value = au.length === 1 && q - fx > 0 ? r3(q - fx) : ''; });
         R.forEach(function (r) { vLook(r, R.length > 1 || !!r.dataset.hq); });
-        $('lVh').textContent = R.length ? '' : old() ? 'Chaque vendeur et combien il a reçu. Ce qu\'il a déjà vendu se relie ensuite.' : K.length ? 'Touchez son nom : il reçoit tout le chargement.' : 'Vous pouvez aussi l\'ajouter plus tard.'; seen($('lVh'), !R.length);
+        $('lVh').textContent = R.length ? '' : old() ? 'Chaque vendeur et combien il a reçu. Ce qu\'il a déjà vendu se relie ensuite.' : '';
+        seen($('lVh'), !!$('lVh').textContent);
       };
       var who1 = function () { return rows().length ? qui : 'nous'; }; /* sans vendeur, c'est nous : pas de question */
       /* Qui paie : une seule question pour tous les frais ; « Changer les frais » permet de choisir frais par frais. */
@@ -674,12 +674,11 @@
         var vq = r3(R.reduce(function (s, r) { return s + num(r.querySelector('[data-q]').value); }, 0)), de = $('lT').value.trim();
         $('lS').hidden = !(q > 0); $('lS').innerHTML = '<div><b>' + esc(qn(U, q)) + ' de ' + esc(p.name) + '</b>' + (de ? ' pour <b>' + esc(de) + '</b>' : '') + (R.length ? ', chez ' + esc(R.map(nOf).join(' et ')) : '') + '.' + (l.length ? ' Frais : <b>' + a.fmt(t) + ' F</b>' + '.' : '') + (vq > q + 1e-6 ? ' <b style="color:var(--rouge)">Trop donné : ' + esc(a.qty(vq)) + ' sur ' + esc(a.qty(q)) + '.</b>' : R.length && vq < q - 1e-6 && R.every(function (r) { return r.dataset.hq; }) ? ' Pas encore donnés : ' + esc(qn(U, r3(q - vq))) + '.' : '') + '</div>';
       };
-      var kUp = function () { var on = rows().map(function (r) { return r.dataset.key || nOf(r); }); $('lVk').innerHTML = K.slice(0, 10).map(function (V, i) { return on.indexOf(V.key || V.name) >= 0 ? '' : '<button type="button" class="chip" data-k="' + i + '">+ ' + esc(V.name) + '</button>'; }).join(''); seen($('lVk'), !!$('lVk').innerHTML); };
+      var kUp = function () { var on = rows().map(function (r) { return r.dataset.key || nOf(r); }); $('lVk').innerHTML = '<option value="">' + (on.length ? 'Un autre vendeur' : 'Choisir') + '</option>' + K.slice(0, 30).map(function (V, i) { return on.indexOf(V.key || V.name) >= 0 ? '' : '<option value="' + i + '">' + esc(V.name) + '</option>'; }).join('') + '<option value="new">Un nouveau vendeur (écrire son nom)</option>'; };
       var addV = function (V) { var d = document.createElement('div'); d.innerHTML = vRow(V, 1); d.firstChild.dataset.tk = uid(); $('lV').appendChild(d.firstChild); kUp(); sumUp(); };
       vWire($('lV')); kUp();
       [['lTs', 'lT', 'dest'], ['lRcs', 'lRc', 'champ']].forEach(function (x) { var S = $(x[0]); if (S) S.onchange = function (e) { e.stopPropagation(); if (!S.value) return; $(x[1]).value = S.value; S.value = ''; hand[x[2]] = 1; err(''); sumUp(); }; });
-      $('lVk').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) addV(K[+b.dataset.k]); };
-      $('lVa').onclick = function () { addV({ com: K[0] ? K[0].com : 1000 }); };
+      $('lVk').onchange = function (e) { e.stopPropagation(); var v = this.value; if (v !== '') { err(''); addV(v === 'new' ? { com: K[0] ? K[0].com : 1000 } : K[+v]); } };
       $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); kUp(); sumUp(); } else if (e.target.closest('[data-pick]')) setTimeout(function () { kUp(); sumUp(); }, 0); };
       $('lFb').onclick = function () { $('lFx').hidden = !$('lFx').hidden; $('lFb').textContent = 'C\'est bon'; sumUp(); };
       el.addEventListener('input', function (e) {
@@ -740,12 +739,11 @@
   /* « + Donner à un vendeur » : un nouveau vendeur reçoit une partie de ce qui n'est pas encore donné. */
   function vendSheet(L) {
     var a = A(), c = calc(L), esc = a.esc;
-    a.sheet('<h2>Donner à un vendeur</h2><div class="muted small">Pas encore donnés : ' + qn(L, c.notGiven) + '.</div><div id="vV">' + vRow({ q: c.notGiven, com: (known()[0] || {}).com }, 1) + '</div><div class="chips" id="vK"></div><div class="small" id="vE" style="color:var(--rouge)" hidden></div><button class="btn full" id="vGo">Enregistrer</button>', function (el, close) {
+    a.sheet('<h2>Donner à un vendeur</h2><div class="muted small">Pas encore donnés : ' + qn(L, c.notGiven) + '.</div>' + (known().length ? '<label class="field"><span>Vendeur</span><select class="input" id="vK"><option value="">Choisir</option>' + known().slice(0, 30).map(function (V, i) { return '<option value="' + i + '">' + esc(V.name) + '</option>'; }).join('') + '<option value="new">Un nouveau vendeur (écrire son nom)</option></select></label>' : '') + '<div id="vV">' + vRow({ q: c.notGiven, com: (known()[0] || {}).com }, 1) + '</div><div class="small" id="vE" style="color:var(--rouge)" hidden></div><button class="btn full" id="vGo">Enregistrer</button>', function (el, close) {
       var K = known(), err = function (t) { el.querySelector('#vE').textContent = t; el.querySelector('#vE').hidden = !t; }; vWire(el.querySelector('#vV'));
-      el.querySelector('#vK').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">' + esc(V.name) + '</button>'; }).join('');
-      el.querySelector('#vK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; var V = K[+b.dataset.k], r = el.querySelector('[data-vr]'); r.querySelector('[data-n]').value = V.name; r.querySelector('[data-t]').value = V.tel || ''; if (V.key) { r.dataset.key = V.key; r.querySelector('[data-ok]').hidden = false; } r.querySelector('[data-c]').value = V.com != null ? V.com : 1000; r.querySelector('[data-g]').checked = V.garde !== false; };
+      var S = el.querySelector('#vK'); if (S) S.onchange = function () { var V = S.value === 'new' ? { name: '', tel: '' } : S.value !== '' ? K[+S.value] : null, r = el.querySelector('[data-vr]'); if (!V) return; r.querySelector('[data-n]').value = V.name; r.querySelector('[data-t]').value = V.tel || ''; if (V.key) r.dataset.key = V.key; else delete r.dataset.key; r.querySelector('[data-ok]').hidden = !V.key; if (V.name) { r.querySelector('[data-c]').value = V.com != null ? V.com : 1000; r.querySelector('[data-g]').checked = V.garde !== false; } };
       seen(el.querySelector('[data-x]'), false);
-      var cmu = function () { comUp(el, L, L.old); vLook(el.querySelector('[data-vr]'), true); }; el.querySelector('#vV').addEventListener('click', function (e) { if (e.target.closest('[data-pick]')) setTimeout(cmu, 0); }); el.addEventListener('input', cmu); el.addEventListener('change', cmu); el.querySelector('#vK').addEventListener('click', function () { setTimeout(cmu, 0); }); cmu();
+      var cmu = function () { comUp(el, L, L.old); vLook(el.querySelector('[data-vr]'), true); }; el.querySelector('#vV').addEventListener('click', function (e) { if (e.target.closest('[data-pick]')) setTimeout(cmu, 0); }); el.addEventListener('input', cmu); el.addEventListener('change', cmu); cmu();
       el.querySelector('#vGo').onclick = function () {
         var l = readV(el, err); if (!l) return; if (!l.length) return err('Écrivez le vendeur.');
         var V = l[0], b = this; b.disabled = true;
@@ -792,12 +790,11 @@
       '<label class="field"><span>Quantité (' + esc(un(L, 2)) + ')</span><input class="input" id="eQ" type="number" inputmode="decimal" value="' + (+L.q || '') + '"></label>' +
       (c.given > 0 ? '<div class="small muted" style="margin:-4px 0 6px">Au moins ' + qn(L, c.given) + ' : c\'est ce qui est déjà donné aux vendeurs.</div>' : '') +
       '<label class="field"><span>Jour du départ</span><input class="input" id="eD" type="date" value="' + esc(L.day || day()) + '"></label>' +
-      '<label class="field"><span>Destination</span><input class="input" id="eT" value="' + esc(L.dest || '') + '" placeholder="Kaolack, Dakar, Bamako…"></label>' +
-      (dests.length ? '<div class="chips" id="eTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
+      '<label class="field"><span>Destination</span>' + uCase('<input class="input" id="eT" value="' + esc(L.dest || '') + '" placeholder="Kaolack, Dakar, Bamako…">', pickIn('eTs', dests)) + '</label>' +
       (cul.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="eC"><option value="">Aucune</option>' + cul.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === L.culture ? ' selected' : '') + '>' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
       '<div class="small" id="eE" style="color:var(--rouge)" hidden></div><button class="btn full" id="eGo">Enregistrer les modifications</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
-      if ($('eTc')) $('eTc').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) $('eT').value = b.dataset.d; };
+      if ($('eTs')) $('eTs').onchange = function (e) { e.stopPropagation(); if (this.value) { $('eT').value = this.value; this.value = ''; } };
       $('eGo').onclick = function () {
         var q = r3(num($('eQ').value)), d = $('eD').value, t = $('eT').value.replace(/\s+/g, ' ').trim(), p = fnd(pr, function (x) { return x.id === $('eP').value; }) || {}, cu = $('eC') && $('eC').value ? fnd(cul, function (x) { return x.id === $('eC').value; }) : null, b = this;
         if (!(q > 0)) return err('Écrivez la quantité.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Choisissez le jour du départ.'); if (!t) return err('Écrivez la destination.');

@@ -221,7 +221,7 @@
     function outSheet(x, k, p) {
       var sale = k === 'vente', why = 'Pourri ou abîmé', SITES = (S.SITES || []).filter(function (s) { return s && s !== 'Tous les lieux'; }); if (x.site && SITES.indexOf(x.site) < 0) SITES.unshift(x.site);
       a.sheet('<h2>' + (sale ? 'Mettre en vente' : 'Perte au stockage') + '</h2><div class="muted small">' + esc(x.name) + ' · en stockage : ' + a.qty(x.left) + ' ' + esc(S.unitN(p, x.left)) + '</div>' +
-        (sale ? '' : '<div class="chips" id="oW">' + ['Pourri ou abîmé', 'Donné', 'Mangé (personnel, famille)', 'Volé', 'Autre', 'Erreur de saisie'].map(function (w) { return '<button type="button" class="chip' + (w === why ? ' on' : '') + '" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>') +
+        (sale ? '' : '<div class="chips" data-liste="1" id="oW">' + ['Pourri ou abîmé', 'Donné', 'Mangé (personnel, famille)', 'Volé', 'Autre', 'Erreur de saisie'].map(function (w) { return '<button type="button" class="chip' + (w === why ? ' on' : '') + '" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>') +
         '<label class="field"><span>Quantité (' + esc(S.unitOf(p)) + ')</span><input class="input" id="oQ" type="number" inputmode="decimal" min="0" step="any" value="' + (sale ? x.left : '') + '"></label>' +
         (sale && SITES.length > 1 ? '<label class="field"><span>Vendu depuis</span><select class="input" id="oS">' + SITES.map(function (s) { return '<option' + (s === x.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') +
         '<div id="oE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="oGo">' + (sale ? 'Mettre en vente' : 'Enregistrer la perte') + '</button>', function (el, close) {
@@ -245,12 +245,12 @@
       var SITES = (S.SITES || []).filter(function (x) { return x && x !== 'Tous les lieux'; });
       var keep = !!st0; /* true : en stockage, pas encore en vente */
       a.sheet('<h2>Nouvelle récolte</h2>' +
-        '<div class="field"><span>Prête à vendre ?</span><div class="chips" id="hW"><button type="button" class="chip' + (keep ? '' : ' on') + '" data-w="0">Oui, en vente</button><button type="button" class="chip' + (keep ? ' on' : '') + '" data-w="1">Pas encore, en stockage</button></div></div>' +
+        '<div class="field"><span>Prête à vendre ?</span><div class="chips" data-liste="1" id="hW"><button type="button" class="chip' + (keep ? '' : ' on') + '" data-w="0">Oui, en vente</button><button type="button" class="chip' + (keep ? ' on' : '') + '" data-w="1">Pas encore, en stockage</button></div></div>' +
         '<label class="field"><span>Produit</span><select class="input" id="hP">' + L.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p0 && p0.id === p.id ? ' selected' : '') + '>' + esc(p.name) + ' (' + esc(S.unitOf(p)) + ')</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Jour de la récolte</span><input class="input" id="hD" type="date" value="' + day() + '" max="' + day() + '"></label>' +
         '<div class="grid2f"><label class="field"><span>Quantité récoltée</span><input class="input" id="hQ" type="number" inputmode="decimal" min="0" step="any"></label>' +
         '<label class="field"><span>En</span><select class="input" id="hU"></select></label></div><div class="small muted" id="hQi"></div>' +
-        '<div class="field"><span>Qualité (facultatif)</span><div class="chips" id="hK">' + QUAL.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div></div>' +
+        '<div class="field"><span>Qualité (facultatif)</span><div class="chips" data-liste="opt" id="hK">' + QUAL.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div></div>' +
         '<label class="field"><span>Champ ou parcelle (facultatif)</span><input class="input" id="hC" maxlength="60" list="hCL" placeholder="Ngayen Daour…"><datalist id="hCL">' + champs().map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></label>' +
         (SITES.length > 1 ? '<label class="field"><span>Rangée où ?</span><select class="input" id="hS">' + SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
         '<div id="hX"' + (keep ? '' : ' hidden') + '><label class="field"><span>Endroit (facultatif)</span><input class="input" id="hPl" maxlength="60" placeholder="Hangar, chambre, magasin…"></label>' +
@@ -294,7 +294,7 @@
       if (!SITES.length) return a.toast('Ce produit n\'a pas de stock');
       var why = 'Pourri ou abîmé';
       a.sheet('<h2>Perte</h2><div class="muted small">' + esc(p.name) + '</div>' +
-        '<div class="chips" id="lW">' + ['Pourri ou abîmé', 'Donné', 'Mangé (personnel, famille)', 'Volé', 'Autre'].map(function (w) { return '<button type="button" class="chip' + (w === why ? ' on' : '') + '" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
+        '<div class="chips" data-liste="1" id="lW">' + ['Pourri ou abîmé', 'Donné', 'Mangé (personnel, famille)', 'Volé', 'Autre'].map(function (w) { return '<button type="button" class="chip' + (w === why ? ' on' : '') + '" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
         (SITES.length > 1 ? '<label class="field"><span>Lieu</span><select class="input" id="lS">' + SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
         '<label class="field"><span>Quantité perdue (' + esc(S.unitOf(p)) + ')</span><input class="input" id="lQ" type="number" inputmode="decimal" min="0" step="any"></label>' +
         '<div id="lE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="lGo">Enregistrer la perte</button>', function (el, close) {

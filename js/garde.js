@@ -54,7 +54,7 @@
   function fkey(e, i) { return e.id ? 'i:' + e.id : e.name ? 'n:' + e.name : 'x:' + i; }
   function read(e) {
     var lb = label(e), o = { s: (lb || e.type || e.tagName).toLowerCase(), l: lb };
-    if (e.type === 'checkbox' || e.type === 'radio') o.c = e.checked;
+    if (e.type === 'checkbox' || e.type === 'radio') { o.c = e.checked; if (e.type === 'radio') o.r = e.value; }
     else { o.v = e.value; if (e.tagName === 'SELECT' && e.selectedIndex >= 0) o.d = txt(e.options[e.selectedIndex]); }
     return o;
   }
@@ -62,7 +62,7 @@
   function grab(root, inSheet, into) {
     var f = into || {};
     ctrls(root, inSheet).forEach(function (e, i) {
-      if (!e.hasAttribute('data-gu')) return; var k = fkey(e, i), o = read(e);
+      if (!e.hasAttribute('data-gu') || (e.type === 'radio' && !e.checked)) return; var k = fkey(e, i), o = read(e); /* boutons ronds : seulement celui qui est choisi */
       if (o.c === undefined && !String(o.v || '').trim() && e.tagName !== 'SELECT') delete f[k]; else f[k] = o;
     });
     return f;
@@ -70,7 +70,7 @@
   function find(root, inSheet, k, o) {
     var list = ctrls(root, inSheet);
     if (k.indexOf('i:') === 0) { var e = root.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(k.slice(2)) : k.slice(2))); return e && list.indexOf(e) >= 0 ? e : null; }
-    if (k.indexOf('n:') === 0) { for (var j = 0; j < list.length; j++) if (list[j].name === k.slice(2) && (list[j].type !== 'radio' || o.c)) return list[j]; return null; }
+    if (k.indexOf('n:') === 0) { for (var j = 0; j < list.length; j++) if (list[j].name === k.slice(2) && (list[j].type !== 'radio' || (o.c && (o.r !== undefined ? list[j].value === o.r : label(list[j]) === o.l)))) return list[j]; return null; } /* le bouton rond choisi, pas le premier de la rangée (v1025 : « Wave » revenait en « Espèces ») */
     var x = list[+k.slice(2)]; return x && read(x).s === o.s ? x : null;
   }
   function put(root, inSheet, f) {
@@ -126,10 +126,12 @@
     }
     return null;
   }
-  document.addEventListener('input', function (ev) { var t = ev.target; if (!t || !t.closest || (!ev.isTrusted && t !== document.activeElement)) return; /* la personne écrit dans cette case */ t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { hideBanner(); clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
-  document.addEventListener('change', function (ev) { var t = ev.target; if (!t || !t.closest || (!ev.isTrusted && t !== document.activeElement)) return; /* la personne écrit dans cette case */ t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
+  /* Fait par la personne : un vrai geste, ou un choix fait dans la liste d'une case (js/listes.js touche alors la vraie touche à sa place). */
+  function hand(ev) { return ev.isTrusted || !!(window.SU_LISTES && window.SU_LISTES.hand); }
+  document.addEventListener('input', function (ev) { var t = ev.target; if (!t || !t.closest || (!hand(ev) && t !== document.activeElement)) return; /* la personne écrit dans cette case */ t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { hideBanner(); clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
+  document.addEventListener('change', function (ev) { var t = ev.target; if (!t || !t.closest || (!hand(ev) && t !== document.activeElement)) return; /* la personne écrit dans cette case */ t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
   document.addEventListener('click', function (ev) {
-    if (!ev.isTrusted || !ev.target.closest) return;
+    if (!hand(ev) || !ev.target.closest) return;
     var b = ev.target.closest('button,a,[role=button],[data-id],.item,.tile,tr'), m = main(); if (!b) return;
     var sh = b.closest('.sheet-bg>.sheet');
     if (sh) { if (FIN.test(txt(b))) { sh._fin = true; setTimeout(function () { if (document.contains(sh)) sh._fin = false; }, 4000); } return; }

@@ -487,7 +487,7 @@
       '<div class="grid4" id="cK"></div>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un client" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)'], ['sansnum', 'Sans numéro']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="chips" id="cC"></div>' +
+      '<div class="chips" data-liste="1" id="cC"></div>' +
       '<div class="card list" id="cList"><div class="empty">Chargement…</div></div><div id="cMore"></div></div>');
     /* On garde les données de la dernière visite : au Retour, la liste s'affiche tout de suite à l'endroit où on l'avait laissée. */
     var cl = LC.cl || {}, debts = LC.debts || null, vehs = LC.vehs || [], allS = LC.allS || [];
@@ -908,7 +908,7 @@
     var anc = !isNew && /^ancien-/.test(c.key || ''), cur = isNew ? '' : waOf(c.key, c), okNum = isNew || canEdit();
     var kc = isNew ? 'particulier' : catOf({ cat: c.cat, name: c.full || c.name, oldName: c.oldName }), kTouch = false, pn = isNew ? null : pnOf(Object.assign({}, c, { name: c.full || c.name, company: '', cat: '' }));
     a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc && !cur ? '<div class="note">Ce client n\'a pas encore de téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
-      '<div class="field"><span>Catégorie</span><div class="chips" id="kC" style="flex-wrap:wrap;overflow:visible">' + CATS.map(function (x) { return '<button type="button" class="chip' + (x[0] === kc ? ' on' : '') + '" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="field"><span>Catégorie</span><div class="chips" data-liste="1" id="kC" style="flex-wrap:wrap;overflow:visible">' + CATS.map(function (x) { return '<button type="button" class="chip' + (x[0] === kc ? ' on' : '') + '" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (!isNew && !c.cat ? '<div class="small muted" style="margin-top:4px">Devinée d\'après le nom : touchez la bonne catégorie si ce n\'est pas celle-là.</div>' : '') + '</div>' +
       /* Catégorie en premier (demande de Mandiaye, 09/12/2026 : « la partie entreprise doit être en haut ; à la place de nom, c'est raison sociale ») ; ce qu'on note en plus selon la catégorie. */
       '<div class="grid2f"><label class="field" data-nopro="entreprise"' + (kc === 'entreprise' ? ' hidden' : '') + '><span>Prénom</span><input class="input" id="kF" maxlength="40" autocapitalize="words" value="' + esc(pn && !pn.co ? pn.first : c.firstName || '') + '"></label>' +
@@ -1041,7 +1041,7 @@
     var why = 'vendu';
     a.sheet('<h2>Désactiver le véhicule</h2><div class="muted small"><span class="plate">' + esc(plate) + '</span> ' + esc([v.brand, v.model].filter(Boolean).join(' ')) + (v.clientName ? ' · ' + esc(v.clientName) : '') + '</div>' +
       '<div class="note">Il ne sera plus proposé ni affiché nulle part, sauf sur la fiche du client. Ses factures, ses réparations et les chiffres ne changent pas. On peut le réactiver à tout moment.</div>' +
-      '<div class="field"><span>Pourquoi ?</span><div class="chips" id="voW">' + OFFW.map(function (x) { return '<button type="button" class="chip' + (x[0] === why ? ' on' : '') + '" data-w="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Pourquoi ?</span><div class="chips" data-liste="1" id="voW">' + OFFW.map(function (x) { return '<button type="button" class="chip' + (x[0] === why ? ' on' : '') + '" data-w="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
       '<label class="field"><span>À qui ? (facultatif)</span><input class="input" id="voT" maxlength="80" placeholder="Nom du nouveau propriétaire"></label>' +
       '<button class="btn full" id="voGo">Désactiver le véhicule</button>', function (el, close) {
         el.querySelector('#voW').onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; why = b.dataset.w; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); };
@@ -1175,7 +1175,7 @@
         return '<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><b>' + esc(prenom(it.name || '')) + '</b><div class="small muted">' + esc([it.ref, 'vendu ' + a.qty(it.qty) + ' × ' + a.fmt(it.price) + ' F'].filter(Boolean).join(' · ')) + '</div>' +
           (done[i] ? '<div class="small" style="color:#b3261e">Déjà rendu : ' + a.qty(done[i]) + '</div>' : '') + '</div>' +
           (max ? '<div class="row" style="gap:4px;align-items:center"><button type="button" class="btn sm ghost" data-p="' + i + '" aria-label="Rendre une de plus">−</button><input class="input" style="width:62px;text-align:center;font-weight:700" type="text" inputmode="decimal" data-max="' + max + '" value="0" data-i="' + i + '"><button type="button" class="btn sm ghost" data-m="' + i + '" aria-label="Une de moins">+</button>' + (max > 1 ? '<button type="button" class="btn sm ghost" data-all="' + i + '">Tout</button>' : '') + '</div>' : '<span class="badge grey">tout est rendu</span>') +
-          (pc && max ? '<div data-bw="' + i + '" hidden style="width:100%;margin-top:6px"><div class="small muted">État de la pièce</div><div class="chips" style="flex-wrap:wrap;overflow:visible"><button type="button" class="chip on" data-b="' + i + '" data-v="0">Bonne : remise en vente</button><button type="button" class="chip" data-b="' + i + '" data-v="1">Défectueuse : mise de côté</button></div></div>' : '') + '</div>';
+          (pc && max ? '<div data-bw="' + i + '" hidden style="width:100%;margin-top:6px"><div class="small muted">État de la pièce</div><div class="chips" data-liste="1" style="flex-wrap:wrap;overflow:visible"><button type="button" class="chip on" data-b="' + i + '" data-v="0">Bonne : remise en vente</button><button type="button" class="chip" data-b="' + i + '" data-v="1">Défectueuse : mise de côté</button></div></div>' : '') + '</div>';
       };
       var pcs = [], mos = []; its.forEach(function (it, i) { (retKind(it) === 'piece' ? pcs : mos).push(line(it, i)); });
       var no = 'AV-' + (s.no || '') + '-' + (rets.length + 1);
@@ -1280,12 +1280,11 @@
   /* « Confirmer le remboursement » : seulement maintenant la facture, la dette du client et la caisse changent. */
   function retConfirm(r, s, done) {
     var a = A(), esc = a.esc, owes = +r.owesBefore || 0;
-    var lab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduit de ce qu\'il doit' : 'Avoir pour un prochain achat') : RET_PAY[k]; }, cmR = function (k) { return '<label class="choice"><input type="radio" name="cm" value="' + k + '"><b>' + esc(lab(k)) + '</b></label>'; };
+    var lab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduit de ce qu\'il doit' : 'Avoir pour un prochain achat') : RET_PAY[k]; }, cmR = function (k) { return '<label class="choice"><input type="radio" name="cm" value="' + k + '"><b>' + esc(k === 'avoir' ? 'Pas d\'argent rendu' : lab(k)) + '</b>' + (k === 'avoir' ? ' <small>' + esc(lab(k)) + '</small>' : '') + '</label>'; };
     a.sheet('<h2>Confirmer le remboursement</h2><div class="small muted">' + esc((r.no || '') + ' · ' + retWhat(r)) + '</div>' +
       '<div class="card list" style="margin-top:8px"><div class="item"><b class="grow">Montant rendu au client</b><b style="font-size:18px">' + a.fmt(r.amount) + ' F</b></div></div>' +
       /* Rien n'est coché d'avance (Mandiaye, 24/12/2026, v995) : « Avoir » l'était, et des clients payés en argent restaient « on lui doit … ». */
-      '<div class="field"><span>Vous lui avez rendu l\'argent</span><div class="roles">' + ['especes', 'wave', 'om', 'virement', 'cheque'].map(cmR).join('') + '</div></div>' +
-      '<div class="field"><span>Ou pas d\'argent rendu</span><div class="roles">' + cmR('avoir') + '</div></div>' +
+      '<div class="field"><span>Le client a été remboursé en</span><div class="roles">' + ['especes', 'wave', 'om', 'virement', 'cheque', 'avoir'].map(cmR).join('') + '</div></div>' +
       (r.plan ? '<div class="small muted">Prévu quand le retour a été noté : ' + esc(lab(r.plan) || '') + '.</div>' : '') +
       '<button class="btn full" id="cmGo">Confirmer</button>',
       function (el, close) {
@@ -1310,7 +1309,7 @@
       '<div class="card list" style="margin-top:8px"><div class="item"><b class="grow">On lui doit</b><b style="font-size:18px">' + a.fmt(o.dispo) + ' F</b></div></div>' +
       '<label class="field"><span>Argent rendu (F)</span><input class="input" id="rdA" type="number" inputmode="numeric" min="1" value="' + Math.round(o.dispo) + '"></label>' +
       '<div class="field"><span>Rendu en</span><div class="roles">' + ['especes', 'wave', 'om', 'virement', 'cheque'].map(function (k) { return '<label class="choice"><input type="radio" name="rdm" value="' + k + '"><b>' + esc(RET_PAY[k]) + '</b></label>'; }).join('') + '</div></div>' +
-      '<div class="field"><span>Quel jour ?</span><div class="chips" id="rdJ" style="flex-wrap:wrap;overflow:visible"><button type="button" class="chip" data-j="0">Aujourd\'hui</button><button type="button" class="chip" data-j="1">Un jour d\'avant</button></div></div>' +
+      '<div class="field"><span>Quel jour ?</span><div class="chips" data-liste="1" id="rdJ" style="flex-wrap:wrap;overflow:visible"><button type="button" class="chip" data-j="0">Aujourd\'hui</button><button type="button" class="chip" data-j="1">Un jour d\'avant</button></div></div>' +
       '<label class="field" id="rdDl" hidden><span>Jour où l\'argent a été rendu</span><input class="input" id="rdD" type="date" max="' + T + '"></label>' +
       '<div class="note" id="rdN" hidden></div><button class="btn full" id="rdGo" style="margin-top:8px">Enregistrer</button>', function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); }, j = '', day = function () { return j === '0' ? T : j === '1' ? $('rdD').value : ''; };
@@ -1362,7 +1361,7 @@
     var dayIso = function (ms) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
     var until = +info.relanceUntil > Date.now() ? dayIso(+info.relanceUntil) : '';
     a.sheet('<h2>Exception de relance</h2><div class="muted small">' + esc(name) + '</div>' +
-      '<div class="field"><span>Ne plus le relancer pendant</span><div class="chips" id="exP">' + [[0, 'Normal'], [7, '7 jours'], [14, '14 jours'], [21, '21 jours'], [30, '30 jours'], [60, '60 jours']].map(function (o) { return '<button type="button" class="chip" data-d="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Ne plus le relancer pendant</span><div class="chips" data-liste="1" id="exP">' + [[0, 'Normal'], [7, '7 jours'], [14, '14 jours'], [21, '21 jours'], [30, '30 jours'], [60, '60 jours']].map(function (o) { return '<button type="button" class="chip" data-d="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
       '<label class="field"><span>… ou jusqu\'au (date précise)</span><input class="input" type="date" id="exU" value="' + esc(until) + '"></label>' +
       '<label class="field"><span>Rythme des relances pour ce client</span><select class="input" id="exE">' + [[0, 'Comme tout le monde (2 par semaine au plus)'], [7, 'Une fois par semaine au plus'], [14, 'Une fois toutes les 2 semaines'], [30, 'Une fois par mois']].map(function (o) { return '<option value="' + o[0] + '"' + ((+info.relanceEvery || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Pourquoi (ex. client fidèle, promet de payer dans 20 jours)</span><input class="input" id="exN" maxlength="140" value="' + esc(info.relanceNote || '') + '"></label>' +

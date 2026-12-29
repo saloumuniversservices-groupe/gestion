@@ -212,7 +212,7 @@
         '<label class="field"><span>Nom du champ *</span><input class="input" id="fN" maxlength="60" placeholder="Champ de Ngayen Daour 1" value="' + esc(c.name || '') + '"></label>' +
         '<div class="grid2f"><label class="field"><span>Lieu</span><input class="input" id="fL" maxlength="60" value="' + esc(c.place || 'Ngayen Daour') + '"></label>' +
         '<label class="field"><span>Surface (hectares)</span><input class="input" id="fH" type="number" inputmode="decimal" min="0" step="any" value="' + esc(c.ha || '') + '"></label></div>' +
-        '<div class="field"><span>Eau</span><div class="chips" id="fW" style="flex-wrap:wrap">' + Object.keys(WATER).map(function (k) { return '<button type="button" class="chip' + ((c.water || 'arrosage') === k ? ' on' : '') + '" data-w="' + k + '">' + WATER[k] + '</button>'; }).join('') + '</div></div>' +
+        '<div class="field"><span>Eau</span><div class="chips" data-liste="1" id="fW" style="flex-wrap:wrap">' + Object.keys(WATER).map(function (k) { return '<button type="button" class="chip' + ((c.water || 'arrosage') === k ? ' on' : '') + '" data-w="' + k + '">' + WATER[k] + '</button>'; }).join('') + '</div></div>' +
         '<label class="field"><span>Zone de culture</span><select class="input" id="fZ"><option value="">L\'assistant la trouve d\'après le lieu</option>' + Object.keys(ZONES).map(function (k) { return '<option value="' + k + '"' + (c.zone === k ? ' selected' : '') + '>' + esc(ZONES[k]) + '</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Sol (facultatif)</span><input class="input" id="fS" maxlength="60" placeholder="Sableux, argileux…" value="' + esc(c.soil || '') + '"></label>' +
         '<label class="field"><span>Remarque</span><input class="input" id="fR" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
@@ -231,7 +231,7 @@
         '<div class="field"><span>Culture *</span><div><input class="input" id="kCt" maxlength="60" autocomplete="off" data-nogarde value="' + esc((CROPS[crop] || CROPS.autre).l) + '"></div><input type="hidden" id="kC" value="' + esc(crop) + '"><div class="small muted" id="kCw" hidden></div></div>' +
         '<div class="grid2f"><div class="field"><span>Variété</span><div><input class="input" id="kV" maxlength="60" placeholder="Touchez pour choisir" autocomplete="off" value="' + esc(c.variety || '') + '"></div></div>' +
         '<label class="field"><span>Champ *</span><select class="input" id="kP">' + champs().map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.champ ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label></div>' +
-        '<div class="field" id="kEw"' + (canPrep ? '' : ' hidden') + '><span>Où en est cette culture ? *</span><div class="chips" id="kE" style="flex-wrap:wrap"><button type="button" class="chip' + (prep ? '' : ' on') + '" data-e="0"></button><button type="button" class="chip' + (prep ? ' on' : '') + '" data-e="1"></button></div><div class="small muted" id="kEh"></div></div>' +
+        '<div class="field" id="kEw"' + (canPrep ? '' : ' hidden') + '><span>Où en est cette culture ? *</span><div class="chips" data-liste="1" id="kE" style="flex-wrap:wrap"><button type="button" class="chip' + (prep ? '' : ' on') + '" data-e="0"></button><button type="button" class="chip' + (prep ? ' on' : '') + '" data-e="1"></button></div><div class="small muted" id="kEh"></div></div>' +
         '<div class="grid2f"><label class="field"><span id="kSl">Date du semis *</span><input class="input" id="kS" type="date" value="' + esc(prep ? c.sowP || '' : c.sow || day()) + '"></label>' +
         '<label class="field" id="kRw"><span>Date du repiquage (si déjà faite)</span><input class="input" id="kR" type="date" value="' + esc(c.rep || '') + '"></label></div>' +
         '<label class="field" id="kPw"><span>Surface de la pépinière (m²)</span><input class="input" id="kPa" type="number" inputmode="decimal" min="0" step="any" value="' + esc(c.pepArea || '') + '" placeholder="ex. 50"></label>' +
@@ -375,7 +375,7 @@
         '<div class="card" id="oRc" style="scroll-margin-top:64px"><div class="card-h"><span>Récoltes</span>' + (ed && !c.prep ? '<button type="button" class="btn sm" data-oh>+ Récolte</button>' : '') + '</div><div class="list">' + ((c.harvests || []).length ? window.SU_NEUF(c.harvests).map(function (r) { return '<div class="item"><div class="grow">' + fr(r.d) + (r.qual ? ' · ' + esc(r.qual) : '') + '</div><b>' + a.fmt(r.q) + ' ' + esc(T.u) + '</b></div>'; }).join('') : '<div class="empty">Pas encore de récolte.</div>') + '</div></div>' +
         (T.note ? '<div class="note small">' + esc(T.note) + '</div>' : '') +
         '<div class="card"><div class="card-h"><span>Conseils de l\'assistant : techniques et intrants</span></div><div style="padding:10px 12px">' +
-          '<div class="chips" id="oQ" style="flex-wrap:wrap">' + QS.map(function (q, i) { return '<button type="button" class="chip" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
+          '<div class="chips" data-liste="act" data-lab="Choisir une question" id="oQ" style="flex-wrap:wrap">' + QS.map(function (q, i) { return '<button type="button" class="chip" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
           '<textarea class="input" id="oQt" rows="2" maxlength="600" style="margin-top:8px" placeholder="Votre question : urée, NPK, traitement, conservation…"></textarea>' +
           '<button class="btn full" id="oAsk" style="margin-top:8px">Demander à l\'assistant</button><div id="oAns"></div>' +
           ((c.advice || []).length ? '<div class="list" style="margin-top:8px">' + c.advice.slice().reverse().map(function (v) { return '<div class="item"><div class="grow"><b>' + esc(v.q) + '</b><div class="small" style="white-space:pre-wrap">' + esc(v.r) + '</div><div class="small muted">' + new Date(v.at).toLocaleDateString('fr-FR') + ' · ' + esc(v.by || '') + '</div></div></div>'; }).join('') + '</div>' : '') +
@@ -434,7 +434,7 @@
         });
     }
     function workSheet(c) {
-      a.sheet('<h2>Travail ou dépense</h2><div class="chips" id="wT" style="flex-wrap:wrap">' + WORK.map(function (w, i) { return '<button type="button" class="chip' + (i ? '' : ' on') + '" data-t="' + esc(w) + '">' + esc(w) + '</button>'; }).join('') + '</div>' +
+      a.sheet('<h2>Travail ou dépense</h2><div class="chips" data-liste="1" id="wT" style="flex-wrap:wrap">' + WORK.map(function (w, i) { return '<button type="button" class="chip' + (i ? '' : ' on') + '" data-t="' + esc(w) + '">' + esc(w) + '</button>'; }).join('') + '</div>' +
         '<label class="field"><span>Détail</span><input class="input" id="wX" maxlength="120" placeholder="ex. urée 50 kg, 3 journaliers…"></label>' +
         '<div class="grid2f"><label class="field"><span>Jour</span><input class="input" id="wD" type="date" value="' + day() + '"></label><label class="field"><span>Coût (F)</span><input class="input" id="wC" type="number" inputmode="numeric" min="0"></label></div>' +
         '<div class="small muted" id="wNt"></div><button class="btn full" id="wGo">Enregistrer</button>', function (el, close) {
@@ -458,14 +458,14 @@
     /* Système d'arrosage de la culture (v949) : le genre, d'où vient l'eau, la pompe, combien de fois ; pour le goutte-à-goutte, les gaines et les goutteurs. */
     function irrSheet(c) {
       var i0 = irrOf(c, champs().filter(function (x) { return x.id === c.champ; })[0]), ty = i0.type || '', src = i0.src || '', pump = i0.pump || '', per = i0.per === 'sem' ? 'sem' : 'jour';
-      var chips = function (id, M, cur, at) { return '<div class="chips" id="' + id + '" style="flex-wrap:wrap">' + Object.keys(M).map(function (k) { return '<button type="button" class="chip' + (cur === k ? ' on' : '') + '" ' + at + '="' + k + '">' + esc(M[k]) + '</button>'; }).join('') + '</div>'; };
+      var chips = function (id, M, cur, at) { return '<div class="chips" data-liste="1" id="' + id + '" style="flex-wrap:wrap">' + Object.keys(M).map(function (k) { return '<button type="button" class="chip' + (cur === k ? ' on' : '') + '" ' + at + '="' + k + '">' + esc(M[k]) + '</button>'; }).join('') + '</div>'; };
       var num = function (id, v, ph) { return '<input class="input" id="' + id + '" type="number" inputmode="decimal" min="0" step="any" value="' + esc(v || '') + '" placeholder="' + ph + '">'; };
       a.sheet('<h2>Système d\'arrosage</h2><div class="muted small">' + esc(cName(c)) + '</div>' +
         /* Une liste (pas des touches) : c'est la première case de la fenêtre, elle reste en haut à l'ouverture. */
         '<label class="field"><span>Comment cette culture est arrosée *</span><select class="input" id="iT"><option value="">— choisir —</option>' + Object.keys(IRR).map(function (k) { return '<option value="' + k + '"' + (ty === k ? ' selected' : '') + '>' + esc(IRR[k]) + '</option>'; }).join('') + '</select></label>' +
         '<div id="iW"><div class="field"><span>D\'où vient l\'eau</span>' + chips('iS', IRS, src, 'data-v') + '</div>' +
         '<div class="field"><span>La pompe</span>' + chips('iP', IRP, pump, 'data-v') + '</div>' +
-        '<div class="field"><span>Combien de fois on arrose</span><div class="chips" id="iR"><button type="button" class="chip' + (per === 'jour' ? ' on' : '') + '" data-v="jour">Par jour</button><button type="button" class="chip' + (per === 'sem' ? ' on' : '') + '" data-v="sem">Par semaine</button></div></div>' +
+        '<div class="field"><span>Combien de fois on arrose</span><div class="chips" data-liste="1" id="iR"><button type="button" class="chip' + (per === 'jour' ? ' on' : '') + '" data-v="jour">Par jour</button><button type="button" class="chip' + (per === 'sem' ? ' on' : '') + '" data-v="sem">Par semaine</button></div></div>' +
         '<div class="grid2f"><label class="field"><span id="iNl">Nombre de fois</span>' + num('iN', i0.n, 'ex. 2') + '</label><label class="field"><span>Minutes à chaque fois</span>' + num('iM', i0.min, 'ex. 30') + '</label></div>' +
         '<div id="iG"><div class="small muted" id="iGh" style="margin:2px 0 6px">Goutte-à-goutte, si vous le savez (facultatif) :</div>' +
         '<div class="grid2f"><label class="field"><span>Écart entre deux gaines (cm)</span>' + num('iGa', i0.gaine, 'ex. 40') + '</label><label class="field" id="iGtW"><span>Écart entre deux goutteurs (cm)</span>' + num('iGt', i0.gout, 'ex. 20') + '</label></div>' +
@@ -495,7 +495,7 @@
       var T = CROPS[c.crop] || CROPS.autre, p = prods.filter(function (x) { return x.id === c.pid; })[0], S = window.SU_STOCK, SITES = (S && S.SITES || []).filter(function (x) { return x && x !== 'Tous les lieux'; });
       a.sheet('<h2>Récolte</h2><div class="muted small">' + esc(T.l) + (p ? ' · le stock de « ' + esc(p.name) + ' » monte aussi (Notre production)' : ' · reliez un produit (Modifier) pour que le stock monte') + '</div>' +
         '<div class="grid2f"><label class="field"><span>Jour</span><input class="input" id="hD" type="date" value="' + day() + '" max="' + day() + '"></label><label class="field"><span>Quantité (' + esc(p ? S.unitOf(p) : T.u) + ')</span><input class="input" id="hQ" type="number" inputmode="decimal" min="0" step="any"></label></div>' +
-        (T.q.length ? '<div class="field"><span>Qualité</span><div class="chips" id="hK">' + T.q.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div></div>' : '') +
+        (T.q.length ? '<div class="field"><span>Qualité</span><div class="chips" data-liste="opt" id="hK">' + T.q.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div></div>' : '') +
         (p && SITES.length > 1 ? '<label class="field"><span>Rangée où ?</span><select class="input" id="hS">' + SITES.map(function (x) { return '<option' + (/ngayen/i.test(x) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
         '<button class="btn full" id="hGo">Enregistrer la récolte</button>', function (el, close) {
           var qual = '', $ = function (i) { return el.querySelector('#' + i); };

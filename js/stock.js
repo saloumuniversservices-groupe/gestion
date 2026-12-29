@@ -1061,7 +1061,7 @@
     var a = A(), esc = a.esc, rw = a.S.owner && !a.S.ro, k = { on: '', id: 'fx' + (++fixN), grps: [], pl: [], ps: [], n: 0 }, heads = {};
     var P = function (x) { return x && x.p && x.p.id ? x.p : x; };
     var bar = function () { return document.querySelector('[data-fixbar="' + k.id + '"]'); };
-    k.bar = function () { return a.S.owner ? '<div class="chips pos-fix" data-fixbar="' + k.id + '" role="group" aria-label="Fiches à compléter">' + FIXK.map(function (f) { return '<button type="button" class="chip" data-f="' + f[0] + '">' + f[1] + ' <span class="fx-n"></span></button>'; }).join('') + '</div>' : ''; };
+    k.bar = function () { return a.S.owner ? '<div class="chips pos-fix" data-liste="opt" data-lab="Fiches à compléter" data-fixbar="' + k.id + '" role="group" aria-label="Fiches à compléter">' + FIXK.map(function (f) { return '<button type="button" class="chip" data-f="' + f[0] + '">' + f[1] + ' <span class="fx-n"></span></button>'; }).join('') + '</div>' : ''; };
     k.apply = function (l) {
       heads = {}; k.grps = []; k.pl = []; var b = bar(); if (!b) return l;
       var ps = k.ps = (l || []).map(P), dg = dupGroups(ps);

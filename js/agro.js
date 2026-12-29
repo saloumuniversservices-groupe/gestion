@@ -79,7 +79,7 @@
         }).join('') : '<div class="empty">Aucune vente agro sur cette période.</div>') + '</div>';
       } else if (st.tab === 'depenses') {
         var EXP = (window.SU_PURCH || {}).EXP || {};
-        var achips = '<div class="chips" id="agA">' + ACTS.map(function (c) { return '<button type="button" class="chip' + (st.act === c[0] ? ' on' : '') + '" data-act="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+        var achips = '<div class="chips" data-liste="1" id="agA">' + ACTS.map(function (c) { return '<button type="button" class="chip' + (st.act === c[0] ? ' on' : '') + '" data-act="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
         if (st.act === 'suns') {
           /* Dépenses de Saloum Univers Services Groupe : lues seulement quand on les demande. */
           if (!D.suns && !D.sunsErr) { B.innerHTML = achips + '<div class="card"><div class="empty">Chargement…</div></div>'; more(0); get(db.collection('expenses').where('act', '==', 'suns')).then(function (l) { D.suns = l; draw(); }, function () { D.sunsErr = true; draw(); }); return; }

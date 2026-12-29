@@ -2548,7 +2548,7 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 }
 /* Le véhicule du client, plus propre (demande du propriétaire, 13/12/2026 : « côté véhicule doit être plus sain ») : un cadre à part, vert pâle,
    bien séparé des cases du client ; les 3 touches photo (carte grise, galerie, WhatsApp) de la même taille, sur une ligne, texte centré. */
-.pk .pk-v:not([hidden]){display:grid;gap:8px;margin-top:6px;padding:10px 12px;border:1px solid #d6e6cf;border-radius:12px;background:#f6faf3}
+.pk .pk-v:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:6px;padding:10px 12px;border:1px solid #d6e6cf;border-radius:12px;background:#f6faf3}
 .pk .pk-v>.pk-vlw>span,.pk .pk-v>.pk-vlw>b{color:#1f4d22}
 .pk .pk-cgrow{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));max-width:660px;gap:6px!important;margin:0 0 6px!important;align-items:stretch!important}
 .pk .pk-cgrow>button{min-height:40px;height:auto;padding:6px 8px;font-size:12.5px;line-height:1.2;white-space:normal;text-align:center;justify-content:center;background:#fff}
@@ -3012,3 +3012,38 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .lot-px>.u-in{flex:1.45 1 0!important}
 .lot-px>.u-in>select{max-width:78px}
 #sT,#eS{display:block}
+/* Chaque choix est une liste dans sa case (js/listes.js, v1025) : le groupe d'avant reste là, invisible ; la case est juste après lui, puis la petite explication du choix */
+.su-li-h{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;clip-path:inset(50%)!important;visibility:hidden!important;pointer-events:none!important}
+.su-li-h *{visibility:hidden!important}
+.su-li{width:100%;text-overflow:ellipsis}
+.su-li-0{color:#6a7265!important}
+.su-li-n{margin-top:3px;line-height:1.3}
+.su-li[data-co=SA]{border-left:5px solid var(--rouge)}.su-li[data-co=SUNUS],.su-li[data-co=AGRO]{border-left:5px solid var(--vert)}
+.su-nomode+.su-li{border-color:#a3281f}
+.su-li[data-lv=ok]{background-color:#e2f4e0;border-color:#2e8b3a}.su-li[data-lv=surv],.su-li[data-lv=mal]{background-color:#fae2e1;border-color:#c1251f}
+.at-tr:has(>.su-li){grid-template-columns:34% minmax(0,1fr)}.at-tr:has(>.su-li) small{grid-column:2}
+.at-pad .field:has(>.su-li)+.field,.at-pad .field+.field:has(>.su-li),.at-tr+.at-tr:has(>.su-li){margin-top:8px}
+.su-nomode.su-nmx+.su-li{outline:2px solid #c1502a;outline-offset:3px;animation:suNm .4s}
+/* un filtre dans une page, sur ordinateur : une case à la taille de son texte */
+@media (min-width:900px){.chips.su-li-h+.su-li{width:auto;min-width:220px;max-width:100%;justify-self:start;align-self:flex-start}.field .chips.su-li-h+.su-li{width:100%}}
+.row>.chips.su-li-h+.su-li{width:auto;flex:0 1 auto;min-width:0;max-width:100%}
+@media (max-width:899px){
+  .field:has(>span:first-child+.su-li-h+.su-li):not(.su-li-w){display:grid;grid-template-columns:34% minmax(0,1fr);align-items:center;column-gap:10px}
+  .field:has(>span:first-child+.su-li-h+.su-li):not(.su-li-w)>*{grid-column:1/-1}
+  .field:has(>span:first-child+.su-li-h+.su-li):not(.su-li-w)>span:first-child{grid-column:1;margin:0;line-height:1.25;font-size:13.5px;overflow-wrap:anywhere}
+  .field:has(>span:first-child+.su-li-h+.su-li):not(.su-li-w)>.su-li,.field:has(>span:first-child+.su-li-h+.su-li):not(.su-li-w)>.su-li-n{grid-column:2;min-width:0}
+}
+/* plusieurs choix à la fois : la même case, qui s'ouvre sur place */
+.su-lm{display:flex;align-items:center;justify-content:space-between;gap:8px;height:auto;min-height:46px;padding:8px 12px;text-align:left;cursor:pointer;font-family:inherit;line-height:1.3}
+.su-lm>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.su-lm::after{content:"";flex:0 0 7px;width:7px;height:7px;margin-right:-4px;border-right:2px solid #12160f;border-bottom:2px solid #12160f;transform:rotate(45deg) translate(-2px,-2px)}
+.su-lm.su-lm-o::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.su-lm.su-lm-o{border-color:var(--vert)}
+.su-lm+.su-lm-g{margin-top:6px}
+/* photo de la carte grise (fiche de réception, véhicules) : les trois touches se partagent la largeur, leur texte tient dedans ; un long VIN passe à la ligne */
+@media (max-width:899px){
+  .row:has(>button[data-cgg]):not(.pk-cgrow){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px!important;align-items:stretch!important}
+  .row:has(>button[data-cgg]):not(.pk-cgrow)>button{min-height:44px;height:auto;padding:6px 6px;font-size:12.5px;line-height:1.2;white-space:normal;text-align:center;justify-content:center}
+  .row:has(>button[data-cgg]):not(.pk-cgrow)>:not(button){grid-column:1/-1}
+}
+.nc-sel>.grow{min-width:0;overflow-wrap:anywhere}

@@ -132,7 +132,7 @@
     var a = A(), esc = a.esc;
     a.sheet('<h2>' + (m.type === 'recuperer' ? 'Récupéré' : 'Livré') + ' · ' + esc(m.no) + '</h2>' +
       '<label class="field"><span>Argent reçu du client (F)</span><input class="input" id="dA" type="number" inputmode="numeric" min="0" value="' + (m.toCollect || 0) + '"></label>' +
-      '<div class="field"><span>Comment ?</span><div class="chips" id="dM">' + Object.keys(MODES).map(function (k, i) { return '<button type="button" class="chip' + ((m.toCollect ? k === 'especes' : k === 'rien') ? ' on' : '') + '" data-k="' + k + '">' + MODES[k] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Comment ?</span><div class="chips" data-liste="1" id="dM">' + Object.keys(MODES).map(function (k, i) { return '<button type="button" class="chip' + ((m.toCollect ? k === 'especes' : k === 'rien') ? ' on' : '') + '" data-k="' + k + '">' + MODES[k] + '</button>'; }).join('') + '</div></div>' +
       '<button class="btn full" id="dOk">Enregistrer</button>', function (el, close) {
         var mode = m.toCollect ? 'especes' : 'rien';
         el.querySelector('#dM').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; mode = b.dataset.k; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); if (mode === 'rien') el.querySelector('#dA').value = 0; };
@@ -163,7 +163,7 @@
     drivers().then(function (l) {
       var toC = o && o.status !== 'payee' && !o.paidWith && (o.pay === 'livraison' || o.pay === 'especes') ? Math.round(o.total || 0) : 0;
       a.sheet('<h2>Nouvelle mission</h2>' + (o ? '<div class="small muted">Commande ' + esc(o.no) + '</div>' : '') +
-        '<div class="field"><span>Le livreur doit</span><div class="chips" id="mT"><button type="button" class="chip on" data-t="livrer">Aller livrer</button><button type="button" class="chip" data-t="recuperer">Aller récupérer</button></div></div>' +
+        '<div class="field"><span>Le livreur doit</span><div class="chips" data-liste="1" id="mT"><button type="button" class="chip on" data-t="livrer">Aller livrer</button><button type="button" class="chip" data-t="recuperer">Aller récupérer</button></div></div>' +
         '<label class="field"><span>Livreur *</span><select class="input" id="mD"><option value="">— Choisir —</option>' + l.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.name || prettyP(d.id)) + '</option>'; }).join('') + '</select>' + (l.length ? '' : '<span class="small" style="color:var(--orange)">Aucun livreur : invitez-en un dans Équipe (tâche « Livreur »).</span>') + '</label>' +
         '<div class="grid2f"><label class="field"><span id="mNl">Client *</span><input class="input" id="mN" maxlength="80" value="' + esc(o ? o.name : '') + '"></label><label class="field"><span>Téléphone</span><input class="input" id="mP" inputmode="tel" maxlength="25" value="' + esc(o ? o.phone : '') + '"></label></div>' +
         '<label class="field"><span>Lieu (adresse, quartier, repère) *</span><input class="input" id="mL" maxlength="200" value="' + esc(o ? [o.address, o.zone].filter(Boolean).join(' · ') : '') + '"></label>' +

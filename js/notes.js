@@ -68,7 +68,7 @@
     var links = (n.links || []).slice(), photos = (n.photos || []).slice(), cat = n.cat || 'Autre';
     a.sheet('<h2>' + (isNew ? 'Nouvelle note' : 'Modifier la note') + '</h2>' +
       '<label class="field"><span>Titre *</span><input class="input" id="eTi" maxlength="120" value="' + esc(n.title || '') + '"></label>' +
-      '<div class="field"><span>Sujet</span><div class="chips" id="eCa">' + CATS.map(function (c) { return '<button type="button" class="chip' + (c === cat ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Sujet</span><div class="chips" data-liste="1" id="eCa">' + CATS.map(function (c) { return '<button type="button" class="chip' + (c === cat ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div>' +
       '<div class="field"><span>Lié à (facultatif)</span><div class="row" id="eLk" style="gap:6px;flex-wrap:wrap;margin-bottom:6px"></div><input class="input" id="eLq" placeholder="Chercher un bien, un fournisseur, un client…" autocomplete="off"><div class="list" id="eLr"></div></div>' +
       '<label class="field"><span>Note *</span><textarea class="input" id="eTx" rows="7" maxlength="4000" style="height:auto;padding:10px 12px">' + esc(n.text || '') + '</textarea></label>' +
       '<div class="grid2f"><label class="field"><span>Qui l\'a dit</span><input class="input" id="eWh" maxlength="80" value="' + esc(n.who || '') + '"></label><label class="field"><span>Date</span><input class="input" id="eDa" type="date" value="' + esc(n.date || today()) + '"></label></div>' +

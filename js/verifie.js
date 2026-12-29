@@ -42,8 +42,10 @@
     });
   }
   function chosen(e) { var g = e && e.closest && e.closest('.su-nomode'); if (!g) return; g.classList.remove('su-nomode', 'su-nmx'); var l = g.previousElementSibling; if (l) l.classList.remove('su-nml'); }
+  /* Le groupe est montré comme une liste dans sa case (js/listes.js) : on regarde et on montre la case. */
+  function vis(g) { return window.SU_LISTES ? window.SU_LISTES.of(g) : g; }
   function need(g) {
-    if (!g.offsetParent || g.hasAttribute('data-rien')) return false; var i = g.querySelector('input'), z = ZERO[i ? i.name : g.id], b = g.closest('.sheet') || document, m = z && b.querySelector('#' + z);
+    if (!vis(g).offsetParent || g.hasAttribute('data-rien')) return false; var i = g.querySelector('input'), z = ZERO[i ? i.name : g.id], b = g.closest('.sheet') || document, m = z && b.querySelector('#' + z);
     return !(m && !(Math.round(+m.value || 0) > 0));
   }
   window.addEventListener('click', function (ev) {
@@ -53,9 +55,9 @@
     var b = t.closest('button,.btn'); if (!b || b.disabled || !SAVE.test(txt(b))) return;
     var box = b.closest('.sheet') || b.closest('main'); if (!box) return;
     var w = [].filter.call(box.querySelectorAll('.su-nomode'), need)[0]; if (!w) return;
-    ev.preventDefault(); ev.stopImmediatePropagation(); w.classList.remove('su-nmx'); void w.offsetWidth; w.classList.add('su-nmx');
-    try { w.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
-    if (A() && A().toast) A().toast('Touchez d\'abord comment c\'est payé : espèces, Wave, Orange Money, banque…');
+    ev.preventDefault(); ev.stopImmediatePropagation(); w.classList.remove('su-nmx'); void vis(w).offsetWidth; w.classList.add('su-nmx');
+    try { vis(w).scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    if (A() && A().toast) A().toast('Choisissez d\'abord comment c\'est payé : espèces, Wave, Orange Money, banque…');
   }, true);
   document.addEventListener('change', function (ev) { if (ev.target && ev.target.type === 'radio') chosen(ev.target); }, true);
   document.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'pRec' && ev.target.value) { var pc = document.querySelector('.su-nomode input[name=pm][value=especes]:checked'); if (pc) chosen(pc); } }, true); /* caisse : « Montant reçu » écrit = espèces */

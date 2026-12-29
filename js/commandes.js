@@ -38,7 +38,7 @@
     a.shell('commandes', '<div class="stack"><div class="head"><div><h1>Commandes boutiques</h1><div class="muted">Les commandes des deux boutiques du site, au même endroit.</div></div></div>' +
       '<label class="search">' + a.I.search + '<input id="oq" type="search" placeholder="Numéro, nom, téléphone…" aria-label="Chercher une commande" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="oSt">' + [['toutes', 'Toutes']].concat(ST).map(function (s) { return '<button class="chip' + (st.status === s[0] ? ' on' : '') + '" data-s="' + s[0] + '">' + s[1] + '<span class="cnt" data-c="' + s[0] + '"></span></button>'; }).join('') + '</div>' +
-      '<div class="chips" id="oSh">' + [['toutes', 'Les deux boutiques'], ['auto', 'Auto'], ['agro', 'Agro'], ['transport', 'Transport et devis']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" data-liste="1" id="oSh">' + [['toutes', 'Les deux boutiques'], ['auto', 'Auto'], ['agro', 'Agro'], ['transport', 'Transport et devis']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="oList"><div class="empty">Chargement…</div></div></div>');
     var all = [];
     var draw = function () {

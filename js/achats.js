@@ -579,7 +579,7 @@
       '<div class="card pad stack" style="gap:8px"><b>1. Le fournisseur *</b><div id="bSup"></div></div>' +
       '<div class="stack" id="bStep2" hidden><b>2. Les produits · dans l\'ordre des alertes</b>' +
       '<label class="search">' + a.I.search + '<input id="bq" type="search" autocomplete="off" placeholder="Nom ou référence du produit" aria-label="Chercher un produit"></label>' +
-      '<div class="chips" id="bF"></div>' + (FX ? FX.bar() : '') + '<div class="tiles as-list" id="bTiles"><div class="empty">Chargement des produits…</div></div><div id="bMore"></div></div></div>' +
+      '<div class="chips" data-liste="1" id="bF"></div>' + (FX ? FX.bar() : '') + '<div class="tiles as-list" id="bTiles"><div class="empty">Chargement des produits…</div></div><div id="bMore"></div></div></div>' +
       '<aside class="pos-cart card" id="bCart"></aside></div><div class="pos-bar" id="bBar" hidden></div>', function (el, close) {
       el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg');
       var $ = function (id) { return el.querySelector('#' + id); }, alive = function () { return document.body.contains(el); };
@@ -670,7 +670,7 @@
             (np ? '<div class="item ach-tot ach-amt"><span class="grow muted">Montant (' + np + ' prix sur ' + n + ')</span><b>' + a.fmt(amt) + ' F</b></div>' : '') + '<div class="ach-foot">' +
             (canBuy() && !ed ? '<div class="small muted">Enregistrer toute la commande</div><div class="seg ach-seg" id="bPx"><button type="button" data-px="avec" class="' + (cur.px === 'avec' ? 'on' : '') + '">Avec les prix actuels</button><button type="button" data-px="sans" class="' + (cur.px === 'avec' ? '' : 'on') + '">Sans prix</button></div>' : '') +
             '<div class="ach-np">' + (cur.px === 'avec' ? '<b>Avec les prix actuels</b> : le dernier prix d\'achat de chaque produit. Vous les corrigez quand vous voulez, avant ou après la réponse du fournisseur.' : '<b>Sans prix</b> : le fournisseur donne les siens et vous les mettez ensuite. La commande reste toujours modifiable.') + '</div>' +
-            (sites.length > 1 ? '<div class="small muted">Livré à</div><div class="chips" id="bSite">' + sites.map(function (x) { return '<button type="button" class="chip' + (x === cur.site ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') +
+            (sites.length > 1 ? '<div class="small muted">Livré à</div><div class="chips" data-liste="1" id="bSite">' + sites.map(function (x) { return '<button type="button" class="chip' + (x === cur.site ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') +
             (ed ? '' : '<label class="row ach-rec"><input type="checkbox" id="bRec"' + (cur.rec ? ' checked' : '') + '> Déjà reçu : le stock monte tout de suite</label>') +
             '<button type="button" class="btn full" id="bGo">' + (ed ? 'Enregistrer les changements' : 'Enregistrer la commande') + '</button>' +
             (ed ? '' : '<button type="button" class="btn full wa" id="bGoW">Enregistrer et envoyer au fournisseur</button><div class="row" style="gap:8px;justify-content:center"><button type="button" class="btn ghost sm" id="bSee" title="Voir le bon de commande en PDF, sans rien enregistrer">Voir en PDF</button><button type="button" class="btn ghost sm" id="bClr">Tout vider</button></div>') + '</div>' : '') +
@@ -1160,7 +1160,7 @@
         var by = {}; L.forEach(function (x) { by[x.cat] = (by[x.cat] || 0) + (+x.amount || 0); });
         var cats = Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }), V = cat ? L.filter(function (x) { return x.cat === cat; }) : L, tot = V.reduce(function (t, x) { return t + (+x.amount || 0); }, 0);
         el.querySelector('#xdB').innerHTML = '<div class="card kpi"><div class="t">' + (cat ? esc(EXP[cat] || cat) : 'Total') + '</div><div class="v">' + a.fmt(tot) + ' F</div><div class="small muted">' + V.length + ' dépense(s)</div></div>' +
-          (cats.length > 1 ? '<div class="chips" style="margin:8px 0"><button class="chip' + (cat ? '' : ' on') + '" data-c="">Toutes</button>' + cats.map(function (c) { return '<button class="chip' + (cat === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(EXP[c] || c) + ' · ' + a.fmt(by[c]) + ' F</button>'; }).join('') + '</div>' : '') +
+          (cats.length > 1 ? '<div class="chips" data-liste="1" style="margin:8px 0"><button class="chip' + (cat ? '' : ' on') + '" data-c="">Toutes les catégories</button>' + cats.map(function (c) { return '<button class="chip' + (cat === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(EXP[c] || c) + ' · ' + a.fmt(by[c]) + ' F</button>'; }).join('') + '</div>' : '') +
           '<div class="card list">' + (V.length ? V.map(function (x) {
             return '<div class="item exp-row"><div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
               (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + cultLine(x) + amtLine(x) + recuHTML(x) +

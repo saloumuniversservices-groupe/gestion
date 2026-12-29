@@ -343,7 +343,7 @@
       var L2 = sales.filter(function (s) { return (!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('echanges', keyOfSale(s), QR)) && (ff === 'tous' || (ff === 'paye' ? !(s.left > 0) : s.left > 0)) && (!qq || (xpf ? xpf.hay({ cli: (s.client && s.client.name) || '', tel: (s.client && s.client.phone) || '', no: s.no || '' }) : (s.no || '') + ' ' + ((s.client && s.client.name) || '') + ' ' + ((s.client && s.client.phone) || '')).toLowerCase().indexOf(qq) >= 0); });
       var due = n.reduce(function (t, s) { return t + s.left; }, 0), talk = {}; E.list.forEach(function (m) { if (m.k === 'msg' && /^sale:/.test(m.t || '')) talk[m.t.slice(5)] = (talk[m.t.slice(5)] || 0) + 1; });
       el.innerHTML = '<div class="card list"><div class="item"><span class="grow">Pas encore payé (toutes les factures à crédit)</span><b style="color:#c1502a">' + a.fmt(due) + ' F · ' + n.length + '</b></div></div>' +
-        '<div class="chips" id="exF">' + [['nonpaye', 'Pas payées'], ['paye', 'Payées'], ['tous', 'Toutes']].map(function (t) { return '<button class="chip' + (t[0] === ff ? ' on' : '') + '" data-f="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="chips" data-liste="1" id="exF">' + [['nonpaye', 'Pas payées'], ['paye', 'Payées'], ['tous', 'Toutes']].map(function (t) { return '<button class="chip' + (t[0] === ff ? ' on' : '') + '" data-f="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
         '<label class="search">' + a.I.search + '<input id="exQ" type="search" placeholder="Client, téléphone, numéro de facture" value="' + esc(q) + '"></label>' +
         '<div class="card list">' + (L2.slice(0, 150).map(function (s) {
           var p = !(s.left > 0);
