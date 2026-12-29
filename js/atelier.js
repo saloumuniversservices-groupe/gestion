@@ -104,7 +104,8 @@
   function pris(r, x) { return !!x.from && !(r.saleCancel || []).some(function (c) { return (+c.at || 0) > (+x.fromAt || 0); }); }
   function isMoI(i) { return i.kind === 'mo' || i.kind === 'diag' || i.unit === 'service'; }
   function saleHT(s) { return (s.items || []).reduce(function (t, i) { return t + Math.round((+i.qty || 0) * (+i.price || 0)); }, 0) - Math.round(+s.discount || 0); }
-  /* Ce qui attend encore à la caisse pour ce client et ce véhicule. ok : la vente entière est à payer, elle peut venir sur la facture ; sinon why dit pourquoi elle garde la sienne.
+  /* Ce qui est déjà payé ne s'affiche jamais (le propriétaire, 29/12/2026 : « les services ou factures déjà payés ne doivent pas s'afficher »).
+     Ce qui attend encore à la caisse pour ce client et ce véhicule. ok : la vente entière est à payer, elle peut venir sur la facture ; sinon why dit pourquoi elle garde la sienne.
      Cochée d'avance : le même matricule, ou sans matricule mais faite depuis l'arrivée du véhicule (pas pour un garagiste : il a plusieurs voitures). */
   function joinLoad(r) {
     var a = A(), db = a.db, key = r.clientKey || keyOf(r.phone), pl = plateN(r.plate), d0 = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : ''), C = window.SU_CLIENTS || {}, cr = C.rec ? C.rec(key) : null, gar = !!(cr && C.catOf && C.catOf(cr) === 'garagiste');
@@ -116,7 +117,7 @@
       });
       return Promise.all(c.map(function (x) {
         return Promise.all([db.collection('payments').where('saleId', '==', x.id).get(), db.collection('returns').where('saleId', '==', x.id).get().catch(function () { return null; })]).then(function (g) {
-          var paid = 0, back = 0; g[0].forEach(function (d) { paid += +d.data().amount || 0; }); if (g[1]) g[1].forEach(function (d) { if (d.data().st !== 'annule') back++; });
+          var paid = 0, back = 0; g[0].forEach(function (d) { paid += +d.data().amount || 0; }); if (g[1]) g[1].forEach(function (d) { var v = d.data(); if (v.st === 'annule') return; back++; if (v.refundMode === 'avoir') paid += +v.amount || 0; }); /* un avoir paie aussi la facture */
           x.left = Math.max(0, Math.round((+x.s.total || 0) - paid));
           x.why = back ? 'articles rendus' : paid > 0 ? 'déjà payée en partie' : x.s.sub && +x.s.sub.tva > 0 && String(x.day).slice(0, 7) !== today().slice(0, 7) ? 'sa TVA est du mois d\'avant' : '';
           x.ok = !x.why; x.on = x.ok && (x.same || (!gar && x.day >= d0)); return x;
