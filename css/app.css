@@ -3074,3 +3074,29 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .pk-more>summary{cursor:pointer;padding:10px 0;font-weight:600;color:var(--vert)}
 #poB:not([hidden]),#poY:not([hidden]){display:grid;gap:12px}
 #poZ:empty{display:none}
+
+/* Tickets Wi-Fi : le compte d'un revendeur (v1031), fond clair, un seul chiffre en haut. */
+.wfv-top{background:#eaf5e6;border:1px solid #b9d8b0;border-radius:14px;padding:12px 14px;margin:0 0 12px;color:#1f4d22}
+.wfv-top>span,.wfv-top>small{display:block;font-size:14px}
+.wfv-top>b{display:block;font-size:28px;line-height:1.25;overflow-wrap:anywhere}
+.wfv-top.neg{background:#fdecea;border-color:#f0b9b5;color:#8f1f1b}
+.wfv-c>div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:15px}
+.wfv-c>div>b{white-space:nowrap;font-weight:600}
+.wfv-c>.tot{border-top:1px solid #b9d8b0;margin-top:4px;padding-top:9px;font-weight:700}
+.wfv-c>.tot>b{font-weight:800}
+.wfv-h{font-size:16px;margin:0 0 4px}
+.wfv-l{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #e3e8df;font-size:15px;line-height:1.35}
+.wfv-d{flex:0 0 44px;color:#4a5546}
+.wfv-t{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.wfv-t small{display:block;font-size:13px;color:#4a5546}
+.wfv-t small b{color:#b3261e}
+.wfv-m{white-space:nowrap}
+.wfv-l.off .wfv-m{text-decoration:line-through;color:#5e6659}
+.wfv-all{margin-top:8px}
+.wfv-wait{background:#fff7f6;border:1px solid #f0b9b5;border-radius:12px;padding:2px 12px 12px;margin:0 0 12px}
+.wfv-wait .wfv-l{border-top:0}
+.wfv-k{display:flex;gap:10px;align-items:center;padding:10px 0;font-size:15px}
+.wfv-k input{width:20px;height:20px;flex:none}
+.wfv-chk{background:#eaf5e6;border:1px solid #b9d8b0;border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px;line-height:1.45}
+.wfv-chk[hidden]{display:none}
+.wfv-w{color:#b3261e;font-weight:600;margin-top:4px}

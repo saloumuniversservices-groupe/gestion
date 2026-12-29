@@ -432,48 +432,83 @@
       return { enc: enc, remis: remis, kept: kept, reste: Math.max(0, enc - remis - kept), gain: gain, paid: paid, due: Math.max(0, gain - paid), wait: W.filter(function (x) { return x.st === 'attente'; }), W: W };
     };
     var vSend = function (body) { return call('/wf/vers', body).then(function (j) { if (!j || !j.ok) throw j; I.vers = j.vers || I.vers; lastSig = ''; render(); return j; }); };
+    /* Le compte d'un revendeur (demandes du propriétaire, 29/12/2026, dessin montré, v1031 : « il ne doit pas y avoir d'annulation », « comme le dessin », « et pour tous les revendeurs ») :
+       un seul chiffre, ce qu'il doit remettre, sa commission déjà retirée ; le calcul en lignes ; un historique court. Une ligne enregistrée ne s'annule plus : elle se vérifie avant. */
+    var F0 = function (v) { return (num(Math.abs(v)) + ' F').replace(/ /g, '\u00a0'); };
+    var vNet = function (c) { return c.enc - c.remis - c.kept - (c.gain - c.paid); };
     var vForm = function (e, k, done) { /* done() : appelé quand le versement est enregistré */
-      var c = vAcct(e), arg = k === 'argent', def = arg ? c.reste : c.due, boss = I.boss;
-      dlg(arg ? (boss ? nameOf(e) + ' m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') : 'J\'ai payé la commission de ' + nameOf(e),
-        (arg ? 'Argent des tickets encore à remettre : <b>' + fcfa(c.reste) + '</b>' : 'Commission encore à payer : <b>' + fcfa(c.due) + '</b>') +
-        '<br><br><label>Montant (F)</label><input class="input" id="vfA" inputmode="numeric" value="' + (def || '') + '">' +
-        '<label>Moyen</label><select class="input" id="vfM">' + VM.map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select>' +
-        '<label>Date</label><input class="input" id="vfD" type="date" value="' + dk() + '">' +
-        (arg && c.due ? '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="vfK"> ' + (boss ? 'Il a gardé sa commission' : 'J\'ai gardé ma commission') + ' (' + fcfa(c.due) + ')</label>' : '') +
-        '<label>Remarque (facultatif)</label><input class="input" id="vfN" maxlength="120" placeholder="Référence Wave…">' +
-        (boss ? '' : '<div class="small muted" style="margin-top:6px">Le responsable recevra une notification et confirmera.</div>'),
-        '<button type="button" class="wfn-db1" id="vfOk">' + (boss ? 'Enregistrer' : 'Envoyer au responsable') + '</button>', function (sh, close) {
-          var kb = sh.querySelector('#vfK'); if (kb) kb.onchange = function () { sh.querySelector('#vfA').value = Math.max(0, c.reste - (kb.checked ? c.due : 0)) || ''; };
-          sh.querySelector('#vfOk').onclick = function () { var bt = this, am = +String(sh.querySelector('#vfA').value).replace(/\D/g, '') || 0, keep = kb && kb.checked ? c.due : 0;
-            if (!am && !keep) { a.toast('Écrivez le montant'); return; } bt.disabled = true;
-            vSend({ act: 'add', k: k, e: e, amount: am, keep: keep, mode: sh.querySelector('#vfM').value, d: sh.querySelector('#vfD').value, note: sh.querySelector('#vfN').value })
-              .then(function () { a.toast(boss ? 'Enregistré' : 'Envoyé : le responsable va confirmer'); if (close) close(); else { var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); } if (done) done(); })
-              .catch(function (x) { bt.disabled = false; a.toast((x && x.error) || 'Impossible, réessayez'); }); };
+      var c = vAcct(e), arg = k === 'argent', boss = I.boss, who1 = nameOf(e), left = c.gain - c.paid, brut = c.enc - c.remis - c.kept, keep0 = arg && left > 0 && brut >= left, net = vNet(c);
+      var def = arg ? Math.max(0, keep0 ? net : brut) : c.due, seen = '';
+      a.sheet('<h2>' + esc(arg ? (boss ? who1 + ' m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') : 'J\'ai payé la commission de ' + who1) + '</h2>' +
+        '<label class="field"><span>Montant (F)</span><input class="input" id="vfA" type="number" inputmode="numeric" value="' + (def || '') + '"></label>' +
+        (arg && c.due ? '<label class="wfv-k"><input type="checkbox" id="vfK"' + (keep0 ? ' checked' : '') + '><span>' + (boss ? esc(who1) + ' garde sa commission' : 'Je garde ma commission') + ' : <b>' + F0(c.due) + '</b></span></label>' : '') +
+        '<label class="field"><span>Moyen</span><select class="input" id="vfM">' + VM.map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select></label>' +
+        '<label class="field"><span>Date</span><input class="input" id="vfD" type="date" max="' + dk() + '" value="' + dk() + '"></label>' +
+        '<label class="field"><span>Remarque</span><input class="input" id="vfN" maxlength="120" placeholder="Facultatif : référence Wave…"></label>' +
+        '<div class="wfv-chk" id="vfC" aria-live="polite" hidden></div>' +
+        (boss ? '' : '<div class="small muted" style="margin:6px 0">Le responsable recevra une notification et confirmera.</div>') +
+        '<button type="button" class="btn full" id="vfOk" style="margin-top:10px">' + (boss ? 'Enregistrer' : 'Envoyer au responsable') + '</button>', function (sh, close) {
+          var $f = function (i) { return sh.querySelector('#' + i); }, kb = $f('vfK'), ok = $f('vfOk'), chk = $f('vfC');
+          var read = function () { return { am: +String($f('vfA').value).replace(/\D/g, '') || 0, keep: kb && kb.checked ? c.due : 0, mode: $f('vfM').value, d: $f('vfD').value || dk(), note: $f('vfN').value.trim() }; };
+          var again = function () { seen = ''; chk.hidden = true; ok.textContent = boss ? 'Enregistrer' : 'Envoyer au responsable'; };
+          if (kb) kb.onchange = function () { $f('vfA').value = Math.max(0, brut - (kb.checked ? c.due : 0)) || ''; again(); };
+          ['vfA', 'vfM', 'vfD', 'vfN'].forEach(function (i) { $f(i).addEventListener('input', again); $f(i).addEventListener('change', again); });
+          ok.onclick = function () {
+            var r = read(), sig = JSON.stringify(r); if (!r.am && !r.keep) { a.toast('Écrivez le montant'); return; }
+            if (r.d > dk()) { a.toast('Cette date n\'est pas encore arrivée'); return; }
+            if (seen !== sig) { /* rien ne s'annule après : on montre d'abord ce qui va être écrit */
+              seen = sig; var rest = arg ? net - r.am : net + r.am, W = [], max = arg ? brut - r.keep : c.due;
+              if (r.am > max) W.push('C\'est plus que ' + (arg ? 'l\'argent des tickets encore à remettre' : 'la commission encore à payer') + ' : ' + F0(Math.max(0, max)) + '.');
+              if (c.W.some(function (x) { return x.k === k && !x.keep && (x.st === 'ok' || x.st === 'attente') && x.d === r.d && +x.amount === r.am; })) W.push('Le même montant est déjà noté ce jour-là.');
+              chk.innerHTML = '<b>Vérifiez : on ne pourra pas l\'annuler.</b><div>' + esc(arg ? (boss ? who1 + ' vous a remis ' : 'Vous avez remis ') : 'Vous avez payé à ' + who1 + ' ') + '<b>' + F0(r.am) + '</b> en ' + esc(r.mode === 'Espèces' ? 'espèces' : r.mode) + ', le ' + esc(dName(r.d)) + (r.keep ? ', et ' + (boss ? 'garde' : 'gardez') + ' <b>' + F0(r.keep) + '</b> de commission' : '') + '.</div>' +
+                '<div>Après : ' + esc(rest > 0 ? (boss ? who1 + ' doit encore vous remettre ' : 'il vous reste à remettre ') + F0(rest) : rest < 0 ? (boss ? 'vous devez à ' + who1 + ' ' : 'on vous doit ') + F0(rest) : 'tout est réglé') + '.</div>' + W.map(function (t) { return '<div class="wfv-w">⚠ ' + esc(t) + '</div>'; }).join('');
+              chk.hidden = false; ok.textContent = boss ? 'C\'est juste, enregistrer' : 'C\'est juste, envoyer'; if (chk.scrollIntoView) chk.scrollIntoView({ block: 'center' }); return;
+            }
+            ok.disabled = true;
+            vSend({ act: 'add', k: k, e: e, amount: r.am, keep: r.keep, mode: r.mode, d: r.d, note: r.note })
+              .then(function () { a.toast(boss ? 'Enregistré' : 'Envoyé : le responsable va confirmer'); close(); if (done) done(); })
+              .catch(function (x) { ok.disabled = false; a.toast((x && x.error) || 'Impossible, réessayez'); }); };
         });
     };
-    var vStTxt = function (x) { return x.st === 'ok' ? '✅ Confirmé' : x.st === 'attente' ? '⏳ À confirmer' : x.st === 'refuse' ? '❌ Refusé' : '🚫 Annulé'; };
+    /* Une ligne par versement : l'argent remis et la commission gardée le même moment vont ensemble. Le jour le plus récent en haut. */
+    var vRows = function (W) {
+      var K = W.filter(function (x) { return x.keep; }), R = W.filter(function (x) { return !x.keep; }).map(function (x) {
+        var j = -1; if (x.k === 'argent') K.forEach(function (y, i) { if (j < 0 && y.e === x.e && y.d === x.d && Math.abs((+y.at || 0) - (+x.at || 0)) < 5000) j = i; });
+        return { x: x, y: j < 0 ? null : K.splice(j, 1)[0], d: x.d, at: +x.at || 0 };
+      });
+      K.forEach(function (y) { R.push({ x: null, y: y, d: y.d, at: +y.at || 0 }); });
+      return R.sort(function (p, r) { return p.d === r.d ? r.at - p.at : p.d < r.d ? 1 : -1; });
+    };
+    var vOut = function (x) { return x.st === 'annule' || x.st === 'refuse'; };
+    var vRow = function (r) {
+      var x = r.x, y = r.y, m = x || y, tot = (x && !vOut(x) ? +x.amount : 0) + (y && !vOut(y) ? +y.amount : 0), all = (x ? +x.amount : 0) + (y ? +y.amount : 0), S = [];
+      var t = !x ? 'Commission gardée' : x.k !== 'argent' ? 'Commission payée' : y ? 'Remis ' + F0(x.amount) + ', commission gardée ' + F0(y.amount) : 'Argent remis';
+      [x, y].forEach(function (z) { if (!z) return; var w = z.st === 'annule' ? 'annulé' : z.st === 'refuse' ? 'refusé' : z.st === 'attente' ? 'à confirmer' : ''; if (!w) return; if (!(x && y) || x.st === y.st) { if (z === m) S.push(w.charAt(0).toUpperCase() + w.slice(1)); } else S.push((z === x ? 'Argent ' + w : 'Commission ' + (z.st === 'attente' ? w : w + 'e'))); });
+      return '<div class="wfv-l' + (tot ? '' : ' off') + '"><span class="wfv-d">' + esc(dName(r.d).slice(0, 5)) + '</span><span class="wfv-t">' + esc(t) + '<small>' + esc((m.mode || '') + (x && x.note ? ' · ' + x.note : '')) + (S.length ? ' · <b>' + esc(S.join(', ')) + '</b>' : '') + '</small></span><b class="wfv-m">' + F0(tot || all) + '</b></div>';
+    };
     var vSheet = function (e) {
-      var c = vAcct(e), boss = I.boss, L = c.W.slice().sort(function (p, r) { return r.at - p.at; });
-      var box = function (lab, v, red) { return '<div class="wfn-sum"' + (red ? ' style="color:var(--wr)"' : '') + '>' + lab + ' : <b>' + fcfa(v) + '</b></div>'; };
-      a.sheet('<div class="wfn wfn-sh"><h2>' + esc(boss ? nameOf(e) : 'Mon argent et ma commission') + '</h2>' +
-        '<div class="wfn-t">Argent des tickets</div>' + box('Encaissé' + (boss ? ' par ' + esc(nameOf(e)) : ''), c.enc) + box('Déjà remis' + (c.kept ? ' (+ ' + num(c.kept) + ' de commission gardée)' : ''), c.remis) + box('Reste à remettre', c.reste, c.reste > 0) +
-        '<div class="wfn-t">Commission (' + rate(e) + ' %)</div>' + box('Gagnée', c.gain) + box('Déjà payée', c.paid) + box('Reste à payer', c.due, c.due > 0) +
-        '<div class="wfn-btns" style="margin:10px 0">' + '<button type="button" class="wfn-btn or" id="vsA">' + (boss ? 'Il m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') + '</button>' + (boss ? '<button type="button" class="wfn-btn" id="vsC">J\'ai payé sa commission</button>' : '') + '</div>' +
-        (c.wait.length && boss ? '<div class="wfn-t">À confirmer</div>' + c.wait.map(function (x) { return '<div class="wfn-res"><div class="wfn-cl">' + esc(dName(x.d)) + ' · ' + (x.k === 'argent' ? 'Argent remis' : 'Commission gardée') + ' : <b>' + fcfa(x.amount) + '</b> · ' + esc(x.mode || '') + (x.note && !x.keep ? ' · ' + esc(x.note) : '') + '</div>' + (x.keep ? '' : '<div class="wfn-btns"><button type="button" class="wfn-btn or" data-vok="' + esc(x.id) + '">Confirmer, j\'ai reçu</button><button type="button" class="wfn-btn" data-vno="' + esc(x.id) + '">Refuser</button></div>') + '</div>'; }).join('') : '') +
-        '<div class="wfn-t">Historique</div><div class="wfn-list">' + (L.map(function (x) { return card(x.k === 'argent' ? 'Argent remis' : x.keep ? 'Commission gardée' : 'Commission payée', fcfa(x.amount), x.st === 'ok' ? '' : 'var(--wr)', dName(x.d) + ' · ' + (x.mode || '') + (x.note ? ' · ' + x.note : ''), vStTxt(x), boss && x.st !== 'annule' && x.st !== 'refuse' ? ' data-vdel="' + esc(x.id) + '"' : ''); }).join('') || '<div class="wfn-sub">Rien pour l\'instant.</div>') + '</div></div>', function (sh, close0) {
-        var close = function () { if (close0) return close0(); var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); };
+      var c = vAcct(e), boss = I.boss, n1 = nameOf(e), net = vNet(c), left = c.gain - c.paid, R = vRows(c.W), wait = boss ? R.filter(function (r) { return (r.x || r.y).st === 'attente'; }) : [], H = R.filter(function (r) { return wait.indexOf(r) < 0; }), N0 = 6;
+      var ln = function (lab, v, cls) { return '<div class="' + (cls || '') + '"><span>' + lab + '</span><b>' + (v < 0 ? '− ' : '') + F0(v) + '</b></div>'; };
+      a.sheet('<h2>' + esc(boss ? n1 : 'Mon argent et ma commission') + '</h2><div class="wfv">' +
+        '<div class="wfv-top' + (net < 0 ? ' neg' : '') + '"><span>' + (net > 0 ? (boss ? esc(n1) + ' doit vous remettre' : 'Vous devez remettre') : net < 0 ? (boss ? 'Vous devez à ' + esc(n1) : 'On vous doit') : 'Tout est réglé') + '</span><b>' + F0(net) + '</b><small>' + (left > 0 ? (boss ? 'Sa' : 'Votre') + ' commission est déjà retirée' : 'Commission de ' + rate(e) + ' % sur ' + (boss ? 'ses' : 'vos') + ' ventes') + '</small></div>' +
+        '<div class="wfv-c">' + ln('Tickets encaissés', c.enc) + ln('Déjà remis', -c.remis) + (c.kept ? ln('Commission déjà gardée', -c.kept) : '') + (left ? ln(left > 0 ? 'Commission qui ' + (boss ? 'lui' : 'vous') + ' revient encore' : 'Commission payée en trop', -left) : '') + ln(net < 0 ? (boss ? 'Vous lui devez' : 'On vous doit') : (boss ? 'Reste à vous remettre' : 'Reste à remettre'), Math.abs(net), 'tot') + '</div>' +
+        '<div class="small muted" style="margin:6px 0 12px">Commission (' + rate(e) + ' %) : gagnée ' + F0(c.gain) + ', déjà reçue ' + F0(c.paid) + '</div>' +
+        (wait.length ? '<h3 class="wfv-h">À confirmer</h3>' + wait.map(function (r) { var x = r.x || r.y; return '<div class="wfv-wait">' + vRow(r) + '<div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn grow" data-vok="' + esc(x.id) + '">J\'ai reçu l\'argent</button><button type="button" class="btn danger" data-vno="' + esc(x.id) + '">Refuser</button></div>' + '</div>'; }).join('') : '') +
+        '<div class="stack" style="gap:8px;margin:0 0 16px"><button type="button" class="btn full" id="vsA">' + (boss ? esc(n1) + ' m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') + '</button>' + (boss ? '<button type="button" class="btn ghost full" id="vsC">J\'ai payé sa commission</button>' : '') + '</div>' +
+        '<h3 class="wfv-h">Historique</h3>' + (H.length ? '<div class="wfv-ls">' + H.slice(0, N0).map(vRow).join('') + '</div>' + (H.length > N0 ? '<button type="button" class="btn ghost full wfv-all" id="vsAll">Voir tout l\'historique (' + H.length + ')</button>' : '') : '<div class="small muted">Rien pour l\'instant.</div>') + '</div>', function (sh, close) {
         /* Règle du Retour (v956) : le versement s'écrit par-dessus cette fenêtre ; le Retour y ramène ; enregistré, elle se refait avec les nouveaux chiffres. */
-        sh.querySelector('#vsA').onclick = function () { vForm(e, 'argent', function () { close(); vSheet(e); }); };
-        var cb = sh.querySelector('#vsC'); if (cb) cb.onclick = function () { vForm(e, 'commission', function () { close(); vSheet(e); }); };
-        [].forEach.call(sh.querySelectorAll('[data-vok]'), function (b) { b.onclick = function () { b.disabled = true; vSend({ act: 'ok', id: b.dataset.vok }).then(function () { a.toast('Versement confirmé'); close(); vSheet(e); }).catch(function (x) { b.disabled = false; a.toast((x && x.error) || 'Impossible'); }); }; });
-        [].forEach.call(sh.querySelectorAll('[data-vno]'), function (b) { b.onclick = function () { b.disabled = true; vSend({ act: 'no', id: b.dataset.vno }).then(function () { a.toast('Versement refusé'); close(); vSheet(e); }).catch(function () { b.disabled = false; }); }; });
-        [].forEach.call(sh.querySelectorAll('[data-vdel]'), function (b) { b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; a.toast('Touchez encore pour annuler cette ligne (erreur)'); return; } vSend({ act: 'del', id: b.dataset.vdel }).then(function () { a.toast('Ligne annulée'); close(); vSheet(e); }).catch(function () {}); }; });
+        var redo = function () { close(); vSheet(e); };
+        sh.querySelector('#vsA').onclick = function () { vForm(e, 'argent', redo); };
+        var cb = sh.querySelector('#vsC'); if (cb) cb.onclick = function () { vForm(e, 'commission', redo); };
+        var al = sh.querySelector('#vsAll'); if (al) al.onclick = function () { sh.querySelector('.wfv-ls').innerHTML = H.map(vRow).join(''); al.remove(); };
+        [].forEach.call(sh.querySelectorAll('[data-vok]'), function (b) { b.onclick = function () { b.disabled = true; vSend({ act: 'ok', id: b.dataset.vok }).then(function () { a.toast('Versement confirmé'); redo(); }).catch(function (x) { b.disabled = false; a.toast((x && x.error) || 'Impossible'); }); }; });
+        [].forEach.call(sh.querySelectorAll('[data-vno]'), function (b) { b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Oui, refuser'; a.toast('Touchez encore si vous n\'avez pas reçu cet argent'); return; } b.disabled = true; vSend({ act: 'no', id: b.dataset.vno }).then(function () { a.toast('Versement refusé'); redo(); }).catch(function () { b.disabled = false; }); }; });
       });
     };
     var vPanel = function () {
       var P = I.boss ? (I.sellers || []) : [I.me]; if (!P.length) return '';
       return '<div class="wfn-panel"><div class="wfn-t">' + (I.boss ? 'Versements et commissions des vendeurs' : 'Mon argent et ma commission') + '</div><div class="wfn-sub">Touchez pour ' + (I.boss ? 'confirmer un versement ou payer une commission' : 'signaler l\'argent que vous avez remis') + '</div>' +
-        P.map(function (e) { var c = vAcct(e); return card(I.boss ? nameOf(e) : 'Mon compte', c.reste ? fcfa(c.reste) : '✔', c.reste ? 'var(--wr)' : '', 'Argent à remettre : ' + fcfa(c.reste) + ' · Commission à payer : ' + fcfa(c.due), c.wait.length ? '⏳ ' + c.wait.length + ' versement(s) à confirmer' : 'Remis : ' + fcfa(c.remis) + ' · Commission payée : ' + fcfa(c.paid), ' data-vs="' + esc(e) + '"'); }).join('') + '</div>';
+        P.map(function (e) { var c = vAcct(e), n = vNet(c); return card(I.boss ? nameOf(e) : 'Mon compte', n ? fcfa(Math.abs(n)) : '✔', n ? 'var(--wr)' : '', (n > 0 ? 'À remettre' : n < 0 ? (I.boss ? 'Vous lui devez' : 'On vous doit') : 'Tout est réglé') + (n > 0 && c.due ? ', commission déjà retirée' : ''), c.wait.length ? '⏳ ' + c.wait.filter(function (x) { return !x.keep; }).length + ' versement(s) à confirmer' : 'Remis : ' + fcfa(c.remis) + ' · Commission reçue : ' + fcfa(c.paid), ' data-vs="' + esc(e) + '"'); }).join('') + '</div>';
     };
     var account = function () {
       var V = (I.ventes || []).filter(function (x) { return who === 'tous' || x.by === who; }), td = dk(), m0 = td.slice(0, 7), people = Object.keys(byWho(I.ventes || []));
