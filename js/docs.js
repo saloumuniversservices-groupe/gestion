@@ -458,10 +458,10 @@
     return Promise.all([paysP, openFor(key, s.id), paysP.then(function (l) { return l ? lotOf(s, l) : null; }), paysP.then(function (l) { return l ? payeOf(s, l) : null; })]).then(function (rr) {
       var paid = rr[3] ? rr[3].paid : s.total, previous = rr[1], K = rr[2], groups = {};
       (s.items || []).forEach(function (it) {
-        var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
+        var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : it.kind === 'parking' ? 'Parking' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
         (groups[k] = groups[k] || []).push([it.name, (it.incl ? (+it.qty > 1 ? a.qty(it.qty) + ' · ' : '') + 'compris' : a.qty(it.qty) + ' × ' + a.fmt(it.price)), Math.round(it.qty * it.price), A().warSub(K && String(it.ref || '').toLowerCase() === String(it.name || '').toLowerCase() ? Object.assign({}, it, { ref: '' }) : it)]);
       });
-      var order = ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'];
+      var order = ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic', 'Parking'];
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
       /* Facture au nom de la société choisie au comptoir ; Saloum Univers Services Groupe : montant hors TVA, TVA, total TVA comprise. */
       var CO = s.company && window.SU_COS ? window.SU_COS()[s.company] : null, sub = s.sub || {};
