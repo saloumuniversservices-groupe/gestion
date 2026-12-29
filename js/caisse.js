@@ -75,7 +75,16 @@
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
 
   // ---------- Écran de vente ----------
+  /* La page se redessine pendant qu'une fenêtre est ouverte par-dessus Nouvelle vente (le poids d'un produit, Encaisser…) : on ne touche ni à la vente ni à cette fenêtre
+     (v1026, vu sur l'ordinateur du propriétaire : la vente était refaite et la fenêtre « papaya » restait cachée dessous). Seule la page derrière est refaite. */
+  var posLive = null;
+  function posKeep() {
+    if (!posSh || !document.body.contains(posSh.bg)) return false; var L = document.querySelectorAll('.sheet-bg'), top = L[L.length - 1]; if (!top || top === posSh.bg || !(posSh.bg.compareDocumentPosition(top) & 4)) return false;
+    try { if (sessionStorage.getItem('su_cart') || sessionStorage.getItem('su_slot_go') != null) return false; } catch (e) {}
+    return true;
+  }
   window.SU_VIEWS.caisse = function (arg) {
+    if (arg !== 'jour' && posKeep()) { viewDay(); if (posLive) posLive(); return; }
     closePos();
     if (arg === 'jour') return viewDay();
     var a = A(), esc = a.esc;
@@ -197,7 +206,7 @@
     var mob = document.getElementById('cMo'); if (mob) mob.onclick = function () { moSheet(-1); };
     var sc = document.getElementById('cScan');
     if (sc) sc.onclick = function () { scanOnce(function (code) { var pid = window.SU_CODE_TO_ID ? SU_CODE_TO_ID(code) : ''; var p = products.filter(function (x) { return x.barcode === code || (pid && x.id === pid); })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
-    S().watchProducts(function (l) { products = l || []; drawSites(); drawTiles(); drawCart(); });
+    posLive = function () { S().watchProducts(function (l) { products = l || []; drawSites(); drawTiles(); drawCart(); }); }; posLive();
     document.getElementById('cTiles').parentNode.addEventListener('su-sort', function () { drawTiles(); });
     steps(); setTimeout(drawSites, 2500);
     drawCart();

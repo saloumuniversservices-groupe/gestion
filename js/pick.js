@@ -7,10 +7,33 @@
   function A() { return window.SU; }
   var FUELS = ['', 'Essence', 'Diesel', 'Hybride', 'Électrique'];
   var CACHE = { c: null, v: null, t: 0 };
+  /* Lecture rapide (v1026) : avant, la liste des clients et celle des véhicules étaient relues en entier au serveur, et encore une fois à chaque lettre écrite
+     pendant l'attente : « Recherche… » restait parfois plus de 30 secondes. Maintenant : les clients viennent de live() (une seule liste pour tout le logiciel, toujours
+     à jour), les véhicules de fastGet() (la copie de l'appareil tout de suite, le serveur en même temps), et une lecture en cours sert à tout le monde. */
+  var BUSY = null, WATCH = false, SHOW = [];
+  function arr(r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }
+  function setC(l) { CACHE.all = l; CACHE.c = l.filter(function (c) { return !c.mergedInto && !c.team; }); /* team : une personne de l'équipe, pas un client */ }
+  /* La liste change (nouveau client, liste complète qui arrive après la copie de l'appareil) : la recherche ouverte suit. */
+  function again() { SHOW = SHOW.filter(function (x) { return document.body.contains(x.el); }); SHOW.forEach(function (x) { x.f(); }); }
+  function clientsOf(a) {
+    if (!a.live) return a.db.collection('clients').get().then(arr);
+    var q = a.liveSnap && a.liveSnap('clients');
+    return new Promise(function (ok) {
+      if (q && !q.empty) ok(arr(q));
+      if (WATCH) { if (!q || q.empty) a.db.collection('clients').get().then(function (r) { ok(arr(r)); }).catch(function () { ok([]); }); return; }
+      WATCH = true;
+      a.live('clients').onSnapshot(function (s) { if (s === q) return; var l = arr(s), n = CACHE.all ? CACHE.all.length : -1; if (CACHE.c) { setC(l); if (n !== l.length) again(); } ok(l); }, function () { WATCH = false; ok([]); });
+    });
+  }
   function load() {
     if (CACHE.c && Date.now() - CACHE.t < 120e3) return Promise.resolve(CACHE);
-    var db = A().db, all = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return Promise.all([all(db.collection('clients')), all(db.collection('vehicles'))]).then(function (r) { CACHE = { all: r[0], c: r[0].filter(function (c) { return !c.mergedInto && !c.team; }) /* team : une personne de l'équipe, pas un client */, v: r[1], t: Date.now() }; return CACHE; });
+    if (BUSY) return BUSY;
+    var a = A(), qv = a.db.collection('vehicles'), keepV = function (r) { var l = arr(r); if (CACHE.c) CACHE.v = l; return l; };
+    BUSY = Promise.all([clientsOf(a).catch(function () { return []; }), (a.fastGet ? a.fastGet(qv, keepV) : qv.get()).then(arr).catch(function () { return []; })]).then(function (r) {
+      var q = a.liveSnap && a.liveSnap('clients'); /* la liste complète est peut-être arrivée pendant la lecture des véhicules */
+      BUSY = null; CACHE = { all: null, c: null, v: r[1], t: Date.now() }; setC(q && q.size > r[0].length ? arr(q) : r[0]); return CACHE;
+    }, function () { BUSY = null; return CACHE; });
+    return BUSY;
   }
   /* Ce matricule appartient-il à un véhicule désactivé ? (il revient chez nous : on le réactive au nouvel enregistrement) */
   function isOff(p) { var k = plateN(p); return !!k && (CACHE.v || []).some(function (v) { return v.off && plateN(v.plate || v.id) === k; }); }
@@ -162,6 +185,7 @@
     };
     $('.pk-q').oninput = draw;
     root.addEventListener('su-sort', function () { draw(); }); draw();
+    if (SHOW.length > 12) SHOW = SHOW.slice(-12); SHOW.push({ el: root, f: function () { if (!$('.pk-s').hidden) draw(); } });
     if (F('plate')) F('plate').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
     if (F('lastName')) F('lastName').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
     if (opts.onType) ['input', 'change'].forEach(function (ev) { root.addEventListener(ev, function (e) { if (e.target.closest && e.target.closest('[data-k]')) opts.onType(); }); });
