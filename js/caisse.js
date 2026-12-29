@@ -527,7 +527,7 @@
     var useCo = function () { return cartAct0 === 'agro' ? 'SUNUS' : payCo; };
     if (window.SU_ASKFOR && window.SU_ASKFOR.co && !paySheet.afSet) { payCo = window.SU_ASKFOR.co; paySheet.afSet = 1; }
     var K = coInfo(useCo(), cartAct0), t = K.ttc;
-    a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div>' + (discNow() ? '<div class="small">Remise comprise : − ' + a.fmt(discNow()) + ' F</div>' : '') + '<button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.qty(x.qty); }).join(' · ')) + '</div></div>' +
+    a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div>' + (discNow() ? '<div class="small">Remise comprise : − ' + a.fmt(discNow()) + ' F</div>' : '') + '<button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.qty(x.qty); }).join(' · ')) + '</div></div><div id="pRep"></div>' +
       (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, plants, poisson : facture Saloum Univers Services Groupe, sans TVA, l\'argent va toujours dans le compte Saloum Agro.</div>'
         : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
@@ -596,6 +596,24 @@
         };
         var avChk = function () { clearTimeout(avT); avT = setTimeout(avLoad, 600); };
         ['click', 'input', 'change'].forEach(function (ev) { $('pPick').addEventListener(ev, avChk); }); avChk();
+        /* Une seule facture à la sortie de l'atelier (le propriétaire, 29/12/2026, v1029) : le véhicule choisi est à l'atelier → ses pièces peuvent aller sur sa réparation,
+           sans vente ni sortie de stock maintenant : tout sera sur la facture de sortie. Pas pour l'agro, un devis passé à la caisse ou une facture demandée (ils ferment leur propre pièce). */
+        var repP = null, repT = 0, repLoad = function () {
+          var AT = window.SU_ATELIER, g = PK.get(), v = g.vehicle || {}, p = String(v.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), k = ckOf(g.client), id = p + '|' + k, box = $('pRep'); if (!box || id === repP) return; repP = id; box.innerHTML = '';
+          if (!(p || k) || !AT || !AT.openRep || cartAct0 === 'agro' || (fromQuote && fromQuote.id) || window.SU_ASKFOR || !navigator.onLine) return;
+          AT.openRep(p, k).then(function (r) {
+            if (!r || repP !== id || !$('pRep')) return;
+            box.innerHTML = '<div class="card pad" style="border:1.5px solid var(--vert);margin-top:10px"><b>' + esc(r.plate || '') + ' est à l\'atelier</b> <span class="small muted">' + esc([r.no, r.clientName].filter(Boolean).join(' · ')) + '</span><div class="small muted" style="margin:4px 0 8px">Mettre ces articles sur sa réparation ? Ils seront sur la facture de sortie, avec le reste. Rien à payer maintenant.</div><button type="button" class="btn full" id="pRepB">Mettre sur sa réparation</button><div class="small muted" style="margin-top:6px">Le client paie tout de suite ? Continuez en dessous, comme d\'habitude.</div></div>';
+            $('pRepB').onclick = function () {
+              var b = this; b.disabled = true; b.textContent = 'Enregistrement…';
+              AT.addCart(r.id, cart.map(function (x) { return Object.assign({}, x, { kind: x.kind || (x.unit === 'service' ? 'mo' : '') }); }), discNow()).then(function (j) {
+                payPK = null; close(); cart = []; disc = 0; drawCart();
+                a.toast('Mis sur la réparation ' + j.no + ' : ' + a.fmt(j.total) + ' F en tout' + (j.over ? '. Le client avait accepté ' + a.fmt(j.ok) + ' F : faites accepter l\'avenant avant la sortie' : ''));
+              }, function (e) { b.disabled = false; b.textContent = 'Mettre sur sa réparation'; a.toast(e && e.message === 'CLOS' ? 'Cette réparation vient d\'être facturée ou fermée : faites la vente ici' : 'Refusé (' + ((e && (e.code || e.message)) || 'erreur') + ')'); });
+            };
+          });
+        };
+        ['click', 'input', 'change'].forEach(function (ev) { $('pPick').addEventListener(ev, function () { clearTimeout(repT); repT = setTimeout(repLoad, 500); }); }); setTimeout(repLoad, 300); setTimeout(repLoad, 2000); /* le client de l'étape 1 arrive un instant après l'ouverture */
         var vb = $('pVen'); if (vb) vb.onclick = function (e) {
           var b = e.target.closest('[data-v]'); if (!b) return; venSel = b.dataset.v; vb.querySelectorAll('[data-v]').forEach(function (x) { x.classList.toggle('on', x === b); });
           var v = VEN.filter(function (x) { return x.id === venSel; })[0], bs = v ? venBase(v) : 0, c = Math.round(bs * (v ? v.rate : 0) / 100);
@@ -808,7 +826,7 @@
         var t = a.toDate(x.at) || new Date();
         return '<div class="item sale-row' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + (a.payTxt(x) || PAY[x.pay]) +
           '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.qty(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
-          (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">Annulée : ' + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
+          (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">' + (/^Réunie dans/.test(x.cancelReason || '') ? '' : 'Annulée : ') + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
           '<div class="row sale-acts" style="gap:6px">' + (x.status !== 'annulee' ? '<button class="btn sm ghost" data-inv="' + esc(x.id) + '">Facture</button>' : '') + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '" title="Le client rapporte des articles : ils rentrent en stock et on le rembourse ou on lui fait un avoir">Retour d\'articles</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune vente aujourd\'hui.</div>';
       document.querySelectorAll('#dList [data-r]').forEach(function (b) { b.onclick = function () { window.SU_CLIENTS.returnSheet(l.filter(function (x) { return x.id === b.dataset.r; })[0], null); }; });

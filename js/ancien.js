@@ -14,7 +14,7 @@
   };
   var ORDER = ['sales', 'purchases', 'rs', 'rp', 'expenses', 'quotations', 'adjustments'];
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-  var STAT = { paid: 'Payée', unpaid: 'Non payée', partial: 'Payée en partie', completed: 'Terminée', received: 'Reçue', pending: 'En attente', ordered: 'Commandée', sent: 'Envoyé', canceled: 'Annulée' };
+  var STAT = { paid: 'Payée', unpaid: 'Non payée', partial: 'Payée en partie', completed: 'Terminée', received: 'Reçue', pending: 'En attente', ordered: 'Commandée', sent: 'Envoyé', canceled: 'Annulée', joined: 'Réunie dans une autre facture' }; /* joined : vente de la caisse payée avec la facture de sortie de l'atelier (v1029) */
   var METH = { Cash: 'Espèces', cash: 'Espèces', 'Credit Card': 'Carte bancaire', Check: 'Chèque', cheque: 'Chèque', 'bank transfer': 'Virement', 'Bank transfer': 'Virement', other: 'Autre', Other: 'Autre', 'Western Union': 'Western Union', TPE: 'TPE' };
   function fr(d) { d = String(d || ''); return d.length >= 10 ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : d; }
   function ymLabel(ym) { return MOIS[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4); }
@@ -327,7 +327,7 @@
       var l = []; q.forEach(function (d) {
         var s = d.data(); if (s.legacy) return; if (ag && ym !== 'tout' && String(s.day || '').slice(0, 7) !== ym) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? 0 : (+s.total || 0), off = s.status === 'annulee'; /* à crédit : payé = ses vrais paiements et avoirs, ajoutés plus bas (jamais sales.paid) */
         l.push({ date: s.day + (t ? ' ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : ''), Ref: s.no, created_by: s.byName || '', client_name: (s.client && s.client.name) || 'Client au comptoir', warehouse_name: s.site || '', client_tele: (s.client && s.client.phone) || '', vehicule: [s.plate, s.veh && (s.veh.plate || s.veh.model), s.vehicle && (s.vehicle.plate || s.vehicle.model)].filter(Boolean).join(' '), chauffeur: [s.driver, s.veh && s.veh.driver, s.vehicle && s.vehicle.driver].filter(function (x) { return typeof x === 'string' && x; }).join(' '),
-          _id: d.id, _credit: s.pay === 'credit' && !off, statut: off ? 'canceled' : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
+          _id: d.id, _credit: s.pay === 'credit' && !off, statut: off ? (/^Réunie dans/.test(s.cancelReason || '') ? 'joined' : 'canceled') : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
           _open: function () {
             /* La même fiche que partout : PDF, Imprimer, WhatsApp, et « Modifier la facture » pour le gérant. */
             if (window.SU_FIND && window.SU_FIND.saleSheet) { s.id = d.id; return window.SU_FIND.saleSheet(s); } /* la même facture à chaque ouverture (pas une copie) : une modification y reste (v830) */

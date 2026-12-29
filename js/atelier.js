@@ -57,7 +57,7 @@
   function A() { return window.SU; }
   window.SU_COS = companies; /* la caisse s'en sert aussi : Saloum Auto (sans TVA) ou Saloum Univers Services Groupe (TVA) */
   /* La page Documents s'en sert : fiches de réception et de sortie, devis de réparation (mêmes PDF qu'ici). */
-  window.SU_ATELIER = { recPdf: function (r, w) { return recPdf(r, w); }, quoteDoc: function (r) { return quoteDoc(r); } };
+  window.SU_ATELIER = { recPdf: function (r, w) { return recPdf(r, w); }, quoteDoc: function (r) { return quoteDoc(r); }, openRep: function (p, k) { return openRep(p, k); }, addCart: function (id, c, d) { return addCart(id, c, d); } };
   var canWork = function () { return A().can(['atelier']); };
   /* Les prix, la facture et les fiches clients : seulement les propriétaires et le comptable. */
   var money = function () { var a = A(); return a.S.owner || a.can(['comptable']); };
@@ -86,12 +86,82 @@
   function total(r) { return sums(r).total; }
   /* Devis de l'atelier : il suit exactement les pièces et la main d'œuvre notées. S'ils changent, il faut refaire le devis. */
   var QVALID = 40;
-  function quoteSig(r) { return [total(r)].concat(partsOf(r).map(function (x) { return (x.pid || x.name) + ':' + x.qty + ':' + x.price; }), laborOf(r).map(function (x) { return x.name + ':' + x.qty + ':' + x.price; })).join('|'); }
+  function quoteSig(r) { r = own(r); return [total(r)].concat(partsOf(r).map(function (x) { return (x.pid || x.name) + ':' + x.qty + ':' + x.price; }), laborOf(r).map(function (x) { return x.name + ':' + x.qty + ':' + x.price; })).join('|'); }
   function quoteOk(r) { return !!(r.quote && r.quote.sig === quoteSig(r)); }
   /* Montant que le client a accepté (devis ou avenant). null : pas encore d'accord. */
   function accepted(r) { var d = (r.steps || {}).devis; if (!d || !d.accord) return null; return r.quote && r.quote.accord ? r.quote.total : d.amount; }
   /* Le prix a monté depuis l'accord : il faut l'accord du client sur un avenant avant de facturer. */
-  function overQuote(r) { var acc = accepted(r); return !!(r.quote && acc != null && total(r) > acc); }
+  function overQuote(r) { var acc = accepted(r); return !!(r.quote && acc != null && total(own(r)) > acc); }
+  /* UNE SEULE FACTURE À LA SORTIE (le propriétaire, 29/12/2026 : « normalement on doit pouvoir faire une seule facture lors de la sortie du véhicule de l'atelier », dessin montré, « oui », v1029) :
+     à la sortie, ce que le client a déjà pris à crédit à la caisse pour ce véhicule vient sur la facture de la réparation. La ligne garde d'où elle vient (from = la vente, fromId, fromDay, fromAt) :
+     elle n'est pas comptée dans l'accord du devis (own) et ne sort pas du stock une 2e fois (pris), sauf si la facture de sortie a été annulée depuis (le stock est alors revenu : saleCancel).
+     L'ancienne vente est annulée avec le motif « Réunie dans la facture … » : elle ne compte plus nulle part (dettes, TVA, chiffres), rien n'est effacé. */
+  var REUNIE = 'Réunie dans la facture ';
+  function own(r) {
+    if (!partsOf(r).concat(laborOf(r)).some(function (x) { return x.from; })) return r; var no = function (x) { return !x.from; };
+    return Object.assign({}, r, { parts: partsOf(r).filter(no), labor: laborOf(r).filter(no), diag: [], discount: Math.max(0, Math.round(+r.discount || 0) - Math.round(+r.joinDisc || 0)) });
+  }
+  function pris(r, x) { return !!x.from && !(r.saleCancel || []).some(function (c) { return (+c.at || 0) > (+x.fromAt || 0); }); }
+  function isMoI(i) { return i.kind === 'mo' || i.kind === 'diag' || i.unit === 'service'; }
+  function saleHT(s) { return (s.items || []).reduce(function (t, i) { return t + Math.round((+i.qty || 0) * (+i.price || 0)); }, 0) - Math.round(+s.discount || 0); }
+  /* Ce qui attend encore à la caisse pour ce client et ce véhicule. ok : la vente entière est à payer, elle peut venir sur la facture ; sinon why dit pourquoi elle garde la sienne.
+     Cochée d'avance : le même matricule, ou sans matricule mais faite depuis l'arrivée du véhicule (pas pour un garagiste : il a plusieurs voitures). */
+  function joinLoad(r) {
+    var a = A(), db = a.db, key = r.clientKey || keyOf(r.phone), pl = plateN(r.plate), d0 = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : ''), C = window.SU_CLIENTS || {}, cr = C.rec ? C.rec(key) : null, gar = !!(cr && C.catOf && C.catOf(cr) === 'garagiste');
+    if (r.saleNo || String(key || '').length < 11 || !money()) return Promise.resolve({ l: [] });
+    return db.collection('sales').where('clientKey', '==', key).get().then(function (q) {
+      var c = []; q.forEach(function (d) {
+        var s = Object.assign({ id: d.id }, d.data()), sp = plateN((s.vehicle || {}).plate || s.plate); if (s.status === 'annulee' || s.pay !== 'credit' || s.source === 'atelier' || s.repairId || s.act === 'agro' || s.service || s.parking || s.lot || s.offline || /^saau-/.test(s.id) || !(+s.total > 0) || (sp && pl && sp !== pl)) return;
+        c.push({ s: s, id: s.id, no: s.no || '', day: s.day || '', ht: saleHT(s), same: !!(sp && sp === pl), sans: !sp });
+      });
+      return Promise.all(c.map(function (x) {
+        return Promise.all([db.collection('payments').where('saleId', '==', x.id).get(), db.collection('returns').where('saleId', '==', x.id).get().catch(function () { return null; })]).then(function (g) {
+          var paid = 0, back = 0; g[0].forEach(function (d) { paid += +d.data().amount || 0; }); if (g[1]) g[1].forEach(function (d) { if (d.data().st !== 'annule') back++; });
+          x.left = Math.max(0, Math.round((+x.s.total || 0) - paid));
+          x.why = back ? 'articles rendus' : paid > 0 ? 'déjà payée en partie' : x.s.sub && +x.s.sub.tva > 0 && String(x.day).slice(0, 7) !== today().slice(0, 7) ? 'sa TVA est du mois d\'avant' : '';
+          x.ok = !x.why; x.on = x.ok && (x.same || (!gar && x.day >= d0)); return x;
+        });
+      }));
+    }).then(function (l) { return { l: window.SU_NEUF(l.filter(function (x) { return x.ok || x.left > 0; }), function (x) { return x.day; }) }; }).catch(function () { return { l: [], err: 1 }; });
+  }
+  function joinOn(J) { return ((J && J.l) || []).filter(function (x) { return x.ok && x.on; }); }
+  /* La réparation avec les ventes cochées : c'est elle qu'on facture. */
+  function joined(r, J) {
+    var l = joinOn(J), P, L, dc = 0, now = Date.now(); if (!l.length) return r; P = partsOf(r); L = laborOf(r);
+    l.forEach(function (x) { dc += Math.round(+x.s.discount || 0); (x.s.items || []).forEach(function (i) {
+      var mo = isMoI(i), y = clean({ k: uid(), pid: mo ? '' : i.pid || '', name: i.name || '', ref: i.ref || '', qty: +i.qty || 0, price: +i.price || 0, warranty: i.warranty || '', serial: i.serial || '', cat: i.kind === 'diag' ? 'Diagnostic' : i.cat || '', unit: mo ? '' : i.unit || '', from: x.no, fromId: x.id, fromDay: x.day, fromAt: now }); y.mech = []; (mo ? L : P).push(y); }); });
+    return Object.assign({}, r, { parts: P, labor: L, diag: [], discount: Math.round(+r.discount || 0) + dc, joinDisc: Math.round(+r.joinDisc || 0) + dc });
+  }
+  function frC(k) { return fr(k).replace(/\/20(\d\d)$/, '/$1'); }
+  function fromTx(x) { return x.from ? 'Pris à la caisse le ' + frC(x.fromDay || '') + ' (' + x.from + ')' : ''; }
+  /* La carte « À payer pour ce véhicule » : la réparation, puis chaque vente à crédit de la caisse, à cocher ou décocher ; redessinée par change(). */
+  function joinCard(box, r, J, change) {
+    var a = A(), esc = a.esc, l = (J && J.l) || []; if (!box) return; if (!l.length) { box.innerHTML = J && J.err ? '<div class="note warn small"><div>Les ventes à crédit de la caisse ne se lisent pas (réseau). Regardez la fiche du client avant de facturer.</div></div>' : ''; return; }
+    var R = joined(r, J), s = sums(R), s0 = sums(r), F = function (v) { return a.fmt(v) + ' F'; };
+    var what = function (x) { return (x.s.items || []).map(function (i) { return i.name + (+i.qty === 1 ? '' : ' × ' + a.qty(i.qty)); }).join(', '); };
+    box.innerHTML = '<div class="card list jn-b"><div class="card-h">À payer pour ce véhicule</div><div class="item"><span class="grow"><b>Réparation ' + esc(r.no || '') + '</b><div class="small muted">Pièces et main d\'œuvre de l\'atelier</div></span><b>' + F(s0.ht) + '</b></div>' +
+      l.map(function (x, i) { var t = '<span class="grow"><b>Pris à la caisse le ' + frC(x.day) + '</b><div class="small muted">' + esc(x.no + ' · ' + what(x) + (x.sans ? ' · matricule pas noté sur cette vente' : '')) + '</div>' + (x.ok ? '' : '<div class="small" style="color:var(--rouge)">Garde sa facture : ' + esc(x.why) + '. Il reste ' + F(x.left) + ' à payer dessus.</div>') + '</span>'; return x.ok ? '<label class="item" style="cursor:pointer"><input type="checkbox" data-jn="' + i + '"' + (x.on ? ' checked' : '') + '>' + t + '<b>' + F(x.ht) + '</b></label>' : '<div class="item">' + t + '</div>'; }).join('') +
+      (s.rate ? '<div class="item"><span class="grow muted">TVA ' + s.rate + ' %, sur le tout</span><span>' + F(s.tva) + '</span></div>' : '') + '<div class="item"><b class="grow">Total, une seule facture</b><b style="font-size:20px">' + F(s.total) + '</b></div>' +
+      (l.some(function (x) { return x.ok && x.on && x.s.company && x.s.company !== (r.company || 'SA'); }) ? '<div class="small muted" style="padding:4px 14px 10px">Une vente était au nom de l\'autre société : tout passe au nom de ' + esc((companies()[r.company || 'SA'] || {}).name || '') + (s.rate ? ', TVA comprise dans ce total' : ', sans TVA') + '.</div>' : '') + '</div>';
+    box.querySelectorAll('[data-jn]').forEach(function (c) { c.onchange = function () { l[+c.dataset.jn].on = c.checked; joinCard(box, r, J, change); if (change) change(); }; });
+  }
+  /* Juste avant d'écrire : chaque vente cochée est relue au serveur ; payée, annulée ou changée entre-temps, rien n'est fait. */
+  function joinCheck(l) {
+    var db = A().db; return Promise.all(l.map(function (x) { return Promise.all([db.collection('sales').doc(x.id).get({ source: 'server' }), db.collection('payments').where('saleId', '==', x.id).get({ source: 'server' })]).then(function (g) { var s = g[0].exists ? g[0].data() : {}; if (s.status === 'annulee' || s.pay !== 'credit' || Math.round(+s.total || 0) !== Math.round(+x.s.total || 0) || g[1].size) { var e = new Error('JOIN'); e.no = x.no; throw e; } }); }));
+  }
+  /* Depuis la caisse : le véhicule choisi est-il à l'atelier ? Ses pièces vont alors sur sa réparation au lieu de faire une facture à part. */
+  function openRep(plate, key) { /* sans matricule choisi : d'après le client, s'il a une seule voiture à l'atelier */
+    var a = A(), p = plateN(plate), k = String(key || ''); if ((p.length < 4 && (p || k.length < 11)) || !(money() || canWork())) return Promise.resolve(null);
+    return a.db.collection('repairs').where('status', 'in', ACTIVE).get().then(function (q) { var l = []; q.forEach(function (d) { var r = Object.assign({ id: d.id }, d.data()); if (ACTIVE.indexOf(stOf(r)) >= 0 && !r.saleNo && (p ? plateN(r.plate) === p : (r.clientKey || keyOf(r.phone)) === k)) l.push(r); }); if (!p && l.length > 1) return null; l.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); return l[0] || null; }).catch(function () { return null; });
+  }
+  function addCart(id, cart, disc) {
+    var a = A(), ref = a.db.collection('repairs').doc(id), out = null;
+    return a.db.runTransaction(function (tx) { return tx.get(ref).then(function (d) {
+      var r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (!r || r.saleNo || ACTIVE.indexOf(stOf(r)) < 0) throw new Error('CLOS');
+      var P = partsOf(r), L = laborOf(r); cart.forEach(function (i) { var mo = isMoI(i), y = clean({ k: uid(), pid: mo ? '' : i.pid || '', name: i.name || '', ref: i.ref || '', qty: +i.qty || 0, price: Math.round(+i.price || 0), warranty: i.warranty || '', cat: mo ? (i.kind === 'diag' ? 'Diagnostic' : '') : '' }); y.mech = []; (mo ? L : P).push(y); });
+      var up = { parts: P, labor: L, diag: [] }; if (disc > 0) up.discount = Math.round(+r.discount || 0) + Math.round(disc); out = Object.assign({}, r, up); tx.update(ref, up);
+    }); }).then(function () { a.log('atelier', a.myName() + ' : ' + out.no + ' (' + (out.plate || '') + ') · ajouté depuis la caisse : ' + cart.map(function (i) { return i.name + ' × ' + a.qty(i.qty); }).join(', ').slice(0, 200)); return { no: out.no, total: total(out), over: overQuote(out), ok: accepted(out) }; });
+  }
   /* Après la fiche de réception (demande du propriétaire, 05/12/2026) : on choisit ce qu'on veut, un devis ou une facture, les deux sont toujours là,
      puis qui facture. Rien n'est figé : la société, le client, le véhicule, la date de sortie, les pièces, les prix et la main d'œuvre se changent
      à tout moment, sans rien refaire. Les étapes sautées sont notées « passée » dans le parcours (qui et quand). */
@@ -112,7 +182,7 @@
   var AUTOQ = {};
   function autoQuote(r) {
     var a = A(), q = r && r.quote; if (!q || q.accord || accepted(r) != null || ACTIVE.indexOf(stOf(r)) < 0 || r.saleNo || !money() || !canDo(r, 'devis')) return;
-    var s = sums(r), sig = quoteSig(r), delay = r.plannedOut || q.delay || '';
+    r = own(r); var s = sums(r), sig = quoteSig(r), delay = r.plannedOut || q.delay || '';
     if (q.sig === sig && (q.delay || '') === delay) return;
     if (!(s.total > 0) || partsOf(r).some(function (x) { return !(x.price > 0); }) || laborOf(r).some(function (x) { return !(x.price > 0); })) return; /* une ligne sans prix : on attend */
     var key = sig + '|' + delay; if (AUTOQ[r.id] === key) return; AUTOQ[r.id] = key;
@@ -763,7 +833,7 @@
       var st = stOf(r), s = sums(r), open = ACTIVE.indexOf(st) >= 0, M = money(), W = canWork() || M, CO = companies()[r.company || 'SA'] || companies().SA;
       var P = partsOf(r), L = laborOf(r), d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '');
       var line = function (x, kind) {
-        return '<tr' + (kind === 'p' && x.pid ? ' data-pid="' + esc(x.pid) + '"' : '') + (open && W ? ' data-ln="' + kind + ':' + esc(x.k) + '" class="at-click"' : '') + '><td><b>' + esc(x.name) + '</b><div class="small muted">' + esc([x.ref ? 'Réf. ' + x.ref : '', x.cat || '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')) + '</div>' + (kind === 'p' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(x) : '') + '</td><td>' + esc((x.mech || []).join(', ') || 'Personne') + '</td><td class="r">' + a.qty(x.qty) + '</td>' + (M ? '<td class="r">' + a.fmt(x.price) + '</td><td class="r"><b>' + a.fmt(Math.round(x.qty * x.price)) + '</b></td>' : '') + '</tr>';
+        return '<tr' + (kind === 'p' && x.pid ? ' data-pid="' + esc(x.pid) + '"' : '') + (open && W ? ' data-ln="' + kind + ':' + esc(x.k) + '" class="at-click"' : '') + '><td><b>' + esc(x.name) + '</b><div class="small muted">' + esc([x.ref ? 'Réf. ' + x.ref : '', x.cat || '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : '', fromTx(x)].filter(Boolean).join(' · ')) + '</div>' + (kind === 'p' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(x) : '') + '</td><td>' + esc((x.mech || []).join(', ') || 'Personne') + '</td><td class="r">' + a.qty(x.qty) + '</td>' + (M ? '<td class="r">' + a.fmt(x.price) + '</td><td class="r"><b>' + a.fmt(Math.round(x.qty * x.price)) + '</b></td>' : '') + '</tr>';
       };
       var stateRow = function (k, label) { var x = r[k === 'reception' ? 'reception' : 'exit']; return '<div class="item"><span class="at-dot' + (x ? ' on' : '') + '"></span><div class="grow"><b>' + label + '</b><div class="small muted">' + (x ? 'Faite le ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(x.at))) + (x.km ? ' · ' + a.fmt(x.km) + ' km' : '') : 'À faire') + '</div></div>' + (x ? '<a class="btn sm ghost" href="#/atelier/' + esc(r.id) + '/' + k + '">Voir</a>' : '') + '</div>'; };
       el.innerHTML = '<a href="#/atelier" class="small">‹ Réparations</a>' +
@@ -938,22 +1008,24 @@
   function outSheet(r) {
     var a = A(), esc = a.esc, M = money(), paid = !!r.saleNo;
     var opt = function (id, t1, t2, red) { return '<button type="button" class="out-o' + (red ? ' r' : '') + '" id="' + id + '"><b>' + t1 + '</b><small>' + t2 + '</small></button>'; };
-    a.sheet('<h2>Le véhicule sort</h2><div class="small muted">Comment le véhicule ' + esc(r.plate || '') + ' quitte l\'atelier ?</div><div class="stack" style="gap:8px">' +
+    var J = null, JP = M && !paid ? joinLoad(r) : null;
+    a.sheet('<h2>Le véhicule sort</h2><div class="small muted">Comment le véhicule ' + esc(r.plate || '') + ' quitte l\'atelier ?</div><div id="oJ"></div><div class="stack" style="gap:8px">' +
       (paid ? '<a class="btn full" href="#/atelier/' + esc(r.id) + '/sortie">Fiche de sortie : rendre le véhicule</a>' : '') +
       (M && !paid ? opt('oPay', 'Facturer et encaisser', 'Le client paie maintenant, puis la fiche de sortie.') + opt('oLater', 'Il paiera après', 'Facture à crédit, avec la date promise. Il part avec le véhicule.') + opt('oFree', 'Sortie sans facture', 'Devis refusé, rien de fait, geste commercial : rien à payer.', true) : '') +
       opt('oBack', 'Il revient plus tard', 'Pièces pas arrivées, argent pas prêt… Le véhicule part et la réparation attend son retour, avec un rendez-vous.') + '</div>', function (el, close) {
       var on = function (id, f) { var x = el.querySelector('#' + id); if (x) x.onclick = function () { f(); }; }; /* par-dessus : le Retour ramène à ce choix */
       stay(el, close, r, function (x) { return JSON.stringify([x.status || '', x.saleId || '', x.saleNo || '', (x.release || {}).mode === 'sans' ? 1 : 0, (x.pauses || []).length, x.pause && !x.pause.back ? 1 : 0]); });
-      on('oPay', function () { invoiceSheet(r); });
-      on('oLater', function () { laterSheet(r); });
-      on('oFree', function () { freeSheet(r); });
+      if (JP) JP.then(function (j) { J = j; joinCard(el.querySelector('#oJ'), r, J); });
+      on('oPay', function () { invoiceSheet(r, { J: J, JP: JP }); });
+      on('oLater', function () { JP.then(function (j) { laterSheet(r, j); }); });
+      on('oFree', function () { if (joinOn(J).length && !on.w) { on.w = 1; return a.toast('Il reste ' + a.fmt(joinOn(J).reduce(function (t, x) { return t + x.left; }, 0)) + ' F à payer à la caisse pour ce véhicule. Touchez encore pour le rendre sans facture : cette dette reste au client.'); } freeSheet(r); });
       on('oBack', function () { pauseSheet(r); });
     });
   }
-  function laterSheet(r) {
+  function laterSheet(r, J) {
     var a = A();
-    a.sheet('<h2>Il paiera après</h2><div class="note small"><div>Montant : <b>' + a.fmt(total(r)) + ' F</b>. La facture est faite à crédit et la dette va sur la fiche du client.</div></div><label class="field"><span>Il paiera avant le</span><input class="input" id="lD" type="date" value="' + addDays(today(), 7) + '"></label><button class="btn full" id="lGo">Continuer vers la facture</button>', function (el, close) {
-      el.querySelector('#lGo').onclick = function () { var due = el.querySelector('#lD').value; a.db.collection('repairs').doc(r.id).update({ release: clean({ mode: 'credit', due: due, at: Date.now(), by: a.S.email, byName: a.myName() }) }).catch(function () {}); invoiceSheet(r, { later: true, due: due }); }; /* par-dessus : le Retour ramène à la date promise */
+    a.sheet('<h2>Il paiera après</h2><div class="note small"><div>Montant : <b>' + a.fmt(total(joined(r, J))) + ' F</b>' + (joinOn(J).length ? ', avec ce qu\'il a pris à la caisse' : '') + '. La facture est faite à crédit et la dette va sur la fiche du client.</div></div><label class="field"><span>Il paiera avant le</span><input class="input" id="lD" type="date" value="' + addDays(today(), 7) + '"></label><button class="btn full" id="lGo">Continuer vers la facture</button>', function (el, close) {
+      el.querySelector('#lGo').onclick = function () { var due = el.querySelector('#lD').value; a.db.collection('repairs').doc(r.id).update({ release: clean({ mode: 'credit', due: due, at: Date.now(), by: a.S.email, byName: a.myName() }) }).catch(function () {}); invoiceSheet(r, { later: true, due: due, J: J }); }; /* par-dessus : le Retour ramène à la date promise */
       stay(el, close, r, function (x) { return String(x.saleId || '') + '|' + (x.saleNo || ''); });
     });
   }
@@ -1080,7 +1152,7 @@
   var SHORT = { k: '', t: 0, l: [] };
   function shortOf(r, parts) {
     var a = A(), S = window.SU_STOCK, site = siteOf(r), need = {}, nm = {};
-    (parts || partsOf(r)).forEach(function (x) { if (x.pid) { need[x.pid] = (need[x.pid] || 0) + (+x.qty || 0); nm[x.pid] = x.name; } });
+    (parts || partsOf(r)).forEach(function (x) { if (x.pid && !pris(r, x)) { /* déjà sortie à la caisse (v1029) */ need[x.pid] = (need[x.pid] || 0) + (+x.qty || 0); nm[x.pid] = x.name; } });
     return Promise.all(Object.keys(need).map(function (pid) {
       return a.db.collection('products').doc(pid).get().then(function (d) {
         var p = d.exists ? d.data() : null, q = p ? S.qtyAt(p, site) : 0;
@@ -1280,35 +1352,44 @@
     });
   }
   function invoiceSheet(r, o) {
-    var a = A(), s = sums(r), t = s.total, CO = companies()[r.company || 'SA'] || companies().SA;
+    o = o || {}; var a = A(), J = o.J || null, JP = J ? Promise.resolve(J) : o.JP || joinLoad(r), R = joined(r, J), s = sums(R), t = s.total, CO = companies()[r.company || 'SA'] || companies().SA; /* r : la réparation ; R : avec ce qui vient de la caisse, c'est ce qu'on facture */
+    if (!(t > 0) && !J) return JP.then(function (j) { invoiceSheet(r, Object.assign({}, o, { J: j })); });
     if (!(t > 0)) return a.toast('Ajoutez des pièces ou de la main d\'œuvre avant de facturer');
     if (overQuote(r)) return a.toast('Le client a accepté ' + a.fmt(accepted(r)) + ' F : faites accepter l\'avenant avant de facturer ' + a.fmt(t) + ' F');
     a.sheet('<h2>Facturer ' + a.esc(r.no) + '</h2>' + '<div class="field"><span>Société *</span><div class="seg co-seg" id="iCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((r.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'Saloum Univers Services Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<div class="small muted">Facture au nom de <b>' + a.esc(CO.sigle + ' · ' + CO.name) + '</b></div>' +
-      '<div class="card list"><div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span><button type="button" class="btn sm ghost" id="iMo" style="margin-left:8px">Modifier</button></div>' + (s.disc || money() ? '<div class="item"><span class="grow">Remise</span><span>' + (s.disc ? '− ' + a.fmt(s.disc) + ' F' : '<span class="muted">aucune</span>') + '</span>' + (money() ? '<button type="button" class="btn sm ghost" id="iRm" style="margin-left:8px">' + (s.disc ? 'Changer' : 'Faire une remise') + '</button>' : '') + '</div>' : '') + '<div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div></div>' +
-      payFields(t) + '<div class="small muted">Les pièces sortent du stock de « ' + a.esc(r.site || '') + ' » maintenant.</div><button class="btn full" id="iGo">Facturer et clôturer</button>',
+      '<div id="iJ"></div><div class="card list" id="iLs"></div>' +
+      payFields(t) + '<div class="small muted" id="iSt"></div><button class="btn full" id="iGo">Facturer et clôturer</button>',
       function (el, close) {
         el._rk = function () { return r.clientKey || ''; }; payBind(el, t, a);
         /* « Il paiera après » : rien payé maintenant, tout reste à payer à la date promise. */
         if (o && o.later) { var ip = el.querySelector('#iP'); ip.value = 0; ip.oninput(); ip.insertAdjacentHTML('beforebegin', '<div class="note small"><div>Le client part avec le véhicule et paiera ' + (o.due ? 'avant le <b>' + fr(o.due) + '</b>' : 'plus tard') + '. Laissez 0 ou mettez l\'avance qu\'il donne.</div></div>'); }
+        /* Les montants suivent ce qui est coché (v1029) : la somme proposée et les moyens aussi. */
+        var rows = function () {
+          el.querySelector('#iLs').innerHTML = '<div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span><button type="button" class="btn sm ghost" id="iMo" style="margin-left:8px">Modifier</button></div>' + (s.disc || money() ? '<div class="item"><span class="grow">Remise</span><span>' + (s.disc ? '− ' + a.fmt(s.disc) + ' F' : '<span class="muted">aucune</span>') + '</span>' + (money() ? '<button type="button" class="btn sm ghost" id="iRm" style="margin-left:8px">' + (s.disc ? 'Changer' : 'Faire une remise') + '</button>' : '') + '</div>' : '') + '<div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div>';
+          el.querySelector('#iSt').textContent = 'Les pièces sortent du stock de « ' + (r.site || '') + ' » maintenant' + (joinOn(J).length ? ', sauf celles prises à la caisse : elles sont déjà sorties' : '') + '.';
+          /* Règle du Retour (v956) : « Modifier » la main d'œuvre et « Faire une remise » s'ouvrent par-dessus ; le Retour ramène à cette fenêtre comme on l'a laissée ; enregistrés, elle se refait avec les nouveaux montants. */
+          el.querySelector('#iMo').onclick = function () { moEdit(r, function (r2) { close(); invoiceSheet(r2, Object.assign({}, o, { J: J })); }); };
+          var rmB = el.querySelector('#iRm'); if (rmB) rmB.onclick = function () { discEdit(r, function (r2) { close(); invoiceSheet(r2, Object.assign({}, o, { J: J })); }); };
+        };
+        var again = function () { var ip = el.querySelector('#iP'), full = Math.round(+ip.value || 0) >= t; R = joined(r, J); s = sums(R); t = s.total; ip.max = t; if (full || +ip.value > t) ip.value = t; ip.oninput(); rows(); };
+        rows(); if (J) joinCard(el.querySelector('#iJ'), r, J, again);
         var goB = el.querySelector('#iGo'); goB.disabled = true; goB.textContent = 'Vérification du stock…';
-        shortOf(r).then(function (sh) {
+        /* Sans réseau, ce qui attend à la caisse ne bloque pas la facture (4 secondes au plus). */
+        Promise.race([JP, new Promise(function (ok) { setTimeout(function () { ok({ l: [], err: 1 }); }, 4000); })]).then(function (j) { if (!J) { J = j; joinCard(el.querySelector('#iJ'), r, J, again); if (joinOn(J).length) again(); } return shortOf(R); }).then(function (sh) {
           if (sh.length) { goB.insertAdjacentHTML('beforebegin', shortNote(sh, siteOf(r))); goB.textContent = 'Stock insuffisant'; return; }
           goB.disabled = false; goB.textContent = 'Facturer et clôturer';
         }).catch(function () { goB.disabled = false; goB.textContent = 'Facturer et clôturer'; });
-        /* Règle du Retour (v956) : « Modifier » la main d'œuvre et « Faire une remise » s'ouvrent par-dessus ; le Retour ramène à cette fenêtre comme on l'a laissée ; enregistrés, elle se refait avec les nouveaux montants. */
-        el.querySelector('#iMo').onclick = function () { moEdit(r, function (r2) { close(); invoiceSheet(r2, o); }); };
-        var rmB = el.querySelector('#iRm'); if (rmB) rmB.onclick = function () { discEdit(r, function (r2) { close(); invoiceSheet(r2, o); }); };
-        el.querySelector('#iCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b || b.dataset.co === (r.company || 'SA')) return; var co = b.dataset.co; a.db.collection('repairs').doc(r.id).update({ company: co }).then(function () { close(); invoiceSheet(Object.assign({}, r, { company: co })); }); };
+        el.querySelector('#iCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b || b.dataset.co === (r.company || 'SA')) return; var co = b.dataset.co; a.db.collection('repairs').doc(r.id).update({ company: co }).then(function () { close(); invoiceSheet(Object.assign({}, r, { company: co }), Object.assign({}, o, { J: J })); }); };
         el.querySelector('#iGo').onclick = function () {
           var p = payRead(el, t, a); if (!p) return; var btn = this;
           if (p.left > 0 && !(r.clientKey && r.clientKey.length >= 11)) return a.toast('Pour laisser un reste à payer, il faut le téléphone du client');
           btn.disabled = true; btn.textContent = 'Sortie du stock…';
-          var rec = el._rb ? el._rb.get() : {}, P = partsOf(r), L = laborOf(r), out = [], S = window.SU_STOCK, site = r.site || (S.SITES[0] || 'Principal');
+          var rec = el._rb ? el._rb.get() : {}, P = partsOf(R), L = laborOf(R), JN = joinOn(J), out = [], S = window.SU_STOCK, site = r.site || (S.SITES[0] || 'Principal');
           /* Sortie du stock, pièce par pièce ; si une pièce manque, on remet ce qui est déjà sorti. */
-          var moveAll = P.reduce(function (pr, x) { return pr.then(function () { if (!x.pid) return; return S.applyMove(x.pid, site, 'sortie', x.qty, 'Atelier ' + r.no + ' · ' + r.plate, r.no).then(function () { out.push(x); }); }); }, Promise.resolve());
+          var moveAll = P.reduce(function (pr, x) { return pr.then(function () { if (!x.pid || pris(R, x)) return; /* prise à la caisse : déjà sortie */ return S.applyMove(x.pid, site, 'sortie', x.qty, 'Atelier ' + r.no + ' · ' + r.plate, r.no).then(function () { out.push(x); }); }); }, JN.length ? joinCheck(JN) : Promise.resolve());
           moveAll.then(function () { return window.SU_NEXTNO(CO.prefix, 'fac-' + CO.sigle + '-' + new Date().getFullYear()); }).then(function (no) {
-            var items = P.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref || '', unit: 'piece', qty: x.qty, price: x.price, cat: 'bmw', kind: 'piece', serial: x.serial || '', warranty: x.warranty || '' }; })
+            var items = P.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref || '', unit: x.unit || 'piece', qty: x.qty, price: x.price, cat: x.from && x.cat || 'bmw', kind: 'piece', serial: x.serial || '', warranty: x.warranty || '' }; })
               .concat(L.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '', serial: x.serial || '', warranty: x.warranty || '', mech: x.mech || [] }; }));
             var pay = p.left > 0 || p.m === 'plus' || p.m === 'virement' ? 'credit' : p.m;
             var sale = { no: no, items: items, total: t, sub: { parts: s.parts - s.disc, mo: s.mo, ht: s.ht, tva: s.tva, rate: s.rate }, company: CO.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(CO.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
@@ -1320,17 +1401,19 @@
             var b = a.db.batch(), sref = a.db.collection('sales').doc(), PI = [];
             b.set(sref, sale);
             if (pay === 'credit' && p.paid > 0) (p.split || [{ m: p.m, a: p.paid }]).forEach(function (l) { var pr = a.db.collection('payments').doc(); PI.push({ id: pr.id, m: l.m }); b.set(pr, clean({ saleId: sref.id, saleNo: no, clientKey: r.clientKey, clientName: r.clientName, amount: l.a, mode: l.m, detail: l.d, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() })); });
-            b.update(a.db.collection('repairs').doc(r.id), Object.assign({ status: 'facturee', flow: 1, saleId: sref.id, saleNo: no, paidWith: pay, payMode: p.m, paidNow: p.paid, total: t, stockOut: true, closedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ st: 'facturee', at: Date.now(), by: a.S.email }) }, skipSteps(r, SKIPPABLE)));
+            b.update(a.db.collection('repairs').doc(r.id), Object.assign({ status: 'facturee', flow: 1, saleId: sref.id, saleNo: no, paidWith: pay, payMode: p.m, paidNow: p.paid, total: t, stockOut: true, closedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ st: 'facturee', at: Date.now(), by: a.S.email }) }, skipSteps(r, SKIPPABLE), JN.length ? { parts: R.parts, labor: R.labor, diag: [], discount: R.discount, joinDisc: R.joinDisc, joins: JN.map(function (x) { return { id: x.id, no: x.no, day: x.day, total: Math.round(+x.s.total || 0) }; }) } : {}));
+            JN.forEach(function (x) { b.update(a.db.collection('sales').doc(x.id), { status: 'annulee', cancelReason: REUNIE + no + ' (réparation ' + (r.no || '') + ')', cancelBy: a.S.email, cancelAt: Date.now() }); });
             return b.commit().then(function () {
               a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' a facturé ' + r.no + ' (' + r.plate + ') : ' + no + ' · ' + a.fmt(t) + ' F, payé ' + a.fmt(p.paid) + ' F (' + (p.split ? p.split.map(function (l) { return MODES[l.m] + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : MODES[p.m]) + ')' + (p.left > 0 ? ', reste ' + a.fmt(p.left) + ' F' : ''));
+              JN.forEach(function (x) { a.log('vente', a.myName() + ' : la vente ' + x.no + ' (' + a.fmt(x.s.total) + ' F) est réunie dans la facture ' + no); a.db.collection('quotes').where('saleId', '==', x.id).get().then(function (q) { q.forEach(function (d) { a.db.collection('quotes').doc(d.id).update({ saleId: sref.id, saleNo: no, updatedAt: Date.now(), updatedBy: a.S.email }).catch(function () {}); }); }).catch(function () {}); }); /* le devis d'une vente réunie suit la nouvelle facture */
               syncJobs([Object.assign({}, r, { status: 'facturee' })]); if (window.SU_PREUVE) window.SU_PREUVE.send({ sale: sref.id, pays: PI, rec: rec });
-              return Object.assign({}, r, { saleId: sref.id, saleNo: no, paidNow: p.paid, payMode: p.m, paidWith: pay, status: 'facturee' });
+              return Object.assign({}, R, { saleId: sref.id, saleNo: no, total: t, paidNow: p.paid, payMode: p.m, paidWith: pay, status: 'facturee' });
             });
           }).then(function (r2) { close(); a.toast('Facturé'); setTimeout(function () { showInvoice(r2); }, 250); })
             .catch(function (e) {
               Promise.all(out.map(function (x) { return S.applyMove(x.pid, site, 'retour', x.qty, 'Facture annulée · ' + r.no, r.no).catch(function () {}); }));
               btn.disabled = false; btn.textContent = 'Facturer et clôturer';
-              a.toast(e && e.message === 'NEG' ? 'Stock insuffisant pour une pièce : corrigez le stock ou la quantité' : 'Refusé (' + (e.code || e.message || 'erreur') + ')');
+              a.toast(e && e.message === 'JOIN' ? 'La vente ' + e.no + ' vient de changer (payée, modifiée ou annulée) : fermez et rouvrez cette fenêtre' : JN.length && /permission/i.test(String(e && (e.code || e.message))) ? 'Votre compte ne peut pas réunir les ventes de la caisse : décochez-les, ou demandez à Mandiaye' : e && e.message === 'NEG' ? 'Stock insuffisant pour une pièce : corrigez le stock ou la quantité' : 'Refusé (' + (e.code || e.message || 'erreur') + ')');
             });
         };
       });
@@ -1411,7 +1494,7 @@
   }
   function invDoc(r, withPhotos, paid, left) {
     var D = window.SU_DOCS, a = A(), s = sums(r), CO = companies()[r.company || 'SA'] || companies().SA;
-    var sub = function (x) { return [x.ref ? 'Réf. ' + x.ref : '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : '', (x.mech || []).length ? 'Intervenant : ' + x.mech.join(', ') : ''].filter(Boolean).join(' · '); };
+    var sub = function (x) { return [x.ref ? 'Réf. ' + x.ref : '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : '', (x.mech || []).length ? 'Intervenant : ' + x.mech.join(', ') : '', x.from ? 'Pris le ' + frC(x.fromDay || '') : ''].filter(Boolean).join(' · '); };
     return D.openFor(r.clientKey || keyOf(r.phone), r.saleId).then(function (prev) {
       return (withPhotos ? photoData(r) : Promise.resolve([])).then(function (pics) {
         return D.invoice({ no: r.saleNo || r.no, date: new Date(r.closedAt || Date.now()), company: CO, tva: s.rate ? { rate: s.rate, amount: s.tva, ht: s.ht } : null,
