@@ -58,6 +58,24 @@
   function mPh(u, L) { return u === 't' ? 'Montant en tout' : parU(u === 'u' ? un(L || {}, 1) : uLab(u, 1)).replace(/^p/, 'Prix p'); }
   /* Choix à toucher (comme « Quoi » et « Payé en »). */
   function chU(name, list, cur, lab) { var a = A(); return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k) + '"' + (k === cur ? ' checked' : '') + '><b>' + a.esc(lab(k)) + '</b></label>'; }).join('') + '</div>'; }
+  /* Le choix « sac, kg, tonne… » est DANS la case où l'on écrit le nombre ou le montant (le propriétaire, 29/12/2026 : « le choix de sac ou kg, etc., ça doit être à l'intérieur de la case », v1024).
+     uCase() : la case et sa petite liste, à droite dedans. uIn() : pour une fenêtre qui a déjà sa rangée de choix (chU) : la rangée est cachée et la liste dans la case la commande ;
+     sel = les cases, lab(clé) = le mot écrit, force() = l'unité imposée (transport des ouvriers : personnes). Rend une fonction à rappeler quand une case est ajoutée ou que les choix changent. */
+  function uCase(inp, sel) { return '<span class="u-in">' + inp + sel + '</span>'; }
+  /* Une case où l'on écrit, avec ce qui a déjà servi (destinations, champs) dans sa petite liste, à droite dedans. */
+  function pickIn(id, list) { var e = A().esc; return list.length ? '<select class="u-pick" id="' + id + '" aria-label="Choisir" data-nogarde="1"><option value="">Choisir</option>' + list.slice(0, 30).map(function (d) { return '<option value="' + e(d) + '">' + e(d) + '</option>'; }).join('') + '</select>' : ''; }
+  function uIn(el, name, sel, lab, force) {
+    var R = [].slice.call(el.querySelectorAll('input[name=' + name + ']')); if (!R.length) return function () {}; seen(R[0].closest('.field'), false);
+    var put = function () {
+      var f = force ? force() : '', ks = f ? [f] : R.filter(function (r) { return r.closest('label').style.display !== 'none'; }).map(function (r) { return r.value; }), cur = f || (fnd(R, function (r) { return r.checked; }) || {}).value;
+      [].forEach.call(el.querySelectorAll(sel), function (i) {
+        var b = i.parentNode, S; if (!b.classList.contains('u-in')) { b = document.createElement('span'); b.className = 'u-in'; b.style.flex = i.style.flex; i.style.flex = ''; i.parentNode.insertBefore(b, i); b.appendChild(i); S = document.createElement('select'); S.setAttribute('aria-label', 'Unité'); S.setAttribute('data-nogarde', '1'); b.appendChild(S);
+          S.onchange = function () { var r = fnd(R, function (x) { return x.value === S.value; }); if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } put(); }; }
+        S = b.querySelector('select'); var h = ks.map(function (k) { return '<option value="' + A().esc(k) + '">' + A().esc(lab(k)) + '</option>'; }).join(''); if (S.dataset.h !== h) { S.innerHTML = h; S.dataset.h = h; } S.value = cur; S.disabled = ks.length < 2;
+      });
+    };
+    put(); return put;
+  }
   /* Le stock relié aux chargements (le propriétaire, 19/12/2026 : « relier le stock et les chargements » ; « au moment de la récolte, on sait combien de sacs on a, pas le contraire ») :
      un nouveau chargement sort ses sacs du stock du lieu choisi ; s'il en manque, la récolte se note dans la même fenêtre, avec son champ ; ses ventes ne les sortent pas une 2e fois
      (relais : `nostock`) ; les sacs revenus rentrent ; abandonné, tout rentre. Seulement si le relais le sait (`caps`), sinon les sacs sortiraient deux fois. */
@@ -453,17 +471,28 @@
   function radios(name, cur) { return '<div class="roles">' + Object.keys(PAYM).map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + k + '"' + (k === cur ? ' checked' : '') + '><b>' + PAYM[k] + '</b></label>'; }).join('') + '</div>'; }
   function known() { var m = {}; (LOTS || []).forEach(function (L) { (L.vend || []).forEach(function (V) { var k = V.key || V.name; if (!m[k]) m[k] = { name: V.name, tel: V.tel, key: V.key, com: V.com, garde: V.garde }; }); }); return Object.keys(m).map(function (k) { return m[k]; }); }
   function lastLot(pid) { return (LOTS || []).filter(function (L) { return !pid || L.pid === pid; }).sort(function (x, y) { return (+y.at || 0) - (+x.at || 0); })[0] || null; }
-  function vRow(V) {
-    V = V || {};
-    return '<div data-vr' + (V.key ? ' data-key="' + A().esc(V.key) + '"' : '') + ' style="border:0.5px solid var(--border,#ddd);border-radius:10px;padding:8px;margin:6px 0">' +
-      '<label class="field"><span>Nom du vendeur</span><input class="input" data-n autocomplete="off" value="' + A().esc(V.name || '') + '" placeholder="Chercher un client : nom ou téléphone"></label>' +
+  /* s = façon courte (v1024, « Nouveau chargement » et « Donner à un vendeur ») : un vendeur déjà connu tient en deux lignes (son nom, ses sacs et sa commission) ; « Changer » ouvre le reste (vLook). */
+  function vRow(V, s) {
+    V = V || {}; var esc = A().esc;
+    return '<div data-vr' + (V.key ? ' data-key="' + esc(V.key) + '"' : '') + (s ? ' data-s="1"' : '') + ' style="border:0.5px solid var(--border,#ddd);border-radius:10px;padding:8px;margin:6px 0">' +
+      (s ? '<b data-vn style="display:block;margin:2px 0 2px"></b>' : '') +
+      '<label class="field"><span>Nom du vendeur</span><input class="input" data-n autocomplete="off" value="' + esc(V.name || '') + '" placeholder="Chercher un client : nom ou téléphone"></label>' +
       '<div data-sg></div><div class="small" data-ok style="color:var(--vert);margin:-2px 0 4px"' + (V.key ? '' : ' hidden') + '>✔ Client du logiciel</div>' +
-      '<label class="field"><span>Son téléphone</span><input class="input" type="tel" data-t value="' + A().esc(V.tel || '') + '" placeholder="77 123 45 67"></label>' +
-      '<label class="field"><span>Quantité donnée</span><input class="input" type="number" inputmode="decimal" data-q value="' + (V.q || '') + '"></label>' +
+      '<label class="field"><span>Son téléphone</span><input class="input" type="tel" data-t value="' + esc(V.tel || '') + '" placeholder="77 123 45 67"></label>' +
+      '<label class="field"><span>Quantité donnée</span>' + uCase('<input class="input" type="number" inputmode="decimal" data-q value="' + (V.q || '') + '">', '<i data-qu></i>') + '</label>' +
+      (s ? '<div class="small" data-vi style="margin:2px 0 6px"></div>' : '') +
       '<label class="field"><span>Sa commission par unité (F)</span><input class="input" type="number" inputmode="numeric" data-c value="' + (V.com != null ? V.com : 1000) + '"></label>' +
-      '<label class="row small" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-g' + (V.garde === false ? '' : ' checked') + '> Il garde sa commission sur l\'argent qu\'il remet</label>' +
+      '<label class="row small" data-gl style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-g' + (V.garde === false ? '' : ' checked') + '> Il garde sa commission sur l\'argent qu\'il remet</label>' +
       '<div class="small" data-cm style="margin:2px 0 6px;color:var(--vert)"></div><div class="small" data-fv style="margin:-2px 0 6px" hidden></div>' +
-      '<button type="button" class="btn ghost btn-retirer" data-x>Retirer ce vendeur</button></div>';
+      (s ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost" data-op>Changer</button>' : '') + '<button type="button" class="btn ghost btn-retirer" data-x>Retirer ce vendeur</button>' + (s ? '</div>' : '') + '</div>';
+  }
+  function seen(e, on) { if (!e) return; if (on) e.style.removeProperty('display'); else e.style.setProperty('display', 'none', 'important'); }
+  /* Ce qu'on voit d'un vendeur (façon courte) : connu = son nom en gras, sinon son nom et son téléphone à écrire ; sa quantité seulement quand ils sont plusieurs (many) ; le reste avec « Changer ». */
+  function vLook(r, many) {
+    if (!r.dataset.s) return; var $ = function (k) { return r.querySelector('[data-' + k + ']'); }, F = function (k) { return $(k).closest('.field'); }, op = !!r.dataset.op, ok = !!r.dataset.key && !op, b = $('op');
+    $('vn').textContent = $('n').value; seen($('vn'), ok); seen(F('n'), !ok); seen($('sg'), !ok); seen($('ok'), !ok); seen(F('t'), !ok);
+    seen(F('q'), op || many); seen($('vi'), !op); seen(F('c'), op); seen($('gl'), op); seen($('cm'), op);
+    if (b && !b.dataset.w) { b.dataset.w = 1; b.onclick = function () { if (r.dataset.op) delete r.dataset.op; else r.dataset.op = 1; b.textContent = r.dataset.op ? 'C\'est bon' : 'Changer'; r.dispatchEvent(new Event('change', { bubbles: true })); }; }
   }
   /* Commission prévue sous chaque vendeur (le propriétaire, 18/12/2026 : « il ne calcule pas sa commission ») : quantité × commission par unité,
      écrite tout de suite ; la vraie commission se compte à chaque vente (sur ce qu'il vend vraiment). Rend le total prévu. */
@@ -471,6 +500,7 @@
     var a = A(), esc = a.esc, t = 0;
     [].forEach.call(box.querySelectorAll('[data-vr]'), function (r) {
       var q = num(r.querySelector('[data-q]').value), c = num(r.querySelector('[data-c]').value), g = r.querySelector('[data-g]').checked, d = r.querySelector('[data-cm]'); if (!d) return;
+      var qu = r.querySelector('[data-qu]'); if (qu) qu.textContent = un(L, q || 2); var vi = r.querySelector('[data-vi]'); if (vi) vi.innerHTML = [q ? '<b>' + esc(qn(L, q)) + '</b>' : '', c ? (g ? 'il garde ' : 'sa commission, payée à part : ') + a.fmt(c) + ' F par ' + esc(un(L, 1)) + (q ? ' (' + a.fmt(Math.round(q * c)) + ' F)' : '') : 'pas de commission'].filter(Boolean).join(' · ');
       if (!c) { d.innerHTML = 'Pas de commission pour ce vendeur.'; return; }
       var m = Math.round(q * c); t += m;
       d.innerHTML = 'Sa commission : <b>' + a.fmt(c) + ' F</b> par ' + esc(un(L, 1)) + ' vendu' + (q ? ', soit <b>' + a.fmt(m) + ' F</b> s\'il vend les ' + a.qty(q) + ' ' + esc(un(L, q)) : '') + '. ' +
@@ -528,116 +558,160 @@
     return out;
   }
 
-  /* « Nouveau chargement » : produit, quantité, jour, destination, culture, frais, vendeurs. Les frais et la commission reprennent ceux du dernier chargement. */
+  /* « Nouveau chargement », refait plus simple (le propriétaire, 29/12/2026, photos de la fiche : « il faut faire en sorte que le remplissage soit simple », « on a tout vendu, je ne sais pas ce qu'il dit, « c'est manqué » »,
+     puis « ne change pas les données qu'on doit mettre, il doit juste être simple », v1024). Les mêmes données qu'avant, toutes gardées :
+     1) en haut, ce qui change à chaque fois : produit, quantité, destination (celle d'avant est déjà écrite), vendeur (on touche son nom : il reçoit tout) ; 2) les frais du dernier chargement de ce produit, montrés
+     ligne par ligne, avec une seule question : qui les paie ; 3) les sacs qui ne sont pas en stock viennent du champ : leur récolte se note toute seule (même règle que la caisse et l'assistant, v920-921) ;
+     4) le reste (jour, récolte plus grande, champ, lieu du stock, culture, chargement déjà vendu) est dans « Plus de détails », déjà rempli. Ne pas remettre ces cases en haut, ni « il en manque ». */
   function newSheet() {
     var a = A(), esc = a.esc, CL = window.SU_CLIENTS;
     if (!PRODS.length) return a.toast('Les produits de Saloum Agro ne sont pas encore chargés. Réessayez dans un instant.');
     var L0 = lastLot(), pid0 = L0 && PRODS.some(function (p) { return p.id === L0.pid; }) ? L0.pid : PRODS[0].id;
     var dests = []; (LOTS || []).forEach(function (L) { if (L.dest && dests.indexOf(L.dest) < 0) dests.push(L.dest); });
-    a.sheet('<h2>Nouveau chargement</h2><div class="muted small">Une partie ou toute la récolte qui part chez un ou plusieurs vendeurs.</div>' +
-      '<label class="choice" style="margin:8px 0"><input type="checkbox" id="lOld"><b>Chargement déjà vendu</b><span class="small muted"> : ses ventes et ses dépenses sont déjà dans le logiciel. Rien n\'est refait : vous les reliez ensuite au chargement.</span></label>' +
+    var CH = []; CULTS.forEach(function (x) { if (x.champName && CH.indexOf(x.champName) < 0) CH.push(x.champName); }); (LOTS || []).forEach(function (L) { (L.rec || []).forEach(function (x) { if (x.champ && CH.indexOf(x.champ) < 0) CH.push(x.champ); }); });
+    a.sheet('<h2>Nouveau chargement</h2>' +
       '<label class="field"><span>Produit</span><select class="input" id="lP">' + PRODS.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === pid0 ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field"><span>Quantité (<span id="lU"></span>)</span><input class="input" id="lQ" type="number" inputmode="decimal" placeholder="30"></label>' +
-      '<div id="lSk" hidden><label class="field"><span>Sort du stock de</span><select class="input" id="lSi"></select></label><div class="small" id="lSt" style="margin:-2px 0 8px"></div>' +
-      '<label class="field"><span id="lRqL">Récoltés pour ce chargement</span><input class="input" id="lRq" type="number" inputmode="decimal" placeholder="s\'ils viennent du champ"></label>' +
-      '<div id="lRw" hidden><label class="field"><span>Champ de la récolte</span><input class="input" id="lRc" placeholder="Champ de Ngayen Daour 1…"></label><div class="chips" id="lRcc"></div>' +
-      '<label class="field"><span>Qualité (facultatif)</span><select class="input" id="lRk"><option value="">—</option><option>Extra</option><option>Catégorie I</option><option>Catégorie II</option></select></label></div></div>' +
+      '<label class="field"><span>Quantité</span>' + uCase('<input class="input" id="lQ" type="number" inputmode="decimal" placeholder="Combien ?">', '<select id="lQu" aria-label="Unité"></select>') + '</label>' +
+      '<div class="small" id="lSt" style="margin:-2px 0 8px;color:var(--vert)" hidden></div>' +
+      '<label class="field"><span>Destination</span>' + uCase('<input class="input" id="lT" placeholder="Kaolack, Dakar, Bamako…">', pickIn('lTs', dests)) + '</label>' +
+      '<div class="card-h" style="margin-top:10px"><span>Vendeur</span></div><div class="small muted" id="lVh"></div><div class="chips" id="lVk"></div><div id="lV"></div>' +
+      '<button type="button" class="btn ghost" id="lVa">+ Un autre vendeur</button>' +
+      '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div id="lFl"></div>' +
+      '<div id="lFx" hidden><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
+      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span>' + uCase('<input class="input" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant">', '<select id="lM' + f[0] + '" aria-label="Unité"></select>') + '' + uCase('<input class="input" type="number" inputmode="decimal" id="lN' + f[0] + '" placeholder="Nombre">', '<i></i>').replace('class="u-in"', 'class="u-in" style="margin-top:4px;display:none"') + '<select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') + '</div><button type="button" class="btn ghost" id="lFb">Changer les frais</button>' +
+      '<div class="field" id="lQw" style="margin-top:12px" hidden><span>Qui paie ces frais ?</span><div class="roles" id="lQui"></div></div>' +
+      '<div class="field lot-pay" id="lPw" hidden><span>Vous les payez en</span>' + radios('lPm', '') + '</div></div>' +
+      '<details id="lPl" class="lot-plus"><summary><b>Plus de détails</b> <span class="small muted" id="lPs"></span></summary>' +
       '<label class="field"><span>Jour du départ</span><input class="input" id="lD" type="date" value="' + day() + '"></label>' +
-      '<label class="field"><span>Destination</span><input class="input" id="lT" placeholder="Kaolack, Dakar, Bamako…"></label>' +
-      (dests.length ? '<div class="chips" id="lTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
+      '<div id="lSk" hidden><label class="field"><span>Récoltés ce jour</span>' + uCase('<input class="input" id="lRq" type="number" inputmode="decimal" placeholder="tout seul">', '<i id="lRqu"></i>') + '</label>' +
+      '<label class="field"><span>Champ de la récolte</span>' + uCase('<input class="input" id="lRc" placeholder="Champ de Ngayen Daour 1…">', pickIn('lRcs', CH)) + '</label>' +
+      '<label class="field"><span>Sort du stock de</span><select class="input" id="lSi"></select></label></div>' +
       (CULTS.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="lC"><option value="">Aucune</option>' + CULTS.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
-      '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
-      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto"></select></div><input class="input" type="number" inputmode="decimal" id="lN' + f[0] + '" placeholder="Nombre de personnes" style="margin-top:4px;display:none"><select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') +
-      '<div class="field"><span>Frais payés par nous en</span>' + radios('lPm', 'especes') + '</div></div>' +
-      '<div class="card-h" style="margin-top:10px"><span>Vendeurs</span></div><div class="small muted" id="lVh">Vous pouvez aussi en ajouter plus tard.</div><div id="lV"></div>' +
-      '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button>' +
-      '<div class="small" id="lS" style="margin-top:8px"></div><div class="small" id="lE" style="color:var(--rouge)" hidden></div><button class="btn full" id="lGo">Enregistrer le chargement</button>', function (el, close) {
+      '<label class="choice" style="margin:8px 0"><input type="checkbox" id="lOld"><div><b>Chargement déjà vendu</b><div class="small muted">Ses ventes et ses dépenses sont déjà dans le logiciel : rien n\'est refait, vous les reliez ensuite.</div></div></label></details>' +
+      '<div class="note small" id="lS" style="margin-top:10px" hidden></div><div class="small" id="lE" style="color:var(--rouge);margin:6px 0" hidden></div><button class="btn full" id="lGo">Enregistrer le chargement</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, P = function () { return fnd(PRODS, function (p) { return p.id === $('lP').value; }) || PRODS[0]; };
-      var err = function (t) { $('lE').textContent = t; $('lE').hidden = !t; };
+      var qv = function () { var p = P(); return r3(num($('lQ').value) * (uF({ unit: p.unit, sacKg: p.sacKg }, $('lQu').value) || 1)); };
+      var err = function (t) { $('lE').textContent = t; $('lE').hidden = !t; }, old = function () { return $('lOld').checked; }, qui = '', K = known();
+      var rows = function () { return [].slice.call(el.querySelectorAll('[data-vr]')); }, nOf = function (r, i) { return r.querySelector('[data-n]').value.replace(/\s+/g, ' ').trim() || ('Vendeur ' + ((i || 0) + 1)); };
+      var hand = {}; /* ce que la personne a choisi elle-même : plus jamais changé tout seul */
       var fill = function () {
-        var p = P(), L = lastLot(p.id) || L0 || {}, fr = L.fr || {};
-        $('lU').textContent = un({ unit: p.unit, sacKg: p.sacKg }, 2);
-        var SS = window.SU_STOCK, sl = ((SS && SS.SITES) || []).slice(); Object.keys(p.stock || {}).forEach(function (k) { if (sl.indexOf(k) < 0) sl.push(k); }); sl.sort(function (x, y) { return (+((p.stock || {})[y]) || 0) - (+((p.stock || {})[x]) || 0); });
-        $('lSi').innerHTML = sl.map(function (k) { var v = +((p.stock || {})[k]) || 0; return '<option value="' + esc(k) + '">' + esc(k) + (v ? ' (' + esc(qn({ unit: p.unit, sacKg: p.sacKg }, v)) + ')' : '') + '</option>'; }).join('');
-        $('lRqL').textContent = 'Récoltés pour ce chargement (' + un({ unit: p.unit, sacKg: p.sacKg }, 2) + ')';
-        /* Toutes les unités du logiciel (v910) : par sac (tout le chargement), par kg, par tonne, par caisse, litre…, par personne, ou en tout. */
-        var Lp = { unit: p.unit, sacKg: p.sacKg }, OU = uFr(Lp).filter(function (k) { return k !== bU(Lp); });
+        var p = P(), L = lastLot(p.id) || {}, fr = L.fr || {}, U = { unit: p.unit, sacKg: p.sacKg };
+        /* sacs, ou kg et tonnes quand le poids d'un sac est connu : toujours enregistré dans l'unité du produit. */
+        var qs = uSell(U).filter(function (k) { return uF(U, k) > 0; }); $('lQu').innerHTML = qs.map(function (k) { return '<option value="' + esc(k) + '">' + esc(uLab(k, 2)) + '</option>'; }).join(''); $('lQu').disabled = qs.length < 2;
+        var SS = window.SU_STOCK, sl = ((SS && SS.SITES) || []).slice(); Object.keys(p.stock || {}).concat([(L.stk || {}).site, ((L.rec || [])[0] || {}).site]).forEach(function (k) { if (k && sl.indexOf(k) < 0) sl.push(k); }); sl.sort(function (x, y) { return (+((p.stock || {})[y]) || 0) - (+((p.stock || {})[x]) || 0); });
+        $('lSi').innerHTML = sl.map(function (k) { var v = +((p.stock || {})[k]) || 0; return '<option value="' + esc(k) + '">' + esc(k) + (v ? ' (' + esc(qn(U, v)) + ')' : '') + '</option>'; }).join(''); hand.site = 0;
+        $('lRqu').textContent = un(U, 2);
+        if (!hand.dest) $('lT').value = L.dest || '';
+        if (!hand.champ) $('lRc').value = ((L.rec || [])[0] || {}).champ || (fnd(CULTS, function (x) { return x.pid === p.id && x.champName; }) || {}).champName || CH[0] || '';
+        /* Toutes les unités du logiciel (v910) : par sac (tout le chargement), par kg, par tonne, par caisse, litre…, par personne, ou en tout. Repris du dernier chargement de ce produit seulement. */
+        var OU = uFr(U).filter(function (k) { return k !== bU(U); });
         FR.forEach(function (f) {
           var o = fr[f[0]] || {}, sel = $('lM' + f[0]), N = $('lN' + f[0]), ks = f[0] === 'recolteurs' ? ['p', 't'] : ['u'].concat(OU, ['t']);
-          sel.innerHTML = ks.map(function (k) { return '<option value="' + esc(k) + '">' + esc(k === 'u' ? 'par ' + un(Lp, 1) : k === 't' ? 'en tout' : 'par ' + uLab(k, 1)) + '</option>'; }).join('');
+          sel.innerHTML = ks.map(function (k) { return '<option value="' + esc(k) + '">' + esc(k === 'u' ? 'par ' + un(U, 1) : k === 't' ? 'en tout' : 'par ' + uLab(k, 1)) + '</option>'; }).join('');
           $('lF' + f[0]).value = o.m || ''; var u0 = o.u || f[2] || 'u';
           if (f[0] === 'recolteurs' && u0 !== 'p' && u0 !== 't') { u0 = 't'; $('lF' + f[0]).value = ''; }
-          if (u0 === bU(Lp)) u0 = 'u'; if (ks.indexOf(u0) < 0) u0 = ks[0];
+          if (u0 === bU(U)) u0 = 'u'; if (ks.indexOf(u0) < 0) u0 = ks[0];
           sel.value = u0; N.dataset.u = u0; N.value = o.n || '';
         });
         sumUp();
       };
-      /* « Payé par » de chaque frais (le propriétaire, 18/12/2026 : le vendeur paie parfois les frais lui-même avec l'argent des ventes) : nous, ou un des vendeurs de la fenêtre. */
+      /* D'où partent les sacs : le lieu du dernier chargement, sauf si un autre lieu a assez de stock ; ce qui manque vient du champ. */
+      var stk = function () {
+        var p = P(), q = qv(), st = p.stock || {}, L = lastLot(p.id) || {}, has = function (k) { return k && [].some.call($('lSi').options, function (o) { return o.value === k; }); };
+        if (!hand.site) { var top = ($('lSi').options[0] || {}).value || '', s0 = [(L.stk || {}).site, ((L.rec || [])[0] || {}).site, (+st[top] || 0) > 0 ? top : '', 'Ngayen Daour', top].filter(has)[0] || top; if ((+st[s0] || 0) < q && (+st[top] || 0) >= q) s0 = top; if (s0) $('lSi').value = s0; }
+        var site = $('lSi').value, have = r3(+st[site] || 0), miss = Math.max(0, r3(q - have)), w = r3(num($('lRq').value));
+        return { on: STK === true && !old(), p: p, U: { unit: p.unit, sacKg: p.sacKg }, q: q, site: site, have: have, miss: miss, typed: w, hq: w > 0 ? w : p.own ? miss : 0, champ: $('lRc').value.replace(/\s+/g, ' ').trim() || site };
+      };
+      var stkUp = function () {
+        var o = stk(), t = ''; $('lSk').hidden = !o.on;
+        if (o.on && o.q > 0) t = !(o.hq > 0) ? (o.miss > 0 ? '' : 'Ils sortent du stock de ' + o.site + ' : il y restera ' + qn(o.U, r3(o.have - o.q)) + '.') : (o.have > 0 && !o.typed ? qn(o.U, o.have) + ' du stock, ' + qn(o.U, o.hq) + ' du champ : noté tout seul' : 'Récolte de ' + qn(o.U, o.hq) + ' notée toute seule') + ' (' + o.champ + ').' + (r3(o.have + o.hq - o.q) > 0 ? ' Il restera ' + qn(o.U, r3(o.have + o.hq - o.q)) + ' à ' + o.site + '.' : '');
+        var uq = $('lQu').value, n0 = num($('lQ').value); t = (n0 > 0 && uq && uq !== bU(o.U) ? a.qty(n0) + ' ' + uLab(uq, n0) + ' = ' + qn(o.U, o.q) + '. ' : '') + (t ? '✔ ' + t : '');
+        $('lSt').textContent = t; $('lSt').hidden = !t;
+        $('lPs').textContent = '(' + ($('lD').value === day() ? 'aujourd\'hui' : frD($('lD').value)) + (old() ? ', déjà vendu' : o.on ? ', ' + o.champ : '') + ')';
+      };
+      /* Un seul vendeur reçoit tout ; à plusieurs, on écrit la part de chacun et le dernier reçoit le reste. */
+      var qUp = function () {
+        var R = rows(), q = qv(), au = R.filter(function (r) { return !r.dataset.hq; }), fx = R.reduce(function (t, r) { return t + (r.dataset.hq ? num(r.querySelector('[data-q]').value) : 0); }, 0);
+        au.forEach(function (r) { r.querySelector('[data-q]').value = au.length === 1 && q - fx > 0 ? r3(q - fx) : ''; });
+        R.forEach(function (r) { vLook(r, R.length > 1 || !!r.dataset.hq); });
+        $('lVh').textContent = R.length ? '' : old() ? 'Chaque vendeur et combien il a reçu. Ce qu\'il a déjà vendu se relie ensuite.' : K.length ? 'Touchez son nom : il reçoit tout le chargement.' : 'Vous pouvez aussi l\'ajouter plus tard.'; seen($('lVh'), !R.length);
+      };
+      var who1 = function () { return rows().length ? qui : 'nous'; }; /* sans vendeur, c'est nous : pas de question */
+      /* Qui paie : une seule question pour tous les frais ; « Changer les frais » permet de choisir frais par frais. */
       var pwUp = function () {
-        var vs = [].map.call(el.querySelectorAll('[data-vr]'), function (r, i) { return { tk: r.dataset.tk, n: r.querySelector('[data-n]').value.replace(/\s+/g, ' ').trim() || ('Vendeur ' + (i + 1)) }; }).filter(function (x) { return x.tk; });
-        var sig = vs.map(function (x) { return x.tk + ':' + x.n; }).join('|');
+        var vs = rows().map(function (r, i) { return { tk: r.dataset.tk, n: nOf(r, i) }; }), sig = vs.map(function (x) { return x.tk + ':' + x.n; }).join('|');
+        if ($('lQui').dataset.sig !== sig) {
+          if (qui && qui !== 'nous' && !vs.some(function (x) { return x.tk === qui; })) qui = '';
+          $('lQui').dataset.sig = sig;
+          $('lQui').innerHTML = vs.map(function (x) { return [x.tk, x.n + ', avec l\'argent des ventes']; }).concat([['nous', 'Nous (l\'argent sort de notre caisse)']]).map(function (o) { return '<label class="choice"><input type="radio" name="lQui" value="' + esc(o[0]) + '"' + (qui === o[0] ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>'; }).join('');
+        }
         FR.forEach(function (f) {
           var w = $('lW' + f[0]); w.hidden = old() || !vs.length || !(num($('lF' + f[0]).value) > 0); if (w.dataset.sig === sig) return;
-          var cur = w.value; w.innerHTML = '<option value="">Payé par nous (sort de notre caisse)</option>' + vs.map(function (x) { return '<option value="' + esc(x.tk) + '">Payé par ' + esc(x.n) + ' (avec l\'argent des ventes)</option>'; }).join('');
+          var cur = w.value; w.innerHTML = '<option value="">Payé par nous</option>' + vs.map(function (x) { return '<option value="' + esc(x.tk) + '">Payé par ' + esc(x.n) + ' (avec l\'argent des ventes)</option>'; }).join('');
           w.value = vs.some(function (x) { return x.tk === cur; }) ? cur : ''; w.dataset.sig = sig;
         });
       };
-      /* Le stock du lieu choisi, ce qui manque, la récolte notée au chargement et son champ. */
-      var CH = []; CULTS.forEach(function (x) { if (x.champName && CH.indexOf(x.champName) < 0) CH.push(x.champName); }); (LOTS || []).forEach(function (L) { (L.rec || []).forEach(function (x) { if (x.champ && CH.indexOf(x.champ) < 0) CH.push(x.champ); }); });
-      $('lRcc').innerHTML = CH.slice(0, 8).map(function (c) { return '<button type="button" class="chip" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
-      $('lRcc').onclick = function (e) { var b = e.target.closest('[data-c]'); if (b) $('lRc').value = b.dataset.c; };
-      var stkUp = function () {
-        var on = STK === true && !old(); $('lSk').hidden = !on; if (!on) return;
-        var p = P(), U = { unit: p.unit, sacKg: p.sacKg }, q = num($('lQ').value), site = $('lSi').value, have = +((p.stock || {})[site]) || 0, hq = num($('lRq').value), miss = r3(q - have);
-        var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null; if (cu && cu.champName && !$('lRc').value) $('lRc').value = cu.champName;
-        $('lRw').hidden = !(hq > 0) && !(miss > 0);
-        $('lSt').innerHTML = 'En stock à ' + esc(site) + ' : <b>' + esc(qn(U, have)) + '</b>. ' + (!(q > 0) ? 'Le chargement sortira ses sacs de ce stock.' : miss > 0 && hq < miss - 1e-6 ? '<span style="color:var(--rouge)">Il en manque ' + esc(qn(U, miss)) + ' : écrivez les sacs récoltés pour ce chargement (au moins ' + a.qty(miss) + '), avec leur champ.</span>' : 'Le chargement sort ' + esc(qn(U, q)) + ' du stock' + (hq > 0 ? ', après la récolte de ' + esc(qn(U, hq)) + ' notée dans Notre production' : '') + ' : il restera ' + esc(qn(U, r3(have + hq - q))) + '.');
+      /* Les frais écrits, un par un : { f, m, u, by, n, x (montant), pv (le vendeur qui paie) } */
+      var frs = function () {
+        var q = qv(); return old() ? [] : FR.map(function (f) {
+          var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, by = u !== 'u' && u !== 't', n = by ? (u === 'p' ? Math.round(num($('lN' + f[0]).value)) : r3(num($('lN' + f[0]).value))) : 0, w = $('lW' + f[0]);
+          return { f: f, m: m, u: u, by: by, n: n, x: Math.round(u === 'u' ? m * q : by ? m * n : m), pv: !w.hidden && w.value ? w.value : '' };
+        }).filter(function (o) { return o.m > 0; });
       };
       var sumUp = function () {
-        pwUp(); stkUp();
-        var q = num($('lQ').value), t = 0, tv = {}, tvs = 0; FR.forEach(function (f) {
-          var m = num($('lF' + f[0]).value), sel = $('lM' + f[0]).value, nP = $('lN' + f[0]), byN = sel !== 'u' && sel !== 't', w = $('lW' + f[0]);
-          if (nP.dataset.u !== sel) { nP.dataset.u = sel; nP.value = ''; }
-          nP.style.display = byN ? '' : 'none'; nP.placeholder = 'Nombre de ' + uLab(sel, 2); $('lF' + f[0]).placeholder = mPh(sel, P());
-          var x = sel === 'u' ? m * q : byN ? m * num(nP.value) : m; t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
-        var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
-        var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = tvs = 0;
-        [].forEach.call(el.querySelectorAll('[data-vr]'), function (r) { var d = r.querySelector('[data-fv]'), x = Math.round(tv[r.dataset.tk] || 0); if (!d) return; d.hidden = !x || old(); d.innerHTML = x ? 'Frais à sa charge : <b>' + a.fmt(x) + ' F</b> : il les paie avec l\'argent des ventes et vous remet le reste.' : ''; });
-        $('lS').innerHTML = [t ? 'Frais : <b>' + a.fmt(t) + ' F</b>' + (tvs ? ' (dont ' + a.fmt(tvs) + ' F payés par ' + (Object.keys(tv).length > 1 ? 'les vendeurs' : 'le vendeur') + ')' : '') : '', cm ? 'commissions prévues : <b>' + a.fmt(cm) + ' F</b>' : '', q && vq ? 'donnés aux vendeurs : ' + a.qty(r3(vq)) + ' sur ' + a.qty(q) + (vq > q ? ' <b style="color:var(--rouge)">(trop)</b>' : '') : ''].filter(Boolean).join(' · ');
+        qUp(); pwUp(); stkUp();
+        var p = P(), U = { unit: p.unit, sacKg: p.sacKg }, q = qv(), R = rows(), wq = who1(), QP = wq === 'nous' ? '' : wq;
+        FR.forEach(function (f) { var sel = $('lM' + f[0]).value, nP = $('lN' + f[0]); if (nP.dataset.u !== sel) { nP.dataset.u = sel; nP.value = ''; } nP.parentNode.style.display = sel !== 'u' && sel !== 't' ? '' : 'none'; nP.nextSibling.textContent = uLab(sel, 2); nP.setAttribute('aria-label', 'Nombre de ' + uLab(sel, 2)); $('lF' + f[0]).placeholder = mPh(sel, p); });
+        var l = frs(), t = l.reduce(function (s, o) { return s + o.x; }, 0), who = function (k) { var i = -1, r = fnd(R, function (x) { i++; return x.dataset.tk === k; }); return r ? nOf(r, i) : ''; }, tv = {};
+        $('lFl').innerHTML = l.length ? l.map(function (o) {
+          var how = o.u === 'u' ? (q ? a.qty(q) + ' × ' : '') + a.fmt(o.m) + ' F' + (q ? '' : ' par ' + un(U, 1)) : o.by ? (o.n ? a.qty(o.n) + ' ' + uLab(o.u, o.n) + ' × ' : '') + a.fmt(o.m) + ' F' : 'en tout';
+          return '<div class="row small" style="justify-content:space-between;gap:10px;padding:5px 0;border-bottom:0.5px solid var(--border,#ddd)"><span>' + esc(o.f[1]) + ' <span class="muted">' + esc(how) + (wq && o.pv !== QP ? ' · payé par ' + esc(o.pv ? who(o.pv) : 'nous') : '') + '</span></span><b style="white-space:nowrap">' + (o.x ? a.fmt(o.x) + ' F' : '…') + '</b></div>';
+        }).join('') + (q ? '<div class="row" style="justify-content:space-between;padding:6px 0 8px"><b>Total des frais</b><b>' + a.fmt(t) + ' F</b></div>' : '<div style="height:8px"></div>') : '<div class="small muted" style="margin-bottom:8px">Aucun frais pour l\'instant.</div>';
+        if ($('lFx').hidden) $('lFb').textContent = l.length ? 'Changer les frais' : '+ Ajouter les frais';
+        $('lQw').hidden = !l.length || !R.length; $('lPw').hidden = !(l.length && wq && l.some(function (o) { return !o.pv; }));
+        l.forEach(function (o) { if (o.pv && o.x) tv[o.pv] = (tv[o.pv] || 0) + o.x; }); comUp(el, U, old());
+        R.forEach(function (r) { var d = r.querySelector('[data-fv]'), x = tv[r.dataset.tk] || 0; d.hidden = !x; d.innerHTML = x ? 'Frais à sa charge : <b>' + a.fmt(x) + ' F</b>, retirés de l\'argent qu\'il vous remettra.' : ''; });
+        var vq = r3(R.reduce(function (s, r) { return s + num(r.querySelector('[data-q]').value); }, 0)), de = $('lT').value.trim();
+        $('lS').hidden = !(q > 0); $('lS').innerHTML = '<div><b>' + esc(qn(U, q)) + ' de ' + esc(p.name) + '</b>' + (de ? ' pour <b>' + esc(de) + '</b>' : '') + (R.length ? ', chez ' + esc(R.map(nOf).join(' et ')) : '') + '.' + (l.length ? ' Frais : <b>' + a.fmt(t) + ' F</b>' + '.' : '') + (vq > q + 1e-6 ? ' <b style="color:var(--rouge)">Trop donné : ' + esc(a.qty(vq)) + ' sur ' + esc(a.qty(q)) + '.</b>' : R.length && vq < q - 1e-6 && R.every(function (r) { return r.dataset.hq; }) ? ' Pas encore donnés : ' + esc(qn(U, r3(q - vq))) + '.' : '') + '</div>';
       };
-      var addV = function (V) { var d = document.createElement('div'); d.innerHTML = vRow(V); d.firstChild.dataset.tk = uid(); $('lV').appendChild(d.firstChild); };
-      vWire($('lV')); var K = known(); $('lVk').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">+ ' + esc(V.name) + '</button>'; }).join('');
-      $('lVk').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; addV(K[+b.dataset.k]); b.remove(); sumUp(); };
-      $('lVa').onclick = function () { var V = known()[0]; addV({ com: V ? V.com : 1000 }); };
-      $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); sumUp(); } };
-      el.addEventListener('input', sumUp); el.addEventListener('change', sumUp); $('lP').onchange = fill;
-      var old = function () { return $('lOld').checked; };
-      $('lOld').onchange = function () { $('lOW').hidden = old(); $('lVh').textContent = old() ? 'Chaque vendeur et combien il a reçu. Ce qu\'il a déjà vendu se relie ensuite (ses factures) : ce qui lui reste se calcule tout seul.' : 'Vous pouvez aussi en ajouter plus tard.'; $('lD').closest('.field').querySelector('span').textContent = old() ? 'Jour du départ (même ancien)' : 'Jour du départ'; sumUp(); };
-      if ($('lTc')) $('lTc').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) $('lT').value = b.dataset.d; };
+      var kUp = function () { var on = rows().map(function (r) { return r.dataset.key || nOf(r); }); $('lVk').innerHTML = K.slice(0, 10).map(function (V, i) { return on.indexOf(V.key || V.name) >= 0 ? '' : '<button type="button" class="chip" data-k="' + i + '">+ ' + esc(V.name) + '</button>'; }).join(''); seen($('lVk'), !!$('lVk').innerHTML); };
+      var addV = function (V) { var d = document.createElement('div'); d.innerHTML = vRow(V, 1); d.firstChild.dataset.tk = uid(); $('lV').appendChild(d.firstChild); kUp(); sumUp(); };
+      vWire($('lV')); kUp();
+      [['lTs', 'lT', 'dest'], ['lRcs', 'lRc', 'champ']].forEach(function (x) { var S = $(x[0]); if (S) S.onchange = function (e) { e.stopPropagation(); if (!S.value) return; $(x[1]).value = S.value; S.value = ''; hand[x[2]] = 1; err(''); sumUp(); }; });
+      $('lVk').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) addV(K[+b.dataset.k]); };
+      $('lVa').onclick = function () { addV({ com: K[0] ? K[0].com : 1000 }); };
+      $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); kUp(); sumUp(); } else if (e.target.closest('[data-pick]')) setTimeout(function () { kUp(); sumUp(); }, 0); };
+      $('lFb').onclick = function () { $('lFx').hidden = !$('lFx').hidden; $('lFb').textContent = 'C\'est bon'; sumUp(); };
+      el.addEventListener('input', function (e) {
+        var t = e.target, r = t.closest('[data-vr]'); if (r && t.hasAttribute('data-q')) { if (t.value) r.dataset.hq = 1; else delete r.dataset.hq; }
+        if (t.id === 'lT') hand.dest = 1; if (t.id === 'lRc') hand.champ = 1; err(''); sumUp();
+      });
+      el.addEventListener('change', function (e) {
+        var t = e.target; err(''); if (t.id === 'lSi') hand.site = 1; if (t.id === 'lP') return fill();
+        if (t.id === 'lC' && !hand.champ) { var cu = fnd(CULTS, function (x) { return x.id === t.value; }); if (cu && cu.champName) $('lRc').value = cu.champName; }
+        if (t.name === 'lQui') { qui = t.value; FR.forEach(function (f) { $('lW' + f[0]).value = qui === 'nous' ? '' : qui; }); }
+        if (t.id === 'lOld') { $('lOW').hidden = old(); $('lD').closest('.field').querySelector('span').textContent = old() ? 'Jour du départ (même ancien)' : 'Jour du départ'; }
+        sumUp();
+      });
       fill();
       $('lGo').onclick = function () {
-        var p = P(), q = r3(num($('lQ').value)), dest = $('lT').value.replace(/\s+/g, ' ').trim(), dk = $('lD').value || day(); err('');
+        var p = P(), q = qv(), dest = $('lT').value.replace(/\s+/g, ' ').trim(), dk = $('lD').value || day(); err('');
         if (!(q > 0)) return err('Écrivez la quantité.');
         if (!dest) return err('Écrivez la destination.');
         var vend = readV(el, err); if (!vend) return;
         var vq = vend.reduce(function (t, v) { return t + v.q; }, 0); if (vq > q + 1e-6) return err('Les vendeurs reçoivent ' + a.qty(r3(vq)) + ', plus que les ' + a.qty(q) + ' du chargement.');
-        var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null, mode = (el.querySelector('input[name=lPm]:checked') || {}).value || 'especes';
-        var fr = {}, frais = [];
-        var badPv = '', badN = '';
-        if (!old()) FR.forEach(function (f) {
-          var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, w = $('lW' + f[0]), pv = !w.hidden && w.value ? w.value : ''; if (!(m > 0)) return;
-          var byN = u !== 'u' && u !== 't', np = byN ? (u === 'p' ? Math.round(num($('lN' + f[0]).value)) : r3(num($('lN' + f[0]).value))) : 0;
-          if (byN && !(np > 0)) { badN = badN || 'le nombre de ' + uLab(u, 2) + ' pour « ' + f[1] + ' »'; return; }
-          if (pv && !vend.some(function (V) { return V.id === pv; })) badPv = badPv || f[1];
-          fr[f[0]] = byN ? { m: m, u: u, n: np } : { m: m, u: u };
-          frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : byN ? Math.round(m * np) : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : byN ? a.qty(np) + ' ' + uLab(u, np) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk, pv: pv });
+        var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null, l = frs(), fr = {}, frais = [], mode = (el.querySelector('input[name=lPm]:checked') || {}).value || '';
+        var bn = fnd(l, function (o) { return o.by && !(o.n > 0); }); if (bn) { $('lFx').hidden = false; $('lFb').textContent = 'C\'est bon'; return err('Écrivez le nombre de ' + uLab(bn.u, 2) + ' pour « ' + bn.f[1] + ' ».'); }
+        if (l.length && !who1()) return err('Touchez qui paie les frais.');
+        if (!$('lPw').hidden && !mode) return err('Touchez comment vous payez les frais : Espèces, Wave…');
+        var bp = fnd(l, function (o) { return o.pv && !vend.some(function (V) { return V.id === o.pv; }); }); if (bp) return err('Le vendeur qui paie « ' + bp.f[1] + ' » n\'est pas rempli.');
+        l.forEach(function (o) {
+          fr[o.f[0]] = o.by ? { m: o.m, u: o.u, n: o.n } : { m: o.m, u: o.u };
+          frais.push({ k: o.f[0], m: o.x, txt: o.u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(o.m) + ' F' : o.by ? a.qty(o.n) + ' ' + uLab(o.u, o.n) + ' × ' + a.fmt(o.m) + ' F' : 'en tout', d: dk, pv: o.pv });
         });
-        if (badN) return err('Écrivez ' + badN + '.');
-        if (badPv) return err('Le vendeur qui paie « ' + badPv + ' » n\'est pas rempli.');
-        var stkOn = STK === true && !old(), sSite = stkOn ? $('lSi').value : '', sHave = stkOn ? +((p.stock || {})[sSite]) || 0 : 0, hq = stkOn ? r3(num($('lRq').value)) : 0, hc = stkOn ? $('lRc').value.replace(/\s+/g, ' ').trim() : '', hk = stkOn ? $('lRk').value : '';
-        if (stkOn && !sSite) return err('Choisissez le lieu d\'où partent les sacs.');
-        if (stkOn && sHave + hq < q - 1e-6) return err('Il n\'y a que ' + qn(p, sHave) + ' en stock à ' + sSite + ' : écrivez les sacs récoltés pour ce chargement (au moins ' + a.qty(r3(q - sHave)) + '), avec leur champ.');
-        if (stkOn && hq > 0 && !hc) return err('Écrivez le champ d\'où vient la récolte.');
+        var o = stk(), stkOn = o.on, sSite = o.site, hq = stkOn ? o.hq : 0, hc = o.champ;
+        if (stkOn && !sSite) { $('lPl').open = true; return err('Choisissez le lieu d\'où partent les sacs.'); }
+        if (stkOn && hq < o.miss - 1e-6) { $('lPl').open = true; return err(o.typed ? 'Vous avez écrit ' + qn(p, o.typed) + ' récoltés, mais le chargement en prend ' + a.qty(q) + ' : corrigez ou effacez la case « Récoltés ce jour ».' : 'Il n\'y a que ' + qn(p, o.have) + ' en stock à ' + sSite + '. Si le reste vient de votre champ, écrivez-le dans « Récoltés ce jour ».'); }
         /* Jamais de doublon : le même produit, la même destination, le même jour et la même quantité. */
         if (a.dupGate(this, function () { return Promise.resolve((LOTS || []).filter(function (L) { return L.pid === p.id && L.day === dk && +L.q === q && String(L.dest || '').toLowerCase() === dest.toLowerCase(); }).map(function (L) { return 'Chargement du ' + frD(L.day) + ' : ' + qn(L, L.q) + ' de ' + (L.pname || '') + ' pour ' + L.dest; })); }, 'chargement')) return;
         var b = this; b.disabled = true;
@@ -645,18 +719,18 @@
         if (old()) doc.old = true; if (p.sacKg) doc.sacKg = +p.sacKg; if (cu) { doc.culture = cu.id; doc.cultureName = [cu.cropL, cu.variety].filter(Boolean).join(' · ') + (cu.champName ? ' (' + cu.champName + ')' : ''); }
         /* La récolte d'abord (avec son champ), puis le chargement, puis la sortie du stock (refusée s'il n'y a pas assez : le chargement reste, sans toucher au stock). */
         var S2 = window.SU_STOCK, stkMsg = '';
-        if (stkOn && hq > 0) doc.rec = [{ q: hq, champ: hc, qual: hk, site: sSite, d: dk, at: Date.now() }];
-        (stkOn && hq > 0 ? S2.applyMove(p.id, sSite, 'entree', hq, 'Production (récolte, pêche)' + (hk ? ' · ' + hk : '') + ' · ' + hc + ' · récolté au chargement', 'recolte:' + dk) : Promise.resolve())
+        if (hq > 0) doc.rec = [{ q: hq, champ: hc, qual: '', site: sSite, d: dk, at: Date.now() }];
+        (hq > 0 ? S2.applyMove(p.id, sSite, 'entree', hq, 'Production (récolte, pêche) · ' + hc + ' · récolté au chargement', 'recolte:' + dk) : Promise.resolve())
         .then(function () { return a.db.collection('cultures').add(doc); }).then(function (ref) {
           if (!stkOn) return ref;
-          return S2.applyMove(p.id, sSite, 'sortie', q, 'Chargement → ' + dest, 'lot:' + ref.id).then(function () { stkMsg = ' · ' + qn(p, q) + ' sortis du stock de ' + sSite; return ref.update({ stk: { site: sSite, q: q, on: true } }).then(function () { return ref; }); },
+          return S2.applyMove(p.id, sSite, 'sortie', q, 'Chargement → ' + dest, 'lot:' + ref.id).then(function () { stkMsg = hq > 0 ? ' · récolte de ' + qn(p, hq) + ' notée' : ' · ' + qn(p, q) + ' sortis du stock de ' + sSite; return ref.update({ stk: { site: sSite, q: q, on: true } }).then(function () { return ref; }); },
             function (e) { stkMsg = ' · le stock n\'a pas bougé (' + (e && e.message === 'NEG' ? 'pas assez en stock' : errOf(e)) + ')'; return ref; });
         }).then(function (ref) {
           a.log('stock', a.myName() + ' a noté un chargement : ' + a.qty(q) + ' ' + un(p, q) + ' de ' + p.name + ' pour ' + dest);
           close(); location.hash = '#/chargements/' + ref.id;
           if (doc.old) return a.toast('Chargement enregistré : reliez maintenant ses factures et ses dépenses déjà notées');
           if (!frais.length) return a.toast('Chargement enregistré' + stkMsg);
-          CL.waCall('/wa/lot', { action: 'frais', lot: ref.id, frais: frais, moyen: mode, name: a.myName() }).then(function (j) { a.toast('Chargement enregistré' + stkMsg + (j.total ? ' · frais notés dans Dépenses : ' + a.fmt(j.total) + ' F' : '') + (j.pend ? ' · à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : '')); })
+          CL.waCall('/wa/lot', { action: 'frais', lot: ref.id, frais: frais, moyen: mode || 'especes', name: a.myName() }).then(function (j) { a.toast('Chargement enregistré' + stkMsg + (j.total ? ' · frais notés dans Dépenses : ' + a.fmt(j.total) + ' F' : '') + (j.pend ? ' · à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : '')); })
             .catch(function (e) { a.toast('Chargement enregistré, mais les frais ne sont pas notés (' + errOf(e) + ') : touchez « + Autre frais » sur sa page.'); });
         }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };
@@ -666,12 +740,12 @@
   /* « + Donner à un vendeur » : un nouveau vendeur reçoit une partie de ce qui n'est pas encore donné. */
   function vendSheet(L) {
     var a = A(), c = calc(L), esc = a.esc;
-    a.sheet('<h2>Donner à un vendeur</h2><div class="muted small">Pas encore donnés : ' + qn(L, c.notGiven) + '.</div><div id="vV">' + vRow({ q: c.notGiven, com: (known()[0] || {}).com }) + '</div><div class="chips" id="vK"></div><div class="small" id="vE" style="color:var(--rouge)" hidden></div><button class="btn full" id="vGo">Enregistrer</button>', function (el, close) {
+    a.sheet('<h2>Donner à un vendeur</h2><div class="muted small">Pas encore donnés : ' + qn(L, c.notGiven) + '.</div><div id="vV">' + vRow({ q: c.notGiven, com: (known()[0] || {}).com }, 1) + '</div><div class="chips" id="vK"></div><div class="small" id="vE" style="color:var(--rouge)" hidden></div><button class="btn full" id="vGo">Enregistrer</button>', function (el, close) {
       var K = known(), err = function (t) { el.querySelector('#vE').textContent = t; el.querySelector('#vE').hidden = !t; }; vWire(el.querySelector('#vV'));
       el.querySelector('#vK').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">' + esc(V.name) + '</button>'; }).join('');
       el.querySelector('#vK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; var V = K[+b.dataset.k], r = el.querySelector('[data-vr]'); r.querySelector('[data-n]').value = V.name; r.querySelector('[data-t]').value = V.tel || ''; if (V.key) { r.dataset.key = V.key; r.querySelector('[data-ok]').hidden = false; } r.querySelector('[data-c]').value = V.com != null ? V.com : 1000; r.querySelector('[data-g]').checked = V.garde !== false; };
-      el.querySelector('[data-x]').hidden = true;
-      var cmu = function () { comUp(el, L, L.old); }; el.addEventListener('input', cmu); el.addEventListener('change', cmu); el.querySelector('#vK').addEventListener('click', function () { setTimeout(cmu, 0); }); cmu();
+      seen(el.querySelector('[data-x]'), false);
+      var cmu = function () { comUp(el, L, L.old); vLook(el.querySelector('[data-vr]'), true); }; el.querySelector('#vV').addEventListener('click', function (e) { if (e.target.closest('[data-pick]')) setTimeout(cmu, 0); }); el.addEventListener('input', cmu); el.addEventListener('change', cmu); el.querySelector('#vK').addEventListener('click', function () { setTimeout(cmu, 0); }); cmu();
       el.querySelector('#vGo').onclick = function () {
         var l = readV(el, err); if (!l) return; if (!l.length) return err('Écrivez le vendeur.');
         var V = l[0], b = this; b.disabled = true;
@@ -845,14 +919,15 @@
       var amt = function (x) { return x.m || Math.round(x.q * x.px); };
       var uUp = function () {
         var u = U(), P = ph(u); $('sWw').hidden = !(u !== U0 && !uF(L, u));
-        [].forEach.call(el.querySelectorAll('[data-sr]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = P.q; p1.placeholder = P.p; q1.setAttribute('aria-label', P.q); p1.setAttribute('aria-label', P.p.replace(' (CFA)', ' en CFA')); });
+        [].forEach.call(el.querySelectorAll('[data-sr]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = 'Nombre'; p1.placeholder = P.p; q1.setAttribute('aria-label', P.q); p1.setAttribute('aria-label', P.p.replace(' (CFA)', ' en CFA')); }); if (uput) uput();
       };
+      var uput = US.length > 1 ? uIn(el, 'sU', '[data-sr] [data-q]', function (k) { return uLab(k, 2); }) : null;
       var sum = function () {
         var l = read(), u = U(), uq = r3(l.reduce(function (t, x) { return t + (x.uq || 0); }, 0)), q = r3(l.reduce(function (t, x) { return t + x.q; }, 0)), g = l.reduce(function (t, x) { return t + amt(x); }, 0), com = V.garde === false ? 0 : Math.min(g, Math.round(q * (+V.com || 0))), due = V.garde === false ? g : g - com, use = Math.min(v.av, due);
         if (u !== U0 && uq && !F()) { $('sT').innerHTML = a.qty(uq) + ' ' + a.esc(uLab(u, uq)) + ' · <b>' + a.fmt(g) + ' F</b><br>Écrivez le ' + a.esc(wLab.charAt(0).toLowerCase() + wLab.slice(1).replace(' (kg)', ' en kg')) + ' : le logiciel compte combien de ' + a.esc(un(L, 2)) + ' cela fait.'; return; }
         $('sT').innerHTML = q ? (u !== U0 ? a.qty(uq) + ' ' + a.esc(uLab(u, uq)) + ' = ' : '') + a.qty(q) + ' ' + a.esc(un(L, q)) + ' · <b>' + a.fmt(g) + ' F</b>' + (V.com ? ' · sa commission ' + a.fmt(Math.round(q * (+V.com || 0))) + ' F' : '') + (V.garde === false ? ' (payée à part) · il doit vous remettre ' + a.fmt(g) + ' F' : ' · il doit vous remettre <b>' + a.fmt(g - com) + ' F</b>') + (use ? '<br>Son avance paie <b>' + a.fmt(use) + ' F</b> de cette facture' + (due - use > 0 ? ' : il devra encore ' + a.fmt(due - use) + ' F.' : (v.av - use > 0 ? ' ; il lui restera ' + a.fmt(v.av - use) + ' F d\'avance.' : '.')) : '') + (q > v.left + 1e-6 ? '<br><b style="color:var(--rouge)">Il ne lui reste que ' + qn(L, v.left) + '.</b>' : '') : (v.av ? 'Son avance de ' + a.fmt(v.av) + ' F paiera cette vente.' : '');
       };
-      $('sA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row(U()); $('sR').appendChild(d.firstChild); };
+      $('sA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row(U()); $('sR').appendChild(d.firstChild); uUp(); };
       $('sR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x && el.querySelectorAll('[data-sr]').length > 1) { x.closest('[data-sr]').remove(); sum(); } };
       var xs = function () { var R = el.querySelectorAll('[data-sr]'); [].forEach.call(R, function (r) { var x = r.querySelector('[data-x]'); if (R.length < 2) x.style.setProperty('display', 'none', 'important'); else x.style.removeProperty('display'); }); };
       el.addEventListener('input', sum); el.addEventListener('change', function (e) { if (e.target.name === 'sU') uUp(); sum(); }); el.addEventListener('click', function () { setTimeout(xs, 0); }); xs(); uUp(); sum();
@@ -959,7 +1034,8 @@
       var KK = function () { return LK ? F.k || 'autre' : val('eK') || 'autre'; };
       var UU = function () { return KK() === 'recolteurs' ? 'p' : val('eU') || bU(L); };
       var ltxt = function (l) { return l.map(function (r) { return a.qty(r.q) + ' ' + uw(UU(), r.q) + ' × ' + a.fmt(r.px) + ' F'; }).join(' + '); };
-      var kUp = function () { var k = UU(); $('eUw').hidden = KK() === 'recolteurs'; $('eRh').textContent = 'Calcul par ' + uw(k, 1) + ' (une ligne par prix)'; $('eRx').textContent = exT(k); [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = 'Nombre de ' + uw(k, 2); p1.placeholder = 'Prix ' + upar(k); q1.setAttribute('aria-label', q1.placeholder); p1.setAttribute('aria-label', p1.placeholder + ' en CFA'); }); };
+      var kUp = function () { var k = UU(); $('eUw').hidden = KK() === 'recolteurs'; $('eRh').textContent = 'Calcul par ' + uw(k, 1) + ' (une ligne par prix)'; $('eRx').textContent = exT(k); [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = 'Nombre'; p1.placeholder = 'Prix ' + upar(k); q1.setAttribute('aria-label', 'Nombre de ' + uw(k, 2)); p1.setAttribute('aria-label', p1.placeholder + ' en CFA'); }); uput(); };
+      var uput = uIn(el, 'eU', '[data-er] [data-q]', function (k) { return uLab(k, 2); }, function () { return KK() === 'recolteurs' ? 'p' : ''; });
       var sum = function () {
         var R = rows(), t = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0), M = $('eM'), S = $('eS');
         M.readOnly = !!R.l.length; M.style.opacity = R.l.length ? '.75' : '';
@@ -968,9 +1044,9 @@
       el.addEventListener('change', function (e) { $('eLw').hidden = LK || val('eK') !== 'autre'; if ($('ePw')) $('ePw').hidden = !!val('eW'); if (e.target.name === 'eK' || e.target.name === 'eU') { kUp(); sum(); } });
       el.addEventListener('input', function (e) { if (e.target.closest('#eR')) sum(); });
       var xs = function () { var R = el.querySelectorAll('[data-er]'); [].forEach.call(R, function (r) { var x = r.querySelector('[data-x]'); if (R.length < 2) x.style.setProperty('display', 'none', 'important'); else x.style.removeProperty('display'); }); };
-      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }, UU()); $('eR').appendChild(d.firstChild); xs(); };
+      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }, UU()); $('eR').appendChild(d.firstChild); xs(); kUp(); };
       $('eR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (!x) return; var r = x.closest('[data-er]'); if (el.querySelectorAll('[data-er]').length > 1) r.remove(); else [].forEach.call(r.querySelectorAll('input'), function (i) { i.value = ''; }); xs(); sum(); };
-      xs(); sum();
+      xs(); kUp(); sum();
       $('eGo').onclick = function () {
         var R = rows(), k = val('eK') || 'autre', m = Math.round(num($('eM').value)), lab = $('eL').value.trim(), note = $('eT').value.trim(), b = this, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
         if (R.bad) return err('Écrivez les ' + uw(UU(), 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
@@ -1111,8 +1187,9 @@
       var kUp = function () {
         var pp = val('fK') === 'recolteurs'; ['u'].concat(OU).forEach(function (k) { shw(fu(k).closest('label'), !pp || k === 'p'); }); if (pp && val('fU') !== 'p') fu('t').checked = true;
         var u = val('fU') || 't', N = $('fN'); shw($('fNw'), u !== 't' && u !== 'u'); $('fNl').textContent = N.placeholder = 'Nombre de ' + uLab(u, 2); var mp = mPh(u, L); $('fMl').textContent = mp + ' (F)'; $('fM').placeholder = mp + ' (CFA)'; $('fM').setAttribute('aria-label', mp + ' en CFA');
-        if (N.dataset.u !== u) { N.dataset.u = u; N.value = ''; }
-      };
+        if (N.dataset.u !== u) { N.dataset.u = u; N.value = ''; } if (uput) uput();
+      }, uput = null;
+      uput = uIn(el, 'fU', '#fM', function (k) { return k === 't' ? 'en tout' : 'par ' + (k === 'u' ? un(L, 1) : uLab(k, 1)); });
       el.addEventListener('change', function () { var w = val('fW'); $('fPw').hidden = !!w; $('fWh').hidden = !w; $('fLw').hidden = val('fK') !== 'autre'; kUp(); }); kUp();
       var FE = window.SU_FRAIS(el, { sel: 'fP', off: function () { return !!val('fW'); }, amt: function () { var u = val('fU') || 't', m = num($('fM').value); return Math.round(u === 't' ? m : u === 'u' ? m * (+L.q || 0) : m * num($('fN').value)); }, day: function () { return $('fD').value; }, what: function () { var k = val('fK'); return k === 'autre' ? $('fL').value.trim() : (fnd(K, function (z) { return z[0] === k; }) || ['', 'frais'])[1]; }, put: function (D) { window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: D.mode, name: a.myName(), frais: [{ k: 'autre', cat: 'banque', label: feLab(D.mode), m: D.m, d: D.day, txt: D.what.slice(0, 80) }] }).then(function () { a.toast('Frais de paiement : ' + a.fmt(D.m) + ' F notés dans Dépenses et dans ce chargement'); }, function (e) { a.toast('Frais de paiement pas notés (' + errOf(e) + ')'); }); } });
       $('fGo').onclick = function () {
