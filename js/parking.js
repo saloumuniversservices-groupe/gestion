@@ -33,7 +33,7 @@
   function load() {
     if (!LOADED) { LOADED = true; try { var c = JSON.parse(localStorage.getItem(key()) || 'null'); if (c && c.list) D = c; } catch (e) {} }
     if (BUSY) return BUSY;
-    BUSY = call({ action: 'liste' }).then(function (j) { BUSY = null; D = j; ERR = ''; AT = Date.now(); try { localStorage.setItem(key(), JSON.stringify(Object.assign({}, j, { list: j.list.slice(0, 150) }))); } catch (e) {} if (DRAW) DRAW(); return j; }, function (e) { BUSY = null; ERR = errOf(e); if (DRAW) DRAW(); });
+    BUSY = call({ action: 'liste' }).then(function (j) { if (!j || !j.list) throw { error: 'le serveur se met à jour, réessayez dans une minute' }; return j; }).then(function (j) { BUSY = null; D = j; ERR = ''; AT = Date.now(); try { localStorage.setItem(key(), JSON.stringify(Object.assign({}, j, { list: j.list.slice(0, 150) }))); } catch (e) {} if (DRAW) DRAW(); return j; }, function (e) { BUSY = null; ERR = errOf(e); if (DRAW) DRAW(); });
     return BUSY;
   }
   var lt = 0;
@@ -128,7 +128,7 @@
     var $ = function (i) { return document.getElementById(i); }, root = $('pkLi');
     var draw = function () {
       if (!document.body.contains(root)) return; if (!D) { put(root, '<div class="empty">' + (ERR ? 'Pas lu : ' + esc(ERR) : 'Chargement…') + '</div>'); return; }
-      var L = D.list, S = function (l, g) { return l.reduce(function (t, x) { return t + g(x); }, 0); }, la = L.filter(function (x) { return x.st === 'la'; }), so = L.filter(function (x) { return x.st === 'sorti'; }), an = L.filter(function (x) { return x.st === 'annule'; }), du = so.filter(function (x) { return x.left; }), ym = day().slice(0, 7), mo = so.filter(function (x) { return x.outD.slice(0, 7) === ym; }); $('pkNew').hidden = !canW();
+      var L = D.list, S = function (l, g) { return l.reduce(function (t, x) { return t + g(x); }, 0); }, la = L.filter(function (x) { return x.st === 'la'; }), so = L.filter(function (x) { return x.st === 'sorti'; }), an = L.filter(function (x) { return x.st === 'annule'; }), du = so.filter(function (x) { return x.left; }), ym = day().slice(0, 7), mo = so.filter(function (x) { return !x.off && String(x.outD || '').slice(0, 7) === ym; }); $('pkNew').hidden = !canW();
       put($('pkK'), '<div class="card kpi"><div class="t">Au parking maintenant</div><div class="v">' + la.length + '</div><div class="small muted">' + F(S(la, function (x) { return now(x).m; })) + ' à ce jour</div></div><div class="card kpi"><div class="t">Sortis, pas encore payés</div><div class="v">' + F(S(du, function (x) { return x.left; })) + '</div><div class="small muted">' + du.length + ' véhicule' + (du.length > 1 ? 's' : '') + '</div></div><div class="card kpi"><div class="t">Parking de ce mois</div><div class="v">' + F(S(mo, function (x) { return x.ht; })) + '</div><div class="small muted">' + mo.length + ' sortie' + (mo.length > 1 ? 's' : '') + '</div></div>');
       var kk = $('pkK').querySelectorAll('.kpi'); kk[0].onclick = function () { kSheet('Au parking maintenant', la, function (x) { return F(now(x).m); }); }; kk[1].onclick = function () { kSheet('Sortis, pas encore payés', du, function (x) { return F(x.left); }); }; kk[2].onclick = function () { kSheet('Parking de ce mois', mo, function (x) { return F(x.ht); }); };
       put($('pkFi'), [['la', 'Au parking', la.length], ['sorti', 'Sortis', so.length], ['annule', 'Annulés', an.length]].map(function (t) { return '<button type="button" class="chip' + (f === t[0] ? ' on' : '') + '" data-f="' + t[0] + '">' + t[1] + (t[2] ? ' ' + t[2] : '') + '</button>'; }).join(''));

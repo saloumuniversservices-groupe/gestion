@@ -3072,3 +3072,5 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .pk-n .btn{min-width:46px;font-size:19px;line-height:1}
 .pk-more{margin:4px 0 8px}
 .pk-more>summary{cursor:pointer;padding:10px 0;font-weight:600;color:var(--vert)}
+#poB:not([hidden]),#poY:not([hidden]){display:grid;gap:12px}
+#poZ:empty{display:none}
