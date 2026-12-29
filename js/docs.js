@@ -188,9 +188,9 @@
       var nCl = cl.filter(function (l) { return l[0]; }).length, nVl = vl.filter(function (l) { return l[0]; }).length + 1;
       var hh = Math.max(22, 13.5 + 5.6 + (Math.max(nCl, nVl) - 1) * 4.6 + 2);
       if (V.plate || V.model || V.brand) {
-        g.card(L, half, o.avoir ? 'Avoir pour' : o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
+        g.card(L, half, o.cmd ? 'Commande de' : o.avoir ? 'Avoir pour' : o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
         g.card(L + half + 6, half, 'Véhicule', vl, V.plate || '—', hh);
-      } else g.card(L, W, o.avoir ? 'Avoir pour' : o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
+      } else g.card(L, W, o.cmd ? 'Commande de' : o.avoir ? 'Avoir pour' : o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
       g.y += hh + 6;
       // Photos des pièces (facture « avec photos ») : une page à la fin, deux photos par ligne.
       if (o.photos && o.photos.length) {
@@ -218,7 +218,7 @@
       head();
       var subs = [], allRows = [];
       o.sections.forEach(function (sec) { sec.rows.forEach(function (x) { allRows.push(x); }); });
-      var K = o.lot || null, marks = o.quote || K ? [] : g.payMarks(allRows, o.paid, o.total), mi = 0;
+      var K = o.lot || null, marks = o.quote || o.cmd || K ? [] : g.payMarks(allRows, o.paid, o.total), mi = 0;
       o.sections.forEach(function (sec) {
         if (!sec.rows.length) return; g.room(18, head);
         var t = sec.title.toUpperCase(); g.font('bold', 9.5, g.ACC); g.txt(t, L + 4, g.y); g.col('setDrawColor', g.ACC); doc.setLineWidth(0.4); doc.line(L + 4, g.y + 1.4, L + 4 + doc.getTextWidth(g.T(t)), g.y + 1.4); g.y += 6.5;
@@ -288,19 +288,20 @@
       }
       var yb = y + boxH + 5;
       if (K) { K.argent.forEach(function (x, i) { if (i) yb += 5; g.font('normal', 9.5, MID); g.txt(lotPay(x), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(x.m), R - 5, yb, { align: 'right' }); }); if (!K.argent.length) yb -= 5; else if (K.argent.length > 1) { yb += 5.5; g.font('bold', 10.5, INK); g.txt('Total remis', bx + 5, yb); g.txt(g.F(K.paid), R - 5, yb, { align: 'right' }); } } /* total des sommes remises (Cheikh, 24/12/2026 : « le total des remis doit être affiché », v972) */
-      else { g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' }); }
+      else if (o.cmd && !(o.paid > 0)) yb -= 5; /* commande sans acompte : pas de ligne « 0 F » */
+      else { g.font('normal', 9.5, MID); g.txt((o.cmd ? 'Acompte reçu' : 'Payé') + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' }); }
       var prev = (o.previous || []).filter(function (x) { return x.left > 0; });
       /* Facture payée en entier : plus de bande verte « Facture soldée 0 F » (le propriétaire, 19/12/2026 : « si la facture est soldée, 0 F, ce n'est pas nécessaire
          de l'afficher », v924) ; « Payé » et le badge « PAYÉE » du haut suffisent. La bande « Reste à payer » reste quand il reste quelque chose. */
       var plus = K && o.left < 0 ? -o.left : 0, bar = o.left > 0 || plus || prev.length; /* plus : remis et frais payés, plus que ce qu'il doit (v970) */
       if (bar) {
         g.col('setFillColor', o.left > 0 ? g.ACC : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
-        g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : K ? 'Reste à nous remettre' : 'Reste à payer') : plus ? 'En votre faveur' : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(plus || o.left), R - 5, yb + 11.5, { align: 'right' });
+        g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : K ? 'Reste à nous remettre' : o.cmd ? 'À payer à la remise' : 'Reste à payer') : plus ? 'En votre faveur' : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(plus || o.left), R - 5, yb + 11.5, { align: 'right' });
       }
       if (!prev.length) {
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
         /* Dessous, sur toute la largeur et aligné à gauche : recommandations puis paiement. */
-        g.font('normal', 8.8, MID); var mt2 = doc.splitTextToSize(g.T((o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), W);
+        g.font('normal', 8.8, MID); var mt2 = doc.splitTextToSize(g.T((o.cmd ? o.cmd + ' ' : o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), W);
         g.y = Math.max(yb + (bar ? 21 : 9), y + 13); g.txt(mt2, L, g.y); g.y += mt2.length * 3.9 + 2;
         return g.finish(o.no);
       }
@@ -628,6 +629,14 @@
       sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), disc: +d.discount || 0, total: X.ttc, paid: 0, left: X.ttc });
   }
 
+  /* Bon de commande d'un client (v1030, js/pourclient.js) : la pièce commandée pour lui, son acompte, ce qu'il paiera à la remise. Ce n'est pas une facture.
+     x = { dep: acompte reçu, modes, due: 'jj/mm/aa', arr: la pièce est arrivée } */
+  function clientOrder(d, x) {
+    var a = A(), rows = (d.items || []).map(function (it) { return [it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), a.warSub(it)]; }), X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total), k = Math.round(+x.dep || 0), off = d.status === 'annule', fin = d.status === 'vendu';
+    return invoice({ cmd: off ? 'Cette commande est annulée.' : fin ? 'Commande remise au client' + (d.saleNo ? ', facture ' + d.saleNo : '') + '.' : (x.arr ? 'La pièce est arrivée, nous la gardons pour vous.' : x.due ? 'Arrivée prévue le ' + x.due + '. Nous vous prévenons dès que la pièce est là.' : 'Nous vous prévenons dès que la pièce est là.') + (k ? ' Votre acompte est déduit à la remise.' : '') + ' Ce bon n\'est pas une facture.', title: 'COMMANDE CLIENT', badge: off ? ['ANNULÉE', [110, 112, 118]] : fin ? ['REMISE', GREEN] : x.arr ? ['ARRIVÉE', GREEN] : ['EN COURS', [110, 112, 118]], company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, no: d.no, date: a.toDate(d.at) || new Date(),
+      client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: [d.vehicle ? 'Véhicule : ' + d.vehicle : ''], sections: [{ title: 'Pièces', rows: rows }], total: X.ttc, paid: k, mode: x.modes || '', left: off || fin ? 0 : Math.max(0, X.ttc - k) });
+  }
+
   /* Rapport en PDF (Rapports, tableau de bord…) : titre, période, chiffres clés, puis un tableau sur plusieurs pages si besoin.
      o = { name, period, kpis: [[nom, valeur]], head: [colonnes], rows: [[cellules]] } ; la 1re colonne est le texte, les autres sont alignées à droite. */
   function report(o) {
@@ -685,5 +694,5 @@
       return g.finish(o.no || 'Fiche');
     });
   }
-  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, lotOf: lotOf, lotRows: lotRows, lotPay: lotPay, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, clientOrder: clientOrder, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, lotOf: lotOf, lotRows: lotRows, lotPay: lotPay, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

@@ -7,7 +7,7 @@
   window.SU_VIEWS.alertes = function () {
     var a = A(), esc = a.esc, box = {};
     a.shell('alertes', '<div class="stack"><div class="head"><div><h1>Alertes</h1><div class="muted">Ce qui demande une action aujourd\'hui.</div></div></div><div class="stack" id="alL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
-    var order = ['rets', 'avc', 'orders', 'repairs', 'rdv', 'quotes', 'stock', 'debts', 'supp'];
+    var order = ['rets', 'cc', 'avc', 'orders', 'repairs', 'rdv', 'quotes', 'stock', 'debts', 'supp'];
     var draw = function () {
       var el = document.getElementById('alL'); if (!el) return;
       var html = order.map(function (k) { return box[k]; }).filter(Boolean).join('');
@@ -47,6 +47,9 @@
     /* Avances de clients (v1007) : l'argent reçu sans savoir pour quoi reste ici tant qu'il n'est pas utilisé ou rendu. */
     if (window.SU_AVANCE && window.SU_AVANCE.canNote()) window.SU_AVANCE.alerts().then(function (L) { card('avc', 'Avances de clients à utiliser', window.SU_NEUF(L, function (x) { return x.t; }).map(function (x) { return '<a class="item" href="' + x.href + '"><span class="grow"><b>' + esc(x.title) + '</b><div class="small muted">' + esc(x.sub) + '</div></span><span class="badge warn">' + a.fmt(x.left) + ' F</span></a>'; }), '#/clients'); }, function () { box.avc = ''; draw(); });
     else box.avc = '';
+    /* Commandes de clients (v1030) : pièce arrivée à remettre, en retard, ou pas encore commandée. */
+    if (window.SU_CCLI && (a.S.owner || can(['comptable', 'atelier']))) window.SU_CCLI.alerts().then(function (L) { card('cc', 'Commandes clients', window.SU_NEUF(L, function (x) { return x.t; }).map(function (x) { return '<a class="item" href="' + x.href + '"><span class="grow"><b>' + esc(x.title) + '</b><div class="small muted">' + esc(x.sub) + '</div></span></a>'; }), window.SU_CCLI.URL); }, function () { box.cc = ''; draw(); });
+    else box.cc = '';
     if (window.SU_CLIENTS && (a.S.owner || can(['comptable'])))
       window.SU_CLIENTS.watchDebts(function (D) {
         var r = window.SU_NEUF(D.sales.filter(function (s) { var t = a.toDate(s.at); return s.status !== 'annulee' && s.left > 0 && t && Date.now() - t > 30 * 86400000; }), function (s) { return s.at; })

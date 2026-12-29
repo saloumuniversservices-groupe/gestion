@@ -94,7 +94,7 @@
     var sg = null; try { sg = sessionStorage.getItem('su_slot_go'); sessionStorage.removeItem('su_slot_go'); } catch (e) {} if (sg != null && +sg >= 0 && +sg < NSLOT) { CUR = +sg; slotsKeep(); }
     slotApply(CUR);
     if (sessionStorage.getItem('su_cart') && slotFull(SLOTS[CUR])) { for (var fi = 0; fi < NSLOT; fi++) if (!slotFull(SLOTS[fi])) { CUR = fi; slotApply(CUR); break; } }
-    try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); disc = Math.max(0, Math.round(+sessionStorage.getItem('su_cartDisc') || 0)); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) { payCo = sessionStorage.getItem('su_cartCo'); coChosen = true; } ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo', 'su_cartDisc'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
+    try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); disc = Math.max(0, Math.round(+sessionStorage.getItem('su_cartDisc') || 0)); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) { payCo = sessionStorage.getItem('su_cartCo'); coChosen = true; } if (S().SITES.indexOf(sessionStorage.getItem('su_cartSite')) >= 0) curSite = sessionStorage.getItem('su_cartSite'); /* commande d'un client : le lieu où sa pièce attend (v1030) */ ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo', 'su_cartDisc', 'su_cartSite'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     /* Nouvelle vente : une fenêtre à droite, comme Nouveau devis (la moitié de l'écran sur ordinateur, tout l'écran sur téléphone).
        Derrière, la page des ventes du jour. Fermer la fenêtre ramène aux ventes du jour ; le panier reste gardé. */
     var FX = S().fixKit ? S().fixKit(function () { drawTiles(); }) : null;
@@ -104,7 +104,7 @@
       '<div class="head"><div class="muted small" id="cWhere">' + esc(site()) + ' · ' + esc(a.myName()) + '</div><a class="btn ghost sm" href="#/caisse/jour">Ventes du jour</a></div>' +
       '<div class="pos-slots" id="cSlots" role="tablist" aria-label="Ventes en cours"></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
-      '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
+      '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div><div id="cCc"></div></div>' + /* cCc : ses commandes en cours (v1030, js/pourclient.js) */
       '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + (a.S.ro ? [] : [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']]).map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && !agroOn && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') +
         /* Agro (demande du propriétaire, 06/12/2026) : fruits, légumes, poissons de notre production. Facture Saloum Univers Services Groupe, sans TVA,
            argent dans le compte Saloum Agro, pas de véhicule, seulement les produits agro. */
@@ -130,10 +130,13 @@
       var wh = document.getElementById('cWhere'); if (wh) wh.textContent = site() + ' · ' + a.myName();
       var t3 = s3.querySelector('b'); if (t3) t3.textContent = '4. Les produits' + (curSite ? ' · stock de ' + curSite : '');
     };
+    var CC = window.SU_CCLI, ccOk = !!CC && CC.canMake() && !agroSeller(), ccShow = function () { var bx = document.getElementById('cCc'), c = mainPK && mainPK.get().client; if (!CC || !bx) return; var k = c ? (/^\d{11,15}(-[ep])?$/.test(c.key || '') ? c.key : window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(c.phone) : '') : ''; CC.forCaisse(bx, String(k || '').length >= 11 ? k : '', fromQuote && fromQuote.id); };
+    var ccAsk = function (p) { if (!CC) return; CC.form({ client: mainPK ? mainPK.carry() : null, co: coChosen && !agroOn ? payCo : '', items: [{ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: priceOf(p), cat: p.cat || 'bmw', kind: 'piece', warranty: p.warranty || '' }] }); }; ccNeed = ccOk ? ccAsk : null;
     var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (mainPK && mainPK.carry());
     /* À la caisse : le client, et son véhicule si on veut (facultatif, jamais obligatoire). */
-    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? init0 : null, onType: slotSave, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? init0 : null, onType: slotSave, onChange: function () { steps(); slotSave(); ccShow(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
     slotInit = null; drawSlots();
+    if (window.SU_CCLI) window.SU_CCLI.watch(document.getElementById('cCc'), ccShow);
     document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
     document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; if (b.dataset.co === 'AGRO' && cart.some(isMo)) return a.toast('Une vente Saloum Agro n\'a pas de main d\'œuvre : retirez-la d\'abord du panier'); agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
     /* Vente terminée : tout revient à zéro (client, véhicule, entreprise, boutique, recherche, panier). Le vendeur choisit tout lui-même. */
@@ -160,7 +163,7 @@
         if (lst) { var pl = S().placeTxt ? S().placeTxt(p) : ''; return '<div class="tile card pl' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 38) +
           '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d">' + plInfo(p, pl) + '</div></div>' +
           '<div class="pl-p">' + (p.promo > 0 && p.promo < p.price ? '<s class="small muted">' + a.fmt(p.price) + ' F</s>' : '') + '<b>' + a.fmt(priceOf(p)) + ' F</b><span class="small' + (out ? ' pl-out' : ' muted') + '">' + (qty === null ? '' : out ? 'rupture' : 'stock ' + a.fmt(qty)) + '</span></div>' +
-          (FX ? FX.shot(p) : '') + (out ? '<span class="pl-add-ph"></span>' : '<button type="button" class="pl-cart" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' au panier">' + CARTI + '<span>Ajouter au panier</span></button>') + '</div>'; }
+          (FX ? FX.shot(p) : '') + (out ? (ccOk && S().qtyAt(p, 'Tous les lieux') <= 0 ? '<button type="button" class="pl-cart" data-cc="' + esc(p.id) + '" aria-label="Commander ' + esc(p.name) + ' pour un client" data-noic><span>Commander</span></button>' : '<span class="pl-add-ph"></span>') : '<button type="button" class="pl-cart" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' au panier">' + CARTI + '<span>Ajouter au panier</span></button>') + '</div>'; }
         return '<div class="tile card' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 40) + (out ? '' : '<button type="button" class="tile-add" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' au panier" title="Ajouter au panier">+</button>') + '<span class="tn">' + esc(p.name) + '</span><span class="tp"><b>' + a.fmt(priceOf(p)) + ' F</b><span class="muted small">' + (qty === null ? '' : out ? 'rupture' : a.fmt(qty)) + '</span></span></div>';
       })(p); return _r; };
     var drawTiles = function () {
@@ -186,7 +189,7 @@
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     if (FX) FX.wire(document.getElementById('cTiles'));
     document.getElementById('cVue').onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; vue = b.dataset.v; try { localStorage.setItem('su_caisse_vue', vue); } catch (x) {} drawTiles(); };
-    document.getElementById('cTiles').onclick = function (e) { var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'), b = e.target.closest('[data-id]'), ag = (p || b) && products.filter(function (x) { return x.id === (p || b).dataset[p ? 'add' : 'id'] && SU_IS_AGRO(x.cat); })[0];
+    document.getElementById('cTiles').onclick = function (e) { var cz = e.target.closest('[data-cc]'); if (cz) { var cp = products.filter(function (x) { return x.id === cz.dataset.cc; })[0]; if (cp) ccAsk(cp); return; } var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'), b = e.target.closest('[data-id]'), ag = (p || b) && products.filter(function (x) { return x.id === (p || b).dataset[p ? 'add' : 'id'] && SU_IS_AGRO(x.cat); })[0];
       if (ag) { var ix = -1; cart.forEach(function (x, j) { if (x.pid === ag.id) ix = j; }); agroSell(ag, ix); return; } /* fruits, légumes, poissons : poids ou montant (12/12/2026) */
       if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } if (b) detailSheet(b.dataset.id); };
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
@@ -211,6 +214,7 @@
     steps(); setTimeout(drawSites, 2500);
     drawCart();
   };
+  var ccNeed = null; /* « Commander pour un client » (js/pourclient.js, v1030) : seulement pour un compte qui peut noter une commande */
   /* La fenêtre de vente : une seule à la fois. Si on la ferme (Fermer, Échap, touche Retour), on reste sur les ventes du jour. */
   var posSh = null;
   function posOpen(el, close) {
@@ -281,7 +285,7 @@
       (p.desc ? '<div class="small" style="margin:0 0 10px">' + esc(p.desc) + '</div>' : '') +
       (fx.length ? '<div class="cd2-fix"><b>⚠ À corriger</b>' + fx.map(function (f, i) { return '<div class="cd2-fx"><span class="grow">' + esc(f[1]) + '</span><button type="button" class="btn sm" data-fx="' + i + '">' + f[2] + '</button></div>'; }).join('') + '</div>' : '') +
       '<div class="cd-bt cd2-bt">' + (fixer ? '<button class="btn ghost full" id="cdEd">Modifier la fiche</button>' + (p.ref ? '<button class="btn ghost full" id="cdLab">Imprimer l\'étiquette</button>' : '') : '') +
-        (out ? '' : '<button class="btn full" id="cdAdd">+ Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
+        (out ? (ccNeed && !SU_IS_AGRO(p.cat) ? '<button class="btn full" id="cdCc">Commander pour un client</button>' : '') : '<button class="btn full" id="cdAdd">+ Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
       function (el, close) {
         var $ = function (q) { return el.querySelector(q); };
         $('#cdClose').onclick = function () { close(); };
@@ -292,6 +296,7 @@
         var fillP = fixer && S().fillOne && S().needFill && S().needFill(p) ? S().fillOne(p) : null;
         if (fillP) fillP.then(function (j) { if (j && j.ok && j.origine) { a.toast('Nom d\'origine trouvé : ' + j.origine + '. Votre nom reste dans « Aussi appelée ».'); var h2 = $('.cd2-n'); if (h2) h2.textContent = p.name; akaPut(); } else if (j && j.ok && j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (j && j.ok && j.fr) { a.toast((j.f && j.f.place ? 'Emplacement trouvé. ' : '') + (j.frLu ? 'Nom BMW trouvé : ' : 'Nom en français (traduit) : ') + j.fr); akaPut(); } else if (j && j.ok && j.f && j.f.place) a.toast('Emplacement trouvé par l\'assistant'); });
         if (seek) (fillP || Promise.resolve()).then(function () { var bx = $('#cdSeek'); if (!bx) return; var o = S().placeOf(p); bx.querySelector('b').textContent = o.t || 'Pas trouvée : touchez « Modifier la fiche » pour l\'écrire'; bx.querySelector('em').textContent = o.src === 'assistant' ? (+p.placeV >= 3 ? 'Endroit exact vérifié chez BMW, enregistré sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : +p.placeV >= 2 ? 'Vérifiée chez BMW, enregistrée sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : 'Trouvée par l\'assistant, enregistrée sur la fiche') : 'Recherche sans réponse'; });
+        if ($('#cdCc')) $('#cdCc').onclick = function () { ccNeed(p); };
         if ($('#cdAdd')) $('#cdAdd').onclick = function () { if (add(id, 1)) { close(); a.toast('Ajouté au panier'); } };
         /* Règle du Retour (v955) : « Modifier la fiche » s'ouvre par-dessus ; le Retour ramène à cette fiche, qui se refait si le produit a changé. */
         var j0 = '', w0 = 0;
@@ -587,7 +592,10 @@
             '<div class="small muted">' + esc(AV.avs.map(function (x) { return 'Avance de ' + a.fmt(x.left) + ' F reçue le ' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: '2-digit' }).format(new Date(x.t)) + (x.note ? ' (« ' + x.note + ' »)' : ''); }).concat(AV.src.map(function (x) { return 'Retour ' + ((x.rets || []).join(', ') || '') + ' sur la facture ' + x.no; })).join(' · ')) + '</div>' +
             '<label class="field" id="pAvF" hidden><span>Somme à prendre dessus (F)</span><input class="input" id="pAvM" type="number" inputmode="numeric"></label><div class="small" id="pAvT" style="color:var(--vert);font-weight:700"></div></div>';
           $('pAvOn').onchange = function () { $('pAvF').hidden = !this.checked; if (this.checked) $('pAvM').value = Math.min(AV.dispo, Math.round(t)); tv(); };
-          $('pAvM').oninput = tv; tv();
+          $('pAvM').oninput = tv;
+          /* Remise d'une commande de client (v1030) : son acompte est déjà coché. */
+          var cdp = window.SU_CCLI && fromQuote && fromQuote.id ? window.SU_CCLI.dep(fromQuote.id) : 0; if (cdp > 0) { $('pAvOn').checked = true; $('pAvF').hidden = false; $('pAvM').value = Math.min(cdp, AV.dispo, Math.round(t)); }
+          tv(); if (cdp > 0) upd();
         };
         var avLoad = function () {
           var k = ckOf(PK.get().client); if (k === avKey) return; avKey = k; AV = null; avDraw();
@@ -622,6 +630,8 @@
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? due() : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
+          /* Une pièce gardée pour un autre client : on prévient une fois (v1030). */
+          if (window.SU_CCLI) { var gk = ckOf(PK.get().client); if (window.SU_CCLI.gate(this, window.SU_CCLI.clash(cart, { id: fromQuote && fromQuote.id, key: gk }, function (id) { var p = products.filter(function (x) { return x.id === id; })[0]; return p ? S().qtyAt(p, 'Tous les lieux') : null; }))) return; }
           var av = avAmt(), D = t - av, m = mode(), rec = +$('pRec').value || D, err = $('pErr');
           var fail = function (x) { err.textContent = x; err.hidden = false; };
           if (RB && RB.busy()) return fail('Le reçu est en train de partir : attendez un instant, puis touchez encore.');
@@ -659,7 +669,7 @@
               if (sale && sale.id && Object.keys(RC).length && window.SU_PREUVE) window.SU_PREUVE.send({ sale: sale.id, pays: sale._pays, rec: RC });
               /* La commission de la vendeuse : notée par le relais sur la vente qui vient d'être enregistrée (jamais deux, elle suit l'annulation de la facture). */
               if (venSel && sale && sale.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vs = venSel; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: sale.id, v: vs, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Commission notée'); }, function (e) { A().toast('Commission d\'Awa et Fatima pas notée (' + ((e && e.error) || 'réseau') + ') : dites-le à l\'assistant ou notez-la dans Dépenses.'); }); }, 1500); }
-              var FQ = fromQuote; payPK = null; close(); cart = []; disc = 0; drawCart(); if (FQ && FQ.id) quoteSold(FQ.id, sale); fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
+              var FQ = fromQuote; payPK = null; close(); cart = []; disc = 0; drawCart(); if (FQ && FQ.id) quoteSold(FQ.id, sale); if (window.SU_CCLI) window.SU_CCLI.sold(sale); fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
@@ -670,7 +680,7 @@
     var a = A(), ref = a.db.collection('quotes').doc(id), F = window.SU_QUOTES && window.SU_QUOTES.fits;
     ref.get().then(function (x) {
       var q = x.exists ? x.data() : null; if (!q) return;
-      if (F && !F(q, sale)) return a.toast('Le devis ' + (q.no || '') + ' reste en attente : cette vente a d\'autres articles');
+      if (F && !F(q, sale)) return a.toast((q.kind === 'cmd' ? 'La commande ' : 'Le devis ') + (q.no || '') + ' reste en attente : cette vente a d\'autres articles');
       if (q.status === 'vendu' && q.saleId && q.saleId !== sale.id) return; /* déjà vendu avec une autre facture : on garde la première */
       return ref.update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: a.S.email });
     }).catch(function () {});

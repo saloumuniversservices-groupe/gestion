@@ -10,7 +10,7 @@
      Les devis repris de l'ancien logiciel sont « à trier » : exécuté (transformé en vente, avec sa facture) ou classé non exécuté. Rien n'est effacé. */
   function isOpen(d) { return d.status === 'attente' || d.status === 'accepte'; }
   function startOf(d) { var a = A(), t = d.keptAt || d.oldAt || ((a.toDate(d.at) || new Date()).getTime()); return t; }
-  function isLate(d) { return isOpen(d) && Date.now() - startOf(d) > (d.validDays || 15) * 864e5; }
+  function isLate(d) { return d.kind !== 'cmd' && isOpen(d) && Date.now() - startOf(d) > (d.validDays || 15) * 864e5; }
   function boss() { var a = A(); return !!a.S.owner || a.can(['patron']); }
   /* Cette vente est-elle bien celle de ce devis ? Au moins un article en commun, et le même client (ou au moins la moitié des articles du devis).
      Mandiaye, 22/12/2026 (v958) : le devis D2026-00034 était « Transformé en vente » avec la facture d'un autre client. */
@@ -27,6 +27,7 @@
   function canMake() { return A().can(['vendeur', 'magasinier', 'agro', 'atelier', 'comptable']); }
 
   window.SU_VIEWS.devis = function (arg) {
+    if (/^commandes(\/|$)/.test(String(arg || '')) && window.SU_CCLI) return window.SU_CCLI.view(String(arg).slice(10)); /* Ventes › Commandes clients (js/pourclient.js, v1030) */
     /* « Nouveau devis » du menu : la liste s'affiche et la fiche du nouveau devis s'ouvre tout de suite. */
     var neuf = arg === 'nouveau' || arg === 'reparation' || arg === 'proforma', nk = arg === 'reparation' ? 'rep' : arg === 'proforma' ? 'pro' : ''; if (neuf) arg = null;
     if (arg) return viewOne(arg);
@@ -92,7 +93,7 @@
     var nb = document.getElementById('dvNew'); if (nb) nb.onclick = function () { editSheet(null); };
     var nr = document.getElementById('dvRep'); if (nr) nr.onclick = function () { editSheet(null, 'rep'); };
     if (neuf && canMake()) { try { history.replaceState(null, '', '#/devis'); } catch (e) {} editSheet(null, nk); }
-    a.sub(a.live('quotes').onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return ((y.oldAt || (a.toDate(y.at) || new Date()).getTime()) - (x.oldAt || (a.toDate(x.at) || new Date()).getTime())); }); draw(); }, function () { document.getElementById('dvL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    a.sub(a.live('quotes').onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); if (x.kind === 'cmd') return; /* commande pour un client : sa propre page */ x.id = d.id; all.push(x); }); all.sort(function (x, y) { return ((y.oldAt || (a.toDate(y.at) || new Date()).getTime()) - (x.oldAt || (a.toDate(x.at) || new Date()).getTime())); }); draw(); }, function () { document.getElementById('dvL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
 
   /* Créer ou modifier un devis : produits du catalogue (pièces et services) et lignes libres. */
@@ -256,6 +257,7 @@
       if (!x.exists) { el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="card"><div class="empty">Devis introuvable.</div></div>'; return; }
       /* Voir le devis dans le logiciel, et avis d'Ablaye (demande du propriétaire, 09/12/2026) : PT = l'autre (Ablaye pour Mandiaye, Mandiaye pour Ablaye). */
       var PT = window.SU_FIND && window.SU_FIND.pairTo ? window.SU_FIND.pairTo() : null;
+      if (x.data().kind === 'cmd') { location.replace('#/devis/commandes/' + encodeURIComponent(id)); return; }
       var d = x.data(); d.id = x.id; var canX = canMake() && d.status !== 'annule' && d.status !== 'vendu'; /* 5e touche « Annuler » (13/12/2026) */ var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
         (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +

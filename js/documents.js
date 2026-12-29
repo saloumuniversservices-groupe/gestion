@@ -108,7 +108,7 @@
         })).sort(function (x, y) { return y.day.localeCompare(x.day); });
         draw();
       };
-      a.sub(a.live('quotes').onSnapshot(function (q) { qs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; qs.push(x); }); both(); }, fail));
+      a.sub(a.live('quotes').onSnapshot(function (q) { qs = []; q.forEach(function (d) { var x = d.data(); if (x.kind === 'cmd') return; x.id = d.id; qs.push(x); }); both(); }, fail));
       a.db.collection('repairs').orderBy('createdAt', 'desc').limit(500).get().then(function (q) { reps = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; reps.push(x); }); both(); }).catch(function () { reps = []; both(); });
     } else if (key === 'fiches') {
       a.db.collection('repairs').orderBy('createdAt', 'desc').limit(500).get().then(function (q) {
