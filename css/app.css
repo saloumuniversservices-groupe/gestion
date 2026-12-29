@@ -3027,6 +3027,19 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 /* un filtre dans une page, sur ordinateur : une case à la taille de son texte */
 @media (min-width:900px){.chips.su-li-h+.su-li{width:auto;min-width:220px;max-width:100%;justify-self:start;align-self:flex-start}.field .chips.su-li-h+.su-li{width:100%}}
 .row>.chips.su-li-h+.su-li{width:auto;flex:0 1 auto;min-width:0;max-width:100%}
+/* les onglets, aussi une liste dans sa case (v1027) : leur nom à gauche, le choix à côté ; trop long : le nom au-dessus du choix */
+.su-ong{position:relative;width:100%;min-width:0;max-width:100%}
+.su-ong>span{position:absolute;left:13px;top:50%;transform:translateY(-50%);pointer-events:none;color:#4d5648;font-size:14px;line-height:1.2;white-space:nowrap}
+.su-ong>.su-li{width:100%;font-weight:600;color:#173d12}
+.su-ong>.su-li.su-hid{display:block!important} /* un onglet ne se cache jamais, même quand la liste est vide */
+.su-ong.su-ong-2>span{top:8px;transform:none;font-size:12px}
+.su-ong.su-ong-2>.su-li{height:auto;min-height:54px;padding-top:22px;padding-bottom:6px}
+@media (min-width:900px){.su-ong{width:auto;min-width:min(300px,100%);max-width:520px;justify-self:start;align-self:flex-start}}
+/* sur la bande verte du tableau de bord : comme le choix de l'entrepôt */
+.db-top .su-ong>.su-li{background-color:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.55);color:#fff}
+.db-top .su-ong>.su-li:hover,.db-top .su-ong>.su-li:focus{background-color:rgba(255,255,255,.2);border-color:#fff}
+.db-top .su-ong>.su-li option{color:#1d211b;background:#fff}
+.db-top .su-ong>span{color:#e3f0dd}
 @media (max-width:899px){
   .field:has(>span:first-child+.su-li-h+.su-li):not(.su-li-w){display:grid;grid-template-columns:34% minmax(0,1fr);align-items:center;column-gap:10px}
   .field:has(>span:first-child+.su-li-h+.su-li):not(.su-li-w)>*{grid-column:1/-1}
