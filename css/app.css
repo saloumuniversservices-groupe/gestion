@@ -3074,3 +3074,14 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .pk-more>summary{cursor:pointer;padding:10px 0;font-weight:600;color:var(--vert)}
 #poB:not([hidden]),#poY:not([hidden]){display:grid;gap:12px}
 #poZ:empty{display:none}
+/* Photos du diagnostic (v1029) : problème constaté, résultat du diagnostic, après réparation. */
+.dg{border:1px solid #dfe6da;border-radius:12px;padding:8px 10px;margin-top:8px;background:#fbfcfa}
+.dg-h{display:flex;align-items:center;gap:8px}.dg-h .grow{min-width:0}.dg-h b{font-size:14px;color:#1f3d18}
+.dg-b{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:0 10px;border:1px solid #b9cfb0;border-radius:10px;background:#fff;color:#2c7a22;font-size:13px;font-weight:600;cursor:pointer}
+.dg-b svg{width:18px;height:18px;flex:none}
+.dg-g{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.dg-s:empty{display:none}.dg-s{margin-top:6px}
+.dg-i{width:84px;height:84px;border:0;padding:0;background:#f3f3f3;border-radius:8px;cursor:pointer;overflow:hidden}
+.dg-i small{background:rgba(18,48,14,.82);font-size:12px;border-radius:0 0 8px 8px}
+.dg-p{padding-top:2px}.card>.dg-p{padding:2px 12px 12px}.dg-w{margin:0 0 12px}.dg-doc .doc-bar{margin-top:8px}
+@media (max-width:420px){.dg-b{flex-direction:column;gap:1px;padding:4px 8px;font-size:12px;min-width:58px;justify-content:center}}
+@media (hover:hover) and (pointer:fine){.dg-c{display:none!important}}

@@ -37,6 +37,8 @@
   var AGRO_CT = [['Cheikh MBOW', '77 728 16 99'], ['Elhadji MBOW', '77 592 91 99']];
   function agroCo(CO) { return Object.assign({}, CO, { contacts: AGRO_CT, phone: '' }); }
   window.SU_AGRO_CO = agroCo;
+  /* Sortes de photos d'une réparation (js/atelier.js, KIND) : écrites sous chaque photo de la facture. */
+  var PKD = { remarque: 'Problème constaté', diagnostic: 'Résultat du diagnostic', reparation: 'Après réparation' }, PKN = { ancienne: 'Ancienne pièce', nouvelle: 'Nouvelle pièce' };
   function base(opt) {
     var CO = opt.company;
     if (!CO && window.SU_COS) CO = window.SU_COS().SA; /* sans société choisie : Saloum Automobile */
@@ -197,7 +199,7 @@
         var fin0 = g.finish;
         g.finish = function (ref) {
           doc.addPage(); g.band(); g.y = 22;
-          g.font('bold', 13, INK); g.txt('PHOTOS DES PIÈCES', L, g.y); g.y += 5;
+          g.font('bold', 13, INK); g.txt(o.photos.some(function (p) { return PKD[p.kind]; }) ? 'PHOTOS DE LA RÉPARATION' : 'PHOTOS DES PIÈCES', L, g.y); g.y += 5;
           g.font('normal', 8.5, MID); g.txt('Prises à l\'atelier pendant la réparation ' + (o.repairNo || '') + (V.plate ? ' · ' + V.plate : ''), L, g.y); g.y += 7;
           var cw = (W - 6) / 2, ch = 62;
           o.photos.forEach(function (p, k) {
@@ -206,8 +208,8 @@
             var x = L + col * (cw + 6), r = Math.min(cw / p.w, ch / p.h), iw = p.w * r, ih = p.h * r;
             g.col('setFillColor', SOFT); doc.rect(x, g.y, cw, ch, 'F');
             try { doc.addImage(p.d, 'JPEG', x + (cw - iw) / 2, g.y + (ch - ih) / 2, iw, ih); } catch (e) {}
-            g.font('bold', 8.5, p.kind === 'ancienne' ? RED : GREEN); g.txt(p.kind === 'ancienne' ? 'Ancienne pièce' : 'Nouvelle pièce', x, g.y + ch + 4.5);
-            g.font('normal', 8, MID); g.txt(doc.splitTextToSize(g.T((p.note ? p.note + ' · ' : '') + SHORT(new Date(p.at || Date.now()))), cw - 30)[0], x + cw, g.y + ch + 4.5, { align: 'right' });
+            g.font('bold', 8.5, p.kind === 'ancienne' ? RED : GREEN); var pk = PKD[p.kind] || PKN[p.kind] || 'Photo'; g.txt(pk, x, g.y + ch + 4.5); var pkw = doc.getTextWidth(g.T(pk));
+            g.font('normal', 8, MID); g.txt(doc.splitTextToSize(g.T((p.note ? p.note + ' · ' : '') + SHORT(new Date(p.at || Date.now()))), cw - pkw - 4)[0], x + cw, g.y + ch + 4.5, { align: 'right' });
           });
           g.y += ch + 14;
           return fin0(ref);
@@ -685,5 +687,34 @@
       return g.finish(o.no || 'Fiche');
     });
   }
-  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, lotOf: lotOf, lotRows: lotRows, lotPay: lotPay, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  /* Le diagnostic en photos (demande du propriétaire, 29/12/2026, v1029) : problème constaté, résultat du diagnostic, après réparation.
+     o : company, no, date, client {name, phone}, vehicle {plate, brand, model, vin, km, fuel}, sections [[titre, texte, [photos { d, w, h, note, at }]]] ; une partie sans texte ni photo n'est pas écrite. */
+  function diagnosis(o) {
+    return base({ company: o.company, title: 'DIAGNOSTIC', no: o.no, dateLabel: o.date ? LONG(o.date) : null }).then(function (g) {
+      var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2, V = o.vehicle || {}, ch = 62;
+      g.card(L, half, 'Client', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : '']], null, 34);
+      g.card(L + half + 6, half, 'Véhicule', [[[V.brand, V.model].filter(Boolean).join(' ')], [V.vin ? 'VIN : ' + V.vin : ''], [[V.fuel, V.km ? a.fmt(V.km) + ' km' : ''].filter(Boolean).join(' · ')]], V.plate || '—', 34); g.y += 42;
+      (o.sections || []).forEach(function (s) {
+        var pics = s[2] || []; if (!s[1] && !pics.length) return;
+        var t = s[1] ? doc.setFont('helvetica', 'normal') && doc.setFontSize(10) && doc.splitTextToSize(g.T(s[1]), W) : [];
+        g.room(9 + Math.min(t.length, 3) * 4.8 + (pics.length && t.length < 4 ? ch + 9 : 0)); /* un titre ne reste jamais seul en bas d'une page */
+        g.font('bold', 11, g.ACC); g.txt(s[0].toUpperCase(), L, g.y); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y + 1.8, R, g.y + 1.8); g.y += 7.5;
+        t.forEach(function (x) { g.room(4.8); g.font('normal', 10, INK); g.txt(x, L, g.y); g.y += 4.8; }); if (t.length) g.y += 2;
+        for (var k = 0; k < pics.length; k += 2) {
+          g.room(ch + 9); var y0 = g.y - 3;
+          pics.slice(k, k + 2).forEach(function (p, c) {
+            var x = L + c * (half + 6), z = Math.min(half / p.w, ch / p.h), iw = p.w * z, ih = p.h * z;
+            g.col('setFillColor', SOFT); doc.rect(x, y0, half, ch, 'F');
+            try { doc.addImage(p.d, 'JPEG', x + (half - iw) / 2, y0 + (ch - ih) / 2, iw, ih); } catch (e) {}
+            var dt = SHORT(new Date(p.at || Date.now())); g.font('normal', 8, MID); var dw = doc.getTextWidth(g.T(dt)); g.txt(dt, x + half, y0 + ch + 4.3, { align: 'right' });
+            if (p.note) { g.font('bold', 8.8, INK); g.txt(doc.splitTextToSize(g.T(p.note), half - dw - 4)[0], x, y0 + ch + 4.3); }
+          });
+          g.y = y0 + ch + 11;
+        }
+        g.y += 3;
+      });
+      return g.finish(o.no || 'Diagnostic');
+    });
+  }
+  window.SU_DOCS = { diagnosis: diagnosis, reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, lotOf: lotOf, lotRows: lotRows, lotPay: lotPay, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();
