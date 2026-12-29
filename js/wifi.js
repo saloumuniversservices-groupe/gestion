@@ -235,6 +235,13 @@
     /* Accueil d'une vendeuse : seulement ce qu'elle a vendu aujourd'hui et ce mois, avec sa commission. */
     var mine = function () { var td = dk(), V = I.ventes || [], T = V.filter(function (x) { return x.d === td; }), M = V.filter(function (x) { return x.d.slice(0, 7) === td.slice(0, 7); }), r = rate(I.me);
       return '<div class="wfn-panel"><div class="wfn-t">Mes ventes</div><div class="wfn-sub">Touchez une carte pour voir chaque ticket</div><div class="wfn-money"><button type="button" class="wfn-m m-teal" data-k="account"><span>' + icOf('Aujourd') + 'Aujourd\'hui</span><b>' + num(sumV(T)) + '</b><small>FCFA · ' + T.length + ' ticket(s)</small></button><button type="button" class="wfn-m m-green" data-k="account"><span>' + icOf('Ce') + 'Ce mois</span><b>' + num(sumV(M)) + '</b><small>FCFA' + (r ? ' · ma commission ' + num(Math.round(sumV(M) * r / 100)) : '') + '</small></button></div>' + (owed().length ? '<button type="button" class="wfn-bal owed" data-k="account"><span>Crédits à encaisser<small>' + owed().length + ' client(s)</small></span><b>' + num(sumV(owed())) + ' FCFA</b></button>' : '') + '</div>'; };
+    /* Les ventes d'un revendeur repartent de 0 à chaque versement (le propriétaire, 29/12/2026 : « les noms qu'ils ont vendus doivent être à 0 à chaque versement,
+       mais ils doivent toujours pouvoir ouvrir leurs tickets », v1032) : son accueil montre seulement les noms depuis le dernier versement confirmé ; les anciens tickets s'ouvrent à part. */
+    var since = function () { var q0 = vSplit(I.me), N = q0.now, O = q0.old;
+      return '<div class="wfn-panel wfn-sales"><div class="wfn-t">' + (q0.t0 ? 'Mes ventes depuis le versement du ' + esc(q0.day) : 'Mes ventes') + ' : ' + N.length + '</div>' +
+        (N.length ? N.slice(0, 12).map(function (v) { return card(v.client || 'Sans nom client', v.price ? fcfa(v.price) : 'gratuit', v.mode === 'Crédit' && !v.paidAt ? 'var(--wr)' : '', planLabel(v.prof) + ' · ID ' + v.u, when(v.at), ' data-t="' + esc(v.u) + '"'); }).join('') : '<div class="wfn-sub">Aucune vente pour l\'instant.</div>') +
+        (N.length > 12 ? '<button type="button" class="wfn-btn" data-tl="now" style="width:100%;margin-top:10px">Voir les ' + N.length + '</button>' : '') +
+        (O.length ? '<button type="button" class="wfn-btn" data-tl="old" style="width:100%;margin-top:10px">Mes anciens tickets (' + O.length + ')</button>' : '') + '</div>'; };
     /* ---------- Accueil ---------- */
     var home = function () {
       var st = I.st || {}, res = d.D.res || {}, late = !I.seen || Date.now() - I.seen > 3 * 6e4;
@@ -251,10 +258,11 @@
         mo('m-red', 'Dépenses', num(d.expTotal), 'FCFA', 'expenses') + mo('m-orange', 'Retours', num(d.retTotal), 'FCFA', 'returns') + mo('m-purple', 'Gratuit', d.free.length, 'tickets', 'free') + '</div>' +
         '<button type="button" class="wfn-bal" data-f="all"><span>' + icOf('Solde') + 'Solde<small>Encaiss. − Dépenses</small></span><b>' + num(d.balance) + ' FCFA</b></button>' +
         (d.owedTotal ? '<button type="button" class="wfn-bal owed" data-f="owed"><span>Dû aux clients<small>Ce que je dois rendre</small></span><b>' + num(d.owedTotal) + ' FCFA</b></button>' : '') + noData() + '</div>') +
-        '<div class="wfn-panel wfn-sales"><div class="wfn-t">12 dernières ventes</div>' + (d.sales.length ? d.sales.slice(0, 12).map(function (s) { return card(s.client || 'Sans nom client', fcfa(s.price), '', s.profile + ' · ID ' + s.ticket, sdate(s.started), ' data-t="' + esc(s.ticket) + '"'); }).join('') : '<div class="wfn-sub">Aucune vente récente</div>') + '</div>';
+        (d.seller ? since() : '<div class="wfn-panel wfn-sales"><div class="wfn-t">12 dernières ventes</div>' + (d.sales.length ? d.sales.slice(0, 12).map(function (s) { return card(s.client || 'Sans nom client', fcfa(s.price), '', s.profile + ' · ID ' + s.ticket, sdate(s.started), ' data-t="' + esc(s.ticket) + '"'); }).join('') : '<div class="wfn-sub">Aucune vente récente</div>') + '</div>');
       clock(); clearInterval(clk); clk = setInterval(clock, 1000);
       $('wnRe').onclick = function () { a.toast('Actualisation…'); load(); }; $('wnNew').onclick = function () { go('sale'); };
       [].forEach.call($('wnB').querySelectorAll('[data-k]'), function (b) { b.onclick = function () { if (b.dataset.k) go(b.dataset.k); }; });
+      [].forEach.call($('wnB').querySelectorAll('[data-tl]'), function (b) { b.onclick = function () { var q0 = vSplit(I.me); tkList(b.dataset.tl === 'old' ? 'Mes anciens tickets' : 'Mes ventes', b.dataset.tl === 'old' ? q0.old : q0.now); }; });
       wire();
     };
     var ago2 = function (t) { var m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'à l\'instant' : m < 60 ? 'il y a ' + m + ' min' : 'il y a ' + Math.round(m / 60) + ' h'; };
@@ -287,7 +295,7 @@
     var ticket = function (n) {
       var c = d.com[n], pend = I.q.filter(function (x) { return x.u === n; })[0];
       if (c == null && pend) return open(pend);
-      if (c == null) { var s0 = d.sales.filter(function (s) { return s.ticket === n; })[0]; if (s0) dlg(s0.client || 'Sans nom client', 'ID ' + esc(n) + ' · Forfait ' + esc(s0.profile) + ' · ' + fcfa(s0.price) + '<br>Vendu le ' + esc(dateAt(s0.started)) + '<br><small>Ticket archivé (retour ou revendu).</small>'); return; }
+      if (c == null) { var s0 = d.sales.filter(function (s) { return s.ticket === n; })[0]; if (s0) dlg(s0.client || 'Sans nom client', 'ID ' + esc(n) + ' · Forfait ' + esc(s0.profile) + ' · ' + fcfa(s0.price) + '<br>Vendu le ' + esc(dateAt(s0.started)) + '<br><small>Ticket archivé (retour ou revendu).</small>'); else { var v0 = (I.ventes || []).filter(function (x) { return x.u === n; })[0]; /* plus sur le routeur : ce que le logiciel en a gardé (v1032) */ if (v0) dlg(v0.client || 'Sans nom client', 'ID ' + esc(n) + ' · Forfait ' + esc(planLabel(v0.prof)) + ' · ' + (v0.price ? fcfa(v0.price) : 'gratuit') + '<br>Vendu le ' + esc(when(v0.at)) + ' par ' + esc(nameOf(v0.by)) + ' · ' + esc(v0.mode || '') + (v0.mode === 'Crédit' ? (v0.paidAt ? ' (payé)' : ' (pas encore payé)') : '') + '<br><small>Ce ticket est terminé, il n\'est plus sur le routeur.</small>'); } return; }
       var p = d.prof[n] || '', up = d.up[n] || {}, e = up.e || '', act = d.act[n], pr = price(c), ses = d.ses[n] || [], L = [];
       L.push('ID ' + esc(n) + ' · Forfait ' + esc(p || '-') + (pr ? ' · ' + fcfa(pr) : ''));
       L.push(act ? '<b style="color:#047857">🟢 En ligne depuis ' + esc(upFr(act.up)) + '</b>' : '<b style="color:#6B7280">⚪ Hors ligne</b>');
@@ -436,6 +444,35 @@
        un seul chiffre, ce qu'il doit remettre, sa commission déjà retirée ; le calcul en lignes ; un historique court. Une ligne enregistrée ne s'annule plus : elle se vérifie avant. */
     var F0 = function (v) { return (num(Math.abs(v)) + ' F').replace(/ /g, '\u00a0'); };
     var vNet = function (c) { return c.enc - c.remis - c.kept - (c.gain - c.paid); };
+    /* Tout repart de 0 à chaque versement confirmé (v1032). Un versement noté après coup compte à la fin de son jour, pas à l'heure où il est écrit. */
+    var vCut = function (x) { return Math.min(+x.at || 0, Date.parse(x.d + 'T23:59:59Z') || Infinity); };
+    var vSplit = function (e) {
+      var A1 = (I.vers || []).filter(function (x) { return x.e === e && x.k === 'argent' && x.st === 'ok' && +x.amount > 0; }).sort(function (p, r) { return vCut(p) - vCut(r) || p.at - r.at; }), t0 = 0, last = null, by = {};
+      var V = (I.ventes || []).filter(function (v) { return v.by === e; }).sort(function (p, r) { return r.at - p.at; });
+      A1.forEach(function (x) { var c = vCut(x); by[x.id] = V.filter(function (v) { return v.at > t0 && v.at <= c; }); t0 = Math.max(t0, c); last = x; });
+      return { t0: t0, d0: last ? last.d : '', day: last ? dName(last.d).slice(0, 5) : '', now: V.filter(function (v) { return v.at > t0; }), old: V.filter(function (v) { return v.at <= t0; }), by: by };
+    };
+    /* Ce qui s'est passé depuis le dernier versement ; « before » = ce qui restait ce jour-là. Le total est toujours vNet(). */
+    var vNow = function (e, c, q0) {
+      var pAt = function (v) { return v.mode === 'Crédit' ? (+v.paidAt || Date.parse(v.paidAt) || v.at) : v.at; }, enc = 0, mo = {}, gb = 0, paid = 0;
+      (I.ventes || []).forEach(function (v) { if (v.by !== e || !(+v.price > 0)) return;
+        if ((v.mode !== 'Crédit' || v.paidAt && (v.paidBy || v.by) === e) && v.mode !== 'Gratuit' && pAt(v) > q0.t0) enc += +v.price;
+        if (v.at <= q0.t0) mo[v.d.slice(0, 7)] = (mo[v.d.slice(0, 7)] || 0) + +v.price; });
+      Object.keys(mo).forEach(function (m) { gb += Math.round(mo[m] * rate(e) / 100); });
+      c.W.forEach(function (x) { if (x.k === 'commission' && !x.keep && x.st === 'ok' && (!q0.d0 || x.d > q0.d0)) paid += +x.amount || 0; });
+      return { enc: enc, com: c.gain - gb, paid: paid, before: vNet(c) - (enc - (c.gain - gb) + paid) };
+    };
+    /* Les noms : chaque ligne ouvre son ticket. */
+    var tkRow = function (v) { var cr = v.mode === 'Crédit'; return '<button type="button" class="wfv-l wfv-b" data-tk="' + esc(v.u) + '" data-noic="1"><span class="wfv-d">' + esc(dName(v.d).slice(0, 5)) + '</span><span class="wfv-t">' + esc(v.client || 'Sans nom client') + '<small>' + esc(planLabel(v.prof) + ' · ID ' + v.u + ' · ') + (cr && !v.paidAt ? '<b>à crédit, pas payé</b>' : esc(cr ? 'crédit payé' : v.mode || '')) + '</small></span><b class="wfv-m">' + (v.price ? F0(v.price) : 'gratuit') + '</b></button>'; };
+    var tkWire = function (el) { [].forEach.call(el.querySelectorAll('[data-tk]'), function (b) { b.onclick = function () { ticket(b.dataset.tk); }; }); };
+    var tkList = function (title, V) {
+      a.sheet('<h2>' + esc(title) + '</h2><div class="small muted" id="tlN"></div>' + (V.length > 5 ? '<input class="input" type="search" id="tlQ" placeholder="Nom, numéro du ticket…" autocomplete="off" style="margin:8px 0">' : '') + '<div class="wfv-ls" id="tlL"></div>', function (sh) {
+        var nz = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+        var draw = function (k) { var L = V.filter(function (v) { return !k || nz([v.client, v.u, planLabel(v.prof), v.tel, dName(v.d)].join(' ')).indexOf(k) >= 0; });
+          sh.querySelector('#tlN').textContent = L.length + ' ticket' + (L.length > 1 ? 's' : '') + ' · ' + F0(sumV(L)); sh.querySelector('#tlL').innerHTML = L.map(tkRow).join('') || '<div class="small muted">Rien à afficher.</div>'; tkWire(sh); };
+        var q1 = sh.querySelector('#tlQ'); if (q1) q1.oninput = function () { draw(nz(q1.value.trim())); }; draw('');
+      });
+    };
     var vForm = function (e, k, done) { /* done() : appelé quand le versement est enregistré */
       var c = vAcct(e), arg = k === 'argent', boss = I.boss, who1 = nameOf(e), left = c.gain - c.paid, brut = c.enc - c.remis - c.kept, keep0 = arg && left > 0 && brut >= left, net = vNet(c);
       var def = arg ? Math.max(0, keep0 ? net : brut) : c.due, seen = '';
@@ -461,7 +498,7 @@
               if (r.am > max) W.push('C\'est plus que ' + (arg ? 'l\'argent des tickets encore à remettre' : 'la commission encore à payer') + ' : ' + F0(Math.max(0, max)) + '.');
               if (c.W.some(function (x) { return x.k === k && !x.keep && (x.st === 'ok' || x.st === 'attente') && x.d === r.d && +x.amount === r.am; })) W.push('Le même montant est déjà noté ce jour-là.');
               chk.innerHTML = '<b>Vérifiez : on ne pourra pas l\'annuler.</b><div>' + esc(arg ? (boss ? who1 + ' vous a remis ' : 'Vous avez remis ') : 'Vous avez payé à ' + who1 + ' ') + '<b>' + F0(r.am) + '</b> en ' + esc(r.mode === 'Espèces' ? 'espèces' : r.mode) + ', le ' + esc(dName(r.d)) + (r.keep ? ', et ' + (boss ? 'garde' : 'gardez') + ' <b>' + F0(r.keep) + '</b> de commission' : '') + '.</div>' +
-                '<div>Après : ' + esc(rest > 0 ? (boss ? who1 + ' doit encore vous remettre ' : 'il vous reste à remettre ') + F0(rest) : rest < 0 ? (boss ? 'vous devez à ' + who1 + ' ' : 'on vous doit ') + F0(rest) : 'tout est réglé') + '.</div>' + W.map(function (t) { return '<div class="wfv-w">⚠ ' + esc(t) + '</div>'; }).join('');
+                '<div>Après : ' + esc(rest > 0 ? (boss ? who1 + ' doit encore vous remettre ' : 'il vous reste à remettre ') + F0(rest) : rest < 0 ? (boss ? 'vous devez à ' + who1 + ' ' : 'on vous doit ') + F0(rest) : 'tout est réglé') + '.' + (arg && r.am ? ' ' + (boss ? 'Sa liste de ventes repart à 0.' : 'Après confirmation, votre liste de ventes repart à 0.') : '') + '</div>' + W.map(function (t) { return '<div class="wfv-w">⚠ ' + esc(t) + '</div>'; }).join('');
               chk.hidden = false; ok.textContent = boss ? 'C\'est juste, enregistrer' : 'C\'est juste, envoyer'; if (chk.scrollIntoView) chk.scrollIntoView({ block: 'center' }); return;
             }
             ok.disabled = true;
@@ -480,27 +517,32 @@
       return R.sort(function (p, r) { return p.d === r.d ? r.at - p.at : p.d < r.d ? 1 : -1; });
     };
     var vOut = function (x) { return x.st === 'annule' || x.st === 'refuse'; };
-    var vRow = function (r) {
+    var vRow = function (r, q0) {
       var x = r.x, y = r.y, m = x || y, tot = (x && !vOut(x) ? +x.amount : 0) + (y && !vOut(y) ? +y.amount : 0), all = (x ? +x.amount : 0) + (y ? +y.amount : 0), S = [];
       var t = !x ? 'Commission gardée' : x.k !== 'argent' ? 'Commission payée' : y ? 'Remis ' + F0(x.amount) + ', commission gardée ' + F0(y.amount) : 'Argent remis';
       [x, y].forEach(function (z) { if (!z) return; var w = z.st === 'annule' ? 'annulé' : z.st === 'refuse' ? 'refusé' : z.st === 'attente' ? 'à confirmer' : ''; if (!w) return; if (!(x && y) || x.st === y.st) { if (z === m) S.push(w.charAt(0).toUpperCase() + w.slice(1)); } else S.push((z === x ? 'Argent ' + w : 'Commission ' + (z.st === 'attente' ? w : w + 'e'))); });
-      return '<div class="wfv-l' + (tot ? '' : ' off') + '"><span class="wfv-d">' + esc(dName(r.d).slice(0, 5)) + '</span><span class="wfv-t">' + esc(t) + '<small>' + esc((m.mode || '') + (x && x.note ? ' · ' + x.note : '')) + (S.length ? ' · <b>' + esc(S.join(', ')) + '</b>' : '') + '</small></span><b class="wfv-m">' + F0(tot || all) + '</b></div>';
+      var tk = q0 && x && q0.by[x.id] ? q0.by[x.id].length : 0, g = tk ? 'button' : 'div'; /* un versement s'ouvre sur ses tickets */
+      return '<' + g + (tk ? ' type="button" data-vt="' + esc(x.id) + '" data-noic="1"' : '') + ' class="wfv-l' + (tk ? ' wfv-b' : '') + (tot ? '' : ' off') + '"><span class="wfv-d">' + esc(dName(r.d).slice(0, 5)) + '</span><span class="wfv-t">' + esc(t) + '<small>' + esc((m.mode || '') + (x && x.note ? ' · ' + x.note : '')) + (S.length ? ' · <b>' + esc(S.join(', ')) + '</b>' : '') + (tk ? ' · <u>' + tk + ' ticket' + (tk > 1 ? 's' : '') + '</u>' : '') + '</small></span><b class="wfv-m">' + F0(tot || all) + '</b></' + g + '>';
     };
     var vSheet = function (e) {
-      var c = vAcct(e), boss = I.boss, n1 = nameOf(e), net = vNet(c), left = c.gain - c.paid, R = vRows(c.W), wait = boss ? R.filter(function (r) { return (r.x || r.y).st === 'attente'; }) : [], H = R.filter(function (r) { return wait.indexOf(r) < 0; }), N0 = 6;
+      var c = vAcct(e), boss = I.boss, n1 = nameOf(e), net = vNet(c), left = c.gain - c.paid, R = vRows(c.W), q0 = vSplit(e), z = vNow(e, c, q0), wait = boss ? R.filter(function (r) { return (r.x || r.y).st === 'attente'; }) : [], H = R.filter(function (r) { return wait.indexOf(r) < 0; }), N0 = 6, row = function (r) { return vRow(r, q0); };
       var ln = function (lab, v, cls) { return '<div class="' + (cls || '') + '"><span>' + lab + '</span><b>' + (v < 0 ? '− ' : '') + F0(v) + '</b></div>'; };
       a.sheet('<h2>' + esc(boss ? n1 : 'Mon argent et ma commission') + '</h2><div class="wfv">' +
         '<div class="wfv-top' + (net < 0 ? ' neg' : '') + '"><span>' + (net > 0 ? (boss ? esc(n1) + ' doit vous remettre' : 'Vous devez remettre') : net < 0 ? (boss ? 'Vous devez à ' + esc(n1) : 'On vous doit') : 'Tout est réglé') + '</span><b>' + F0(net) + '</b><small>' + (left > 0 ? (boss ? 'Sa' : 'Votre') + ' commission est déjà retirée' : 'Commission de ' + rate(e) + ' % sur ' + (boss ? 'ses' : 'vos') + ' ventes') + '</small></div>' +
-        '<div class="wfv-c">' + ln('Tickets encaissés', c.enc) + ln('Déjà remis', -c.remis) + (c.kept ? ln('Commission déjà gardée', -c.kept) : '') + (left ? ln(left > 0 ? 'Commission qui ' + (boss ? 'lui' : 'vous') + ' revient encore' : 'Commission payée en trop', -left) : '') + ln(net < 0 ? (boss ? 'Vous lui devez' : 'On vous doit') : (boss ? 'Reste à vous remettre' : 'Reste à remettre'), Math.abs(net), 'tot') + '</div>' +
-        '<div class="small muted" style="margin:6px 0 12px">Commission (' + rate(e) + ' %) : gagnée ' + F0(c.gain) + ', déjà reçue ' + F0(c.paid) + '</div>' +
+        (z.before || z.enc || z.com || z.paid ? '<div class="wfv-c">' + (z.before ? ln((z.before > 0 ? 'Reste du versement du ' : 'Remis en trop le ') + q0.day, z.before) : '') + ln('Tickets encaissés' + (q0.t0 ? ' depuis le ' + q0.day : ''), z.enc) + (z.com ? ln((boss ? 'Sa' : 'Ma') + ' commission (' + rate(e) + ' %)', -z.com) : '') + (z.paid ? ln('Commission déjà payée à part', z.paid) : '') +
+          ln(net < 0 ? (boss ? 'Vous lui devez' : 'On vous doit') : (boss ? 'Reste à vous remettre' : 'Reste à remettre'), Math.abs(net), 'tot') + '</div>' : '') +
+        '<div class="small muted" style="margin:6px 0 12px">Depuis le début : encaissé ' + F0(c.enc) + ', remis ' + F0(c.remis) + ' ; commission gagnée ' + F0(c.gain) + ', déjà reçue ' + F0(c.paid) + '.</div>' +
         (wait.length ? '<h3 class="wfv-h">À confirmer</h3>' + wait.map(function (r) { var x = r.x || r.y; return '<div class="wfv-wait">' + vRow(r) + '<div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn grow" data-vok="' + esc(x.id) + '">J\'ai reçu l\'argent</button><button type="button" class="btn danger" data-vno="' + esc(x.id) + '">Refuser</button></div>' + '</div>'; }).join('') : '') +
         '<div class="stack" style="gap:8px;margin:0 0 16px"><button type="button" class="btn full" id="vsA">' + (boss ? esc(n1) + ' m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') + '</button>' + (boss ? '<button type="button" class="btn ghost full" id="vsC">J\'ai payé sa commission</button>' : '') + '</div>' +
-        '<h3 class="wfv-h">Historique</h3>' + (H.length ? '<div class="wfv-ls">' + H.slice(0, N0).map(vRow).join('') + '</div>' + (H.length > N0 ? '<button type="button" class="btn ghost full wfv-all" id="vsAll">Voir tout l\'historique (' + H.length + ')</button>' : '') : '<div class="small muted">Rien pour l\'instant.</div>') + '</div>', function (sh, close) {
+        '<h3 class="wfv-h">' + (q0.t0 ? 'Ventes depuis le versement du ' + q0.day : 'Ventes') + ' : ' + q0.now.length + '</h3>' + (q0.now.length ? '<div class="wfv-ls">' + q0.now.slice(0, 5).map(tkRow).join('') + '</div>' : '<div class="small muted">Aucune vente pour l\'instant.</div>') + (q0.now.length > 5 ? '<button type="button" class="btn ghost full wfv-all" data-tl="now">Voir les ' + q0.now.length + ' ventes</button>' : '') + (q0.old.length ? '<button type="button" class="btn ghost full wfv-all" data-tl="old">' + (boss ? 'Ses' : 'Mes') + ' anciens tickets (' + q0.old.length + ')</button>' : '') +
+        '<h3 class="wfv-h" style="margin-top:18px">Versements</h3>' + (H.length ? '<div class="wfv-ls" id="vsL">' + H.slice(0, N0).map(row).join('') + '</div>' + (H.length > N0 ? '<button type="button" class="btn ghost full wfv-all" id="vsAll">Voir tous les versements (' + H.length + ')</button>' : '') : '<div class="small muted">Rien pour l\'instant.</div>') + '</div>', function (sh, close) {
         /* Règle du Retour (v956) : le versement s'écrit par-dessus cette fenêtre ; le Retour y ramène ; enregistré, elle se refait avec les nouveaux chiffres. */
         var redo = function () { close(); vSheet(e); };
         sh.querySelector('#vsA').onclick = function () { vForm(e, 'argent', redo); };
         var cb = sh.querySelector('#vsC'); if (cb) cb.onclick = function () { vForm(e, 'commission', redo); };
-        var al = sh.querySelector('#vsAll'); if (al) al.onclick = function () { sh.querySelector('.wfv-ls').innerHTML = H.map(vRow).join(''); al.remove(); };
+        var al = sh.querySelector('#vsAll'); if (al) al.onclick = function () { sh.querySelector('#vsL').innerHTML = H.map(row).join(''); al.remove(); hist(); };
+        var hist = function () { [].forEach.call(sh.querySelectorAll('[data-vt]'), function (b) { b.onclick = function () { var x = c.W.filter(function (y) { return y.id === b.dataset.vt; })[0]; tkList('Tickets du versement du ' + dName(x.d).slice(0, 5), q0.by[x.id]); }; }); };
+        hist(); tkWire(sh); [].forEach.call(sh.querySelectorAll('[data-tl]'), function (b) { b.onclick = function () { var o = b.dataset.tl === 'old'; tkList((boss ? n1 + ' : ' : '') + (o ? 'anciens tickets' : 'ventes' + (q0.t0 ? ' depuis le ' + q0.day : '')), o ? q0.old : q0.now); }; });
         [].forEach.call(sh.querySelectorAll('[data-vok]'), function (b) { b.onclick = function () { b.disabled = true; vSend({ act: 'ok', id: b.dataset.vok }).then(function () { a.toast('Versement confirmé'); redo(); }).catch(function (x) { b.disabled = false; a.toast((x && x.error) || 'Impossible'); }); }; });
         [].forEach.call(sh.querySelectorAll('[data-vno]'), function (b) { b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Oui, refuser'; a.toast('Touchez encore si vous n\'avez pas reçu cet argent'); return; } b.disabled = true; vSend({ act: 'no', id: b.dataset.vno }).then(function () { a.toast('Versement refusé'); redo(); }).catch(function () { b.disabled = false; }); }; });
       });
@@ -508,7 +550,7 @@
     var vPanel = function () {
       var P = I.boss ? (I.sellers || []) : [I.me]; if (!P.length) return '';
       return '<div class="wfn-panel"><div class="wfn-t">' + (I.boss ? 'Versements et commissions des vendeurs' : 'Mon argent et ma commission') + '</div><div class="wfn-sub">Touchez pour ' + (I.boss ? 'confirmer un versement ou payer une commission' : 'signaler l\'argent que vous avez remis') + '</div>' +
-        P.map(function (e) { var c = vAcct(e), n = vNet(c); return card(I.boss ? nameOf(e) : 'Mon compte', n ? fcfa(Math.abs(n)) : '✔', n ? 'var(--wr)' : '', (n > 0 ? 'À remettre' : n < 0 ? (I.boss ? 'Vous lui devez' : 'On vous doit') : 'Tout est réglé') + (n > 0 && c.due ? ', commission déjà retirée' : ''), c.wait.length ? '⏳ ' + c.wait.filter(function (x) { return !x.keep; }).length + ' versement(s) à confirmer' : 'Remis : ' + fcfa(c.remis) + ' · Commission reçue : ' + fcfa(c.paid), ' data-vs="' + esc(e) + '"'); }).join('') + '</div>';
+        P.map(function (e) { var c = vAcct(e), n = vNet(c); return card(I.boss ? nameOf(e) : 'Mon compte', n ? fcfa(Math.abs(n)) : '✔', n ? 'var(--wr)' : '', (n > 0 ? 'À remettre' : n < 0 ? (I.boss ? 'Vous lui devez' : 'On vous doit') : 'Tout est réglé') + (n > 0 && c.due ? ', commission déjà retirée' : ''), c.wait.length ? '⏳ ' + c.wait.filter(function (x) { return !x.keep; }).length + ' versement(s) à confirmer' : (function (q0) { return q0.now.length + ' vente(s)' + (q0.t0 ? ' depuis le versement du ' + q0.day : ''); })(vSplit(e)), ' data-vs="' + esc(e) + '"'); }).join('') + '</div>';
     };
     var account = function () {
       var V = (I.ventes || []).filter(function (x) { return who === 'tous' || x.by === who; }), td = dk(), m0 = td.slice(0, 7), people = Object.keys(byWho(I.ventes || []));
@@ -529,7 +571,7 @@
         '<div class="wfn-money">' + '<button type="button" class="wfn-m m-teal" data-dd="' + td + '"><span>' + icOf('Aujourd') + 'Aujourd\'hui</span><b>' + num(sumV(tday)) + '</b><small>FCFA · ' + tday.length + ' ticket(s)</small></button>' +
         '<button type="button" class="wfn-m m-green" data-mm="' + m0 + '"><span>' + icOf('Ce') + 'Ce mois</span><b>' + num(sumV(tmon)) + '</b><small>FCFA' + (com(tmon) ? ' · commission ' + num(com(tmon)) : '') + '</small></button>' +
         '<button type="button" class="wfn-m m-blue" data-yy="' + y0 + '" style="grid-column:1/-1"><span>' + icOf('Ce') + 'Cette année</span><b>' + num(sumV(tyear)) + '</b><small>FCFA · ' + tyear.length + ' ticket(s)' + (cyear ? ' · commission ' + num(cyear) : '') + '</small></button></div>' +
-        (Object.keys(months).sort().reverse().map(function (m) { var L = months[m], c = com(L); return card(mName(m), fcfa(sumV(L)), '', L.length + ' ticket(s)', c ? 'Commission à payer : ' + fcfa(c) : '', ' data-mm="' + m + '"'); }).join('') || '<div class="wfn-sub">Aucune vente dans le logiciel pour l\'instant.</div>') +
+        (Object.keys(months).sort().reverse().map(function (m) { var L = months[m], c = com(L); return card(mName(m), fcfa(sumV(L)), '', L.length + ' ticket(s)', c ? 'Commission gagnée : ' + fcfa(c) : '', ' data-mm="' + m + '"'); }).join('') || '<div class="wfn-sub">Aucune vente dans le logiciel pour l\'instant.</div>') +
         (I.boss ? '<button type="button" class="wfn-btn" id="wnSel" style="width:100%;margin-top:10px">Vendeurs (' + (I.sellers || []).length + ')</button>' : '') + '</div>';
       wire();
       [].forEach.call($('wnB').querySelectorAll('[data-w]'), function (b) { b.onclick = function () { who = b.dataset.w; account(); }; });
