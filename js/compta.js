@@ -51,7 +51,8 @@
         window.SU_CORP ? window.SU_CORP.load() : null,
         window.SU_PAY ? window.SU_PAY.load() : null,
         window.SU_RESALE ? window.SU_RESALE.load() : null,
-        window.SU_LOANS ? window.SU_LOANS.load() : null
+        window.SU_LOANS ? window.SU_LOANS.load() : null,
+        window.SU_TROC ? window.SU_TROC.load().catch(function () { return []; }) : null
       ]).then(function (r) {
         entries = [];
         var pcat = {}; r[7].forEach(function (d) { pcat[d.id] = d.data().cat; });
@@ -101,6 +102,7 @@
         if (r[11]) window.SU_RESALE.entries(r[11], TRESO, inDay, E);
         /* Emprunts (162), intérêts (671) et prêts aux personnes (274) : prets.js. */
         if (r[12]) window.SU_LOANS.entries(r[12], inDay, E, TRESO);
+        if (r[13]) window.SU_TROC.entries(r[13], inDay, E); /* marchandise reçue en échange, entrée dans le stock (v1037) */
         entries.sort(function (x, y) { return x.date.localeCompare(y.date); });
         draw();
       });

@@ -20,14 +20,14 @@
     load: function () {
       var db = A().db; if (!money()) return Promise.resolve([]);
       return Promise.all([rlist(db.collection('resaleCars')), rlist(db.collection('resaleCarsPrivate'))]).then(function (r) {
-        return Object.keys(r[0]).filter(function (id) { return r[0][id].status !== 'annule'; }).map(function (id) { return { c: r[0][id], p: r[1][id] || {} }; });
+        return Object.keys(r[0]).filter(function (id) { return r[0][id].status !== 'annule'; }).map(function (id) { return { id: id, c: r[0][id], p: r[1][id] || {} }; });
       });
     },
     cash: function (D) {
       var mv = [];
       D.forEach(function (x) {
         var c = x.c, p = x.p, lab = (c.no || '') + ' · ' + title(c);
-        if (p.buyMode && p.buyPrice) mv.push({ at: p.buyAt, acct: p.buyAcct, site: c.site, t: rmid(p.buyDate), mode: p.buyMode, amt: -(+p.buyPrice || 0), label: 'Achat véhicule à revendre ' + lab });
+        if (p.buyMode && p.buyMode !== 'echange' && p.buyPrice) mv.push(/* reçu en échange (v1037) : aucun argent ne sort */ { at: p.buyAt, acct: p.buyAcct, site: c.site, t: rmid(p.buyDate), mode: p.buyMode, amt: -(+p.buyPrice || 0), label: 'Achat véhicule à revendre ' + lab });
         (p.fees || []).forEach(function (f) { if (f.mode) mv.push({ at: f.at, acct: f.acct, site: c.site, t: rmid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais véhicule ' + lab + ' · ' + (f.label || '') }); });
         (p.payments || []).forEach(function (y) { mv.push({ at: y.at, acct: y.acct, site: c.site, t: rmid(y.date), mode: y.mode, d: y.detail || '', bank: y.avcIn ? y.bank || '' : '', amt: +y.amount || 0, label: 'Vente véhicule ' + lab + (y.avcIn ? ' · payé avec l\'avance du client' : '') }); });
       });
@@ -108,7 +108,7 @@
       '<div class="grid2f">' + inp('cC', 'Couleur', c.color, 'maxlength="30"') + '<label class="field"><span>Lieu (stock des pièces)</span><select class="input" id="cS">' + SITES().map(function (s) { return '<option' + (s === c.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="at-sec">Achat</div>' +
       '<div class="grid2f">' + inp('pS', 'Acheté à (vendeur)', p.seller, 'maxlength="80"') + inp('pT', 'Téléphone du vendeur', p.sellerPhone, 'maxlength="20" inputmode="tel"') + '</div>' +
-      '<div class="grid2f">' + inp('pD', 'Date d\'achat', p.buyDate || today(), 'type="date"') + inp('pB', 'Prix d\'achat (F) *', p.buyPrice || '', 'type="number" inputmode="numeric" min="0"') + '</div>' +
+      '<div class="grid2f">' + inp('pD', 'Date d\'achat', p.buyDate || today(), 'type="date"') + inp('pB', p.buyMode === 'echange' ? 'Valeur de l\'échange (F)' : 'Prix d\'achat (F) *', p.buyPrice || '', 'type="number" inputmode="numeric" min="0"' + (p.buyMode === 'echange' ? ' readonly' : '')) + '</div>' +
       (isNew ? '<label class="field"><span>Mode de paiement</span><select class="input" id="pM">' + Object.keys(MODES).map(function (k) { return '<option value="' + k + '">' + MODES[k] + '</option>'; }).join('') + '</select></label><div data-acct></div>' + '<div class="small muted" style="margin:-4px 0 8px">L\'achat sort du compte choisi, à la date d\'achat.</div>' : '') +
       '<label class="field"><span>Note</span><input class="input" id="cN" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
       '<button class="btn full" id="cOk">' + (isNew ? 'Enregistrer le véhicule' : 'Enregistrer') + '</button>',
@@ -159,8 +159,9 @@
         (W && c.status === 'reparation' ? '<button class="btn" data-st="pret">Réparation terminée : prêt à vendre</button>' : '') +
         (W && c.status === 'pret' ? '<button class="btn ghost" data-st="reparation">Reprendre la réparation</button>' : '') +
         (M && live ? '<button class="btn" id="vSell">Vendre ce véhicule</button>' : '') + (M ? '<button class="btn ghost" id="vEd">Modifier</button>' : '') + '</div></div>';
+      if (M && p.troc && c.status !== 'annule') h += '<div id="vTr"></div>';
       h += '<div class="card"><div class="card-h">Véhicule</div><div class="list">' + [['Marque et modèle', title(c)], ['Matricule', c.plate], ['Numéro de châssis', c.vin], ['Kilométrage', c.km ? a.fmt(c.km) + ' km' : ''], ['Couleur', c.color], ['Note', c.note]].filter(function (x) { return x[1]; }).map(function (x) { return row(x[0], esc(x[1])); }).join('') +
-        (M ? row('Acheté à', esc(p.seller || '—') + (p.sellerPhone ? ' · ' + esc(p.sellerPhone) : '')) + row('Date d\'achat', frD(p.buyDate)) : '') + '</div></div>';
+        (M ? row(p.buyMode === 'echange' ? 'Reçu en échange de' : 'Acheté à', esc(p.seller || '—') + (p.sellerPhone ? ' · ' + esc(p.sellerPhone) : '')) + row('Date d\'achat', frD(p.buyDate)) : '') + '</div></div>';
       if (M) {
         h += '<div class="card"><div class="card-h">Prix de revient <span class="muted small">calculé tout seul</span></div><div class="list">' + row('Achat du véhicule', a.fmt(s.buy) + ' F') + row('Frais (transport, douane, mutation…)', a.fmt(s.fees) + ' F') + row('Pièces sorties du stock, au prix d\'achat', a.fmt(s.parts) + ' F') + row('Travaux faits dehors', a.fmt(s.out) + ' F') + row('Total', a.fmt(s.total) + ' F', 'b') +
           row('Travail de l\'atelier (pour information, déjà payé par les salaires)', a.fmt(s.hours) + ' h') + '</div>' +
@@ -200,9 +201,10 @@
       var on = function (idd, f) { var x = el.querySelector('#' + idd); if (x) x.onclick = f; };
       el.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { cref.update({ status: b.dataset.st, updatedAt: Date.now(), updatedBy: a.S.email }).then(function () { a.log('atelier', a.myName() + ' : ' + c.no + ' → ' + ST[b.dataset.st][0]); }, fail); }; });
       on('vEd', function () { carSheet(c, p); });
+      if (p.troc && window.SU_TROC) window.SU_TROC.banner(document.getElementById('vTr'), p.troc);
       on('vPart', partSheet); on('vFee', feeSheet); on('vLab', laborSheet); on('vSell', sellSheet); on('vPay', paySheet); on('vWho', function () { window.SU_BIEN.who(p.sale || {}, function (w) { return pref.set({ sale: Object.assign({}, p.sale, w), updatedAt: Date.now() }, { merge: true }); }); }); on('vUnsell', unsellSheet);
       on('vAskOk', function () { pref.set({ askPrice: num(el.querySelector('#vAsk').value), updatedAt: Date.now() }, { merge: true }).then(function () { a.toast('Prix demandé enregistré'); }, fail); });
-      on('vCancel', function () { a.sheet('<h2>Annuler ce véhicule ?</h2><div class="small muted">Le véhicule sort de la liste. Son achat et ses frais restent notés.</div><button class="btn danger full" id="xOk">Oui, annuler</button><button class="btn ghost full" id="xNo">Non</button>', function (e2, close) { e2.querySelector('#xNo').onclick = close; e2.querySelector('#xOk').onclick = function () { cref.update({ status: 'annule', updatedAt: Date.now(), updatedBy: a.S.email }).then(function () { a.log('annulation', a.myName() + ' a annulé le véhicule ' + c.no); close(); location.hash = '#/revente'; }, fail); }; }); });
+      on('vCancel', function () { a.sheet('<h2>Annuler ce véhicule ?</h2><div class="small muted">Le véhicule sort de la liste. ' + (p.troc ? 'Il attend de nouveau dans « Biens reçus en échange ».' : 'Son achat et ses frais restent notés.') + '</div><button class="btn danger full" id="xOk">Oui, annuler</button><button class="btn ghost full" id="xNo">Non</button>', function (e2, close) { e2.querySelector('#xNo').onclick = close; e2.querySelector('#xOk').onclick = function () { cref.update({ status: 'annule', updatedAt: Date.now(), updatedBy: a.S.email }).then(function () { a.log('annulation', a.myName() + ' a annulé le véhicule ' + c.no); close(); location.hash = '#/revente'; }, fail); }; }); });
       el.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () { backSheet(b.dataset.back); }; });
       el.querySelectorAll('[data-fee]').forEach(function (b) { b.onclick = function () { pref.set({ fees: (p.fees || []).filter(function (f) { return f.id !== b.dataset.fee; }), updatedAt: Date.now() }, { merge: true }).catch(fail); }; });
       el.querySelectorAll('[data-lab]').forEach(function (b) { b.onclick = function () { cref.update({ labor: (c.labor || []).filter(function (l) { return l.id !== b.dataset.lab; }), updatedAt: Date.now() }).catch(fail); }; });
@@ -314,10 +316,10 @@
           $('sOk').onclick = function () {
             if (busy) return; var pr = num($('sP').value), ck = PK.check({ client: true }), g = PK.get(), buyer = String((g.client || {}).name || '').slice(0, 80), d = $('sD').value || today(), key = keyB(), vA = V.av(), ac = V.acct(), bad = V.bad();
             if (ck) return a.toast(ck.replace('Choisissez le client', 'Choisissez l\'acheteur')); if (!pr) return a.toast('Indiquez le prix de vente'); if (bad) return a.toast(bad);
-            busy = true; PK.save().catch(function () {}); var b = a.db.batch();
-            b.set(pref, { sale: { price: pr, buyer: buyer, phone: String(g.client.phone || '').slice(0, 20), date: d, key: key, byName: a.myName() }, payments: (p.payments || []).concat(V.pays(d)), updatedAt: Date.now() }, { merge: true });
+            busy = true; PK.save().catch(function () {}); var PP = V.pays(d); var b = a.db.batch();
+            b.set(pref, { sale: { price: pr, buyer: buyer, phone: String(g.client.phone || '').slice(0, 20), date: d, key: key, byName: a.myName() }, payments: (p.payments || []).concat(PP), updatedAt: Date.now() }, { merge: true });
             b.update(cref, { status: 'vendu', soldAt: Date.now(), updatedAt: Date.now(), updatedBy: a.S.email });
-            b.commit().then(function () { a.log('argent', a.myName() + ' a vendu le véhicule ' + c.no + ' (' + title(c) + ') ' + a.fmt(pr) + ' F à ' + buyer); a.toast('Vente enregistrée'); close(); V.fees(); if (vA) useAv(key, vA, ac, buyer).then(function () { a.toast('Vente enregistrée, ' + a.fmt(vA) + ' F pris sur son avance'); }, function (e) { a.toast('Vente enregistrée. L\'avance n\'est PAS utilisée (' + ((e && e.error) || 'pas de réseau') + ') : touchez « Encaisser un paiement » pour réessayer'); }); }).catch(function (e) { busy = false; fail(e); });
+            b.commit().then(function () { a.log('argent', a.myName() + ' a vendu le véhicule ' + c.no + ' (' + title(c) + ') ' + a.fmt(pr) + ' F à ' + buyer); a.toast('Vente enregistrée'); close(); V.fees(); window.SU_BIEN.troc(PP); if (vA) useAv(key, vA, ac, buyer).then(function () { a.toast('Vente enregistrée, ' + a.fmt(vA) + ' F pris sur son avance'); }, function (e) { a.toast('Vente enregistrée. L\'avance n\'est PAS utilisée (' + ((e && e.error) || 'pas de réseau') + ') : touchez « Encaisser un paiement » pour réessayer'); }); }).catch(function (e) { busy = false; fail(e); });
           };
         });
     }
@@ -335,7 +337,7 @@
             var b = a.db.batch();
             b.set(pref, { sale: firebase.firestore.FieldValue.delete(), payments: [], cancelledSales: (p.cancelledSales || []).concat([{ sale: sale, payments: P0, reason: why, at: Date.now(), byName: a.myName() }]), updatedAt: Date.now() }, { merge: true });
             b.update(cref, { status: 'pret', soldAt: firebase.firestore.FieldValue.delete(), updatedAt: Date.now(), updatedBy: a.S.email });
-            (P0.some(function (x) { return x.avcIn; }) ? window.SU_AVANCE.bien.back({ coll: 'resaleCarsPrivate', id: pref.id, why: why }) : Promise.resolve()).then(function () { return b.commit(); }).then(function () { a.log('annulation', a.myName() + ' a annulé la vente du véhicule ' + c.no + ' (' + a.fmt(s.sale) + ' F à ' + (sale.buyer || '—') + ') : ' + why); a.toast('Vente annulée'); close(); }).catch(function (e) { busy = false; fail(e); });
+            (P0.some(function (x) { return x.avcIn; }) ? window.SU_AVANCE.bien.back({ coll: 'resaleCarsPrivate', id: pref.id, why: why }) : Promise.resolve()).then(function () { return b.commit(); }).then(function () { a.log('annulation', a.myName() + ' a annulé la vente du véhicule ' + c.no + ' (' + a.fmt(s.sale) + ' F à ' + (sale.buyer || '—') + ') : ' + why); a.toast('Vente annulée'); close(); if (window.SU_TROC) window.SU_TROC.paysOff(P0); }).catch(function (e) { busy = false; fail(e); });
           };
         });
     }

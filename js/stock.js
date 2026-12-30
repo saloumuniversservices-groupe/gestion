@@ -575,7 +575,7 @@
       '<label class="field"><span>Prix promo (F, facultatif)</span><input class="input" id="ePromo" type="number" inputmode="numeric" min="0" value="' + (p.promo || '') + '"></label></div>' +
       /* Prix en gros (demande du propriétaire, 07/12/2026) : le plus bas prix permis quand un client demande une réduction. Privé comme le prix d'achat. */
       (canCost() ? '<label class="field"><span>Prix en gros (F) · minimum permis · privé</span><input class="input" id="eGros" type="number" inputmode="numeric" min="0" value="' + (priv.gros || '') + '"></label>' : '') +
-      '<div class="grid2f">' + (canCost() && !own ? '<label class="field" id="eCostL"><span>Prix d\'achat (F) · privé</span><input class="input" id="eCost" type="number" inputmode="numeric" min="0" value="' + (priv.cost || '') + '"></label>' : '') +
+      '<div class="grid2f">' + (canCost() && !own ? '<label class="field" id="eCostL"><span>Prix d\'achat (F) · privé</span><input class="input" id="eCost" type="number" inputmode="numeric" min="0" value="' + (priv.cost || (isNew && opt.cost) || '') + '"></label>' : '') +
       '<label class="field"><span>Seuil d\'alerte</span><input class="input" id="eAlert" type="number" inputmode="numeric" min="0" value="' + alertOf(p) + '"></label></div>' +
       '<div id="eAuto"' + (p.cat === 'bmw' ? '' : ' hidden') + '>' +
       /* 2e case (Cheikh, 26/12/2026, v1014) : la référence FREY ; la pièce se trouve en écrivant l'une ou l'autre. */
@@ -593,7 +593,7 @@
       '<div class="field"><span>Photos (4 au maximum)</span><div class="photos" id="ePh"></div><label class="btn ghost" style="width:max-content">Ajouter des photos<input type="file" id="eFile" accept="image/*" multiple hidden></label></div>' +
       '<label class="row" style="gap:8px"><input type="checkbox" id="eVis"' + (p.visible === false && p.autoVis !== true ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--vert)"> Afficher sur la boutique en ligne</label>' +
       (p.autoVis === true ? '<div class="small muted" style="margin:2px 0 10px 28px">Cette pièce est cachée tant qu\'elle n\'a pas de prix. Dès que vous mettez un prix de vente, elle s\'affiche toute seule sur la boutique. Décochez la case pour la garder cachée.</div>' : '') +
-      (isNew ? '<div class="grid2f"><label class="field"><span>Stock de départ</span><input class="input" id="eQty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>' +
+      (opt.noQty ? '<div class="note small">La quantité s\'écrit dans la fenêtre d\'avant, pas ici.</div>' : isNew ? '<div class="grid2f"><label class="field"><span>Stock de départ</span><input class="input" id="eQty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>' +
         (SITES.length > 1 ? '<label class="field"><span>Lieu</span><select class="input" id="eSite">' + SITES.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' : '') +
       '<div id="eErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="eGo">' + (isNew ? 'Créer le produit' : 'Enregistrer') + '</button>' +
@@ -707,7 +707,7 @@
           if (isNew && a.dupGate(this, function () { return (cache.products || []).filter(function (x) { return !x.archived && nN(x.name) === nN(name); }).map(function (x) { return x.name + (x.ref ? ' (réf. ' + x.ref + ')' : '') + ' · ' + a.fmt(x.price || 0) + ' F'; }); }, 'Ce produit')) return;
           var btn = this; btn.disabled = true;
           var ref = isNew ? a.db.collection('products').doc() : a.db.collection('products').doc(p.id);
-          var q0 = isNew ? parseFloat(String($('eQty').value).replace(',', '.')) || 0 : 0, site = isNew ? ($('eSite') ? $('eSite').value : (SITES[0] || 'Principal')) : '';
+          var q0 = isNew && $('eQty') ? parseFloat(String($('eQty').value).replace(',', '.')) || 0 : 0, site = isNew ? ($('eSite') ? $('eSite').value : (SITES[0] || 'Principal')) : '';
           if (isNew) { d.stock = {}; d.stock[site] = 0; d.qty = 0; d.inStock = false; d.createdAt = Date.now(); d.createdBy = a.S.tag; }
           if (d.photos.some(isData)) btn.textContent = 'Envoi des photos chez Cloudflare…';
           var w = cloudPhotos(d.photos, ref.id).then(function (ph) { d.photos = ph; d.photo = ph[0] || ''; return isNew ? ref.set(d) : ref.update(d); });
@@ -750,7 +750,7 @@
       b.className += ' su-newp-h'; if (hd.classList.contains('head')) hd.appendChild(b); else hd.insertBefore(b, hd.firstChild);
     } else host.parentNode.insertBefore(b, host.nextSibling);
     b.onclick = function () {
-      var open = function () { var M = more ? more() || {} : {}; editSheet(null, { agro: !!M.agro, pep: !!M.pep, cat: M.cat || '', name: String(input.value || '').trim().slice(0, 120), done: function (np) {
+      var open = function () { var M = more ? more() || {} : {}; editSheet(null, { agro: !!M.agro, pep: !!M.pep, cat: M.cat || '', noQty: !!M.noQty, cost: M.cost || 0, name: String(input.value || '').trim().slice(0, 120), done: function (np) {
         if (done) return done(np); if (M.after) M.after(np);
         input.value = np.ref || np.name; var fire = function () { try { input.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {} }; fire(); setTimeout(fire, 900);
       } }); };

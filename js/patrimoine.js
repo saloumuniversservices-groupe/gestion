@@ -27,7 +27,7 @@
   var AK = { terrain: 'Terrain', batiment: 'Bâtiment', materiel: 'Matériel' };
   var AKS = { terrain: 'Terrains', batiment: 'Bâtiments', materiel: 'Matériel' };
   var MODES = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Banque' };
-  var ORIGIN = { achat: 'Acheté', ancien: 'Déjà payé avant le logiciel', buy: 'Achat pour l\'entreprise', stock: 'Repris du stock' };
+  var ORIGIN = { achat: 'Acheté', ancien: 'Déjà payé avant le logiciel', buy: 'Achat pour l\'entreprise', stock: 'Repris du stock', echange: 'Reçu en échange' };
   var UP = 'https://saloum-envoi.mbow72816.workers.dev/o/', PUB = 'https://medias.saloumuniversservices-groupe.com/';
   function sites() { return (window.SU_SITES || ['Cité Keur Gorgui']).filter(function (s) { return s !== 'Tous les lieux'; }); }
   function fail(e) { A().toast('Refusé (' + ((e && (e.code || e.message)) || 'erreur') + ')'); }
@@ -90,6 +90,8 @@
           if (inDay(x.buyDate)) E(x.buyDate, 'AC', x.no, 'Achat ' + lab, [{ acc: acc, d: s.buy - s.tva, c: 0 }].concat(s.tva > 0 ? [{ acc: '4451', d: s.tva, c: 0 }] : [], [{ acc: '481', d: 0, c: s.buy }]));
           (x.pays || []).forEach(function (p) { if (!p.old && inDay(p.date)) E(p.date, 'CA', x.no, 'Paiement ' + lab, [{ acc: '481', d: +p.amount || 0, c: 0 }, { acc: tr(p.mode), d: 0, c: +p.amount || 0 }]); });
         }
+        /* Reçu en échange (v1037) : payé par la vente d'autre chose, il sort du compte « biens reçus en paiement ». */
+        if (x.origin === 'echange' && s.buy > 0 && inDay(x.buyDate)) E(x.buyDate, 'OD', x.no, 'Reçu en échange ' + lab, [{ acc: acc, d: s.buy, c: 0 }, { acc: '4718', d: 0, c: s.buy }]);
         (x.fees || []).forEach(function (f) { if (f.mode && inDay(f.date)) E(f.date, 'CA', x.no, 'Frais ' + lab + ' · ' + (f.label || ''), [{ acc: acc, d: +f.amount || 0, c: 0 }, { acc: tr(f.mode), d: 0, c: +f.amount || 0 }]); });
         if (x.status === 'vendu' && x.sale) {
           if (inDay(x.sale.date)) {
@@ -202,7 +204,7 @@
       var $ = function (i) { return el.querySelector('#' + i); }, busy = false, V = recv(el, { key: function () { return o.key || ''; }, max: function () { return o.left; }, full: true, site: o.site, act: o.act, day: function () { return $('rvD').value; }, what: o.what });
       $('rvOk').onclick = function () {
         var vA = V.av(), ac = V.acct(), b = V.bad(), L; if (b) return a.toast(b); L = V.pays($('rvD').value); if (!L.length && !vA) return a.toast('Écrivez le montant'); if (busy) return; busy = true;
-        (L.length ? o.save(L) : Promise.resolve()).then(function () { if (L.length) V.fees(); if (!vA) { close(); a.toast('Encaissement enregistré'); return; } return o.useA(vA, ac).then(function (j) { close(); a.toast((j && j.msg) || 'Avance utilisée'); }, function (e) { busy = false; if (L.length) close(); a.toast((L.length ? 'Encaissement enregistré, mais l' : 'L') + '\'avance n\'est PAS utilisée (' + ((e && e.error) || 'pas de réseau') + ') : réessayez'); }); }).catch(function (e) { busy = false; fail(e); });
+        (L.length ? o.save(L) : Promise.resolve()).then(function () { if (L.length) V.fees(); troc(L); if (!vA) { close(); a.toast('Encaissement enregistré'); return; } return o.useA(vA, ac).then(function (j) { close(); a.toast((j && j.msg) || 'Avance utilisée'); }, function (e) { busy = false; if (L.length) close(); a.toast((L.length ? 'Encaissement enregistré, mais l' : 'L') + '\'avance n\'est PAS utilisée (' + ((e && e.error) || 'pas de réseau') + ') : réessayez'); }); }).catch(function (e) { busy = false; fail(e); });
       };
     });
   }
@@ -222,7 +224,9 @@
     var c = S(function (p) { return !p.avcIn && p.mode !== 'echange'; }), v = S(function (p) { return p.avcIn; });
     return (c > 0 ? it('Argent déjà encaissé', 'à rendre à l\'acheteur : il sort ' + where, c, 1) : '') + L.filter(function (p) { return p.mode === 'echange'; }).map(function (p) { return it('Reçu en échange', a.esc(p.detail || 'bien reçu') + ' : à lui rendre', p.amount, 1); }).join('') + (v > 0 ? it('Payé avec son avance', 'elle revient à son nom toute seule, dans « Avances des clients »', v) : '');
   }
-  window.SU_BIEN = { box: recvBox, recv: recv, txt: payTxt, cash: cashSheet, who: whoSheet, back: backHTML };
+  /* Payé en échange : on demande tout de suite où va le bien reçu (js/troc.js). */
+  function troc(L) { if (window.SU_TROC) window.SU_TROC.after((L || []).filter(function (p) { return p.mode === 'echange'; }).map(function (p) { return p.id; })); }
+  window.SU_BIEN = { troc: troc, box: recvBox, recv: recv, txt: payTxt, cash: cashSheet, who: whoSheet, back: backHTML };
 
   // =====================================================================
   //  ACHATS POUR L'ENTREPRISE
@@ -487,6 +491,7 @@
       var s = assetSum(x), sold = x.status === 'vendu', off = x.status === 'annule', F = function (n) { return a.fmt(n) + ' F'; };
       var h = '<div class="stack"><div class="head"><div><h1>' + esc(x.name || AK[x.kind]) + (x.qty > 1 ? ' × ' + a.qty(x.qty) : '') + '</h1><div class="muted">' + esc(x.no || '') + ' · ' + AK[x.kind] + (x.place ? ' · ' + esc(x.place) : '') + (x.area ? ' · ' + esc(x.area) : '') + ' · ' + esc(x.site || '') + '</div></div>' +
         '<div class="row"><span class="badge ' + (off ? 'out' : sold ? 'warn' : 'ok') + '">' + (off ? 'Annulé' : sold ? (x.sale && x.sale.debt ? (s.saleLeft ? 'À rembourser' : 'Remboursé') : 'Vendu') : 'Gardé') + '</span>' + (off ? '' : '<button class="btn ghost sm" id="pE">Modifier</button>') + '</div></div>';
+      if (x.troc && !off) h += '<div id="pTr"></div>';
       if (x.note) h += '<div class="small muted">' + esc(x.note) + '</div>';
       h += '<div class="card"><div class="card-h"><span>Ce que le bien a coûté</span>' + (off || sold ? '' : '<button class="btn sm" id="pFee">' + 'Ajouter un frais</button>') + '</div><div class="list">' +
         row('Prix d\'achat' + (s.tva ? ', TVA comprise' : '') + (x.buyDate ? ' · ' + frD(x.buyDate) : '') + (x.seller ? ' · ' + esc(x.seller) : ''), F(s.buy)) + (window.SU_TVA ? window.SU_TVA.rows(x, s.buy) : '') +
@@ -506,6 +511,7 @@
       if (!off && !sold) h += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="pSell">Vendre ce bien</button>' + (a.S.owner ? '<button class="btn ghost danger" id="pX">Retirer du patrimoine</button>' : '') + '</div>';
       if (off) h += '<div class="small muted">Retiré : ' + esc(x.cancelReason || '') + '</div>';
       el.innerHTML = h + '</div>';
+      if (x.troc && window.SU_TROC) window.SU_TROC.banner(document.getElementById('pTr'), x.troc);
       if (window.SU_NOTES) window.SU_NOTES.mount(document.getElementById('pNotes'), { t: 'bien', id: x.id, label: 'Bien ' + (x.no || '') + ' · ' + (x.name || '') });
       if (OLDD[x.id] === undefined) { OLDD[x.id] = ''; oldDossier(x).then(function (html) { OLDD[x.id] = html; var o = document.getElementById('pOld'); if (o) o.innerHTML = html; }).catch(function () {}); }
       var on = function (i, f) { var n = el.querySelector('#' + i); if (n) n.onclick = f; }, up = function (d) { d.updatedAt = Date.now(); d.updatedBy = a.S.email; return ref.update(d); };
@@ -535,9 +541,9 @@
             $('sOk').onclick = function () {
               var pr = num($('sP').value), ck = PK.check({ client: true }), g = PK.get(), buyer = String((g.client || {}).name || '').slice(0, 80), date = $('sD').value || today(), key = keyB(), vA = V.av(), ac = V.acct(), b = V.bad();
               if (!pr) return a.toast('Écrivez le prix de vente'); if (ck) return a.toast(ck.replace('Choisissez le client', 'Choisissez l\'acheteur')); if (b) return a.toast(b);
-              if (busy) return; busy = true; PK.save().catch(function () {});
-              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: String(g.client.phone || '').slice(0, 20), date: date, key: key }, salePays: V.pays(date) })
-                .then(function () { a.log('vente', a.myName() + ' a vendu le bien ' + x.no + ' (' + x.name + ') à ' + buyer + ' · ' + F(pr)); close(); a.toast('Vente enregistrée'); V.fees();
+              if (busy) return; busy = true; PK.save().catch(function () {}); var PP = V.pays(date);
+              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: String(g.client.phone || '').slice(0, 20), date: date, key: key }, salePays: PP })
+                .then(function () { a.log('vente', a.myName() + ' a vendu le bien ' + x.no + ' (' + x.name + ') à ' + buyer + ' · ' + F(pr)); close(); a.toast('Vente enregistrée'); V.fees(); troc(PP);
                   if (vA) useAv(x, key, vA, ac, buyer).then(function () { a.toast('Vente enregistrée, ' + F(vA) + ' pris sur son avance'); }, function (e) { a.toast('Vente enregistrée. L\'avance n\'est PAS utilisée (' + ((e && e.error) || 'pas de réseau') + ') : touchez « Encaisser » pour réessayer'); }); }).catch(function (e) { busy = false; fail(e); });
             };
           });
@@ -551,12 +557,12 @@
             e2.querySelector('#uOk').onclick = function () {
               var why = e2.querySelector('#uR').value.trim().slice(0, 120); if (!why) return a.toast('Écrivez la raison'); if (busy) return; busy = true;
               (P0.some(function (p) { return p.avcIn; }) ? window.SU_AVANCE.bien.back({ coll: 'assets', id: x.id, why: why }) : Promise.resolve()).then(function () { return up({ status: 'garde', sale: firebase.firestore.FieldValue.delete(), soldAt: firebase.firestore.FieldValue.delete(), salePays: [], cancelledSales: (x.cancelledSales || []).concat([{ sale: x.sale || {}, pays: P0, reason: why, at: Date.now(), byName: a.myName() }]) }); })
-                .then(function () { a.log('annulation', a.myName() + ' a annulé la vente du bien ' + x.no + ' (' + F(s.sale) + ') : ' + why); close(); a.toast('Vente annulée'); }).catch(function (e) { busy = false; fail(e); });
+                .then(function () { a.log('annulation', a.myName() + ' a annulé la vente du bien ' + x.no + ' (' + F(s.sale) + ') : ' + why); close(); a.toast('Vente annulée'); if (window.SU_TROC) window.SU_TROC.paysOff(P0); }).catch(function (e) { busy = false; fail(e); });
             };
           });
       });
       on('pX', function () {
-        a.sheet('<h2>Retirer ce bien du patrimoine ?</h2><div class="small muted">Le bien ne sera plus compté et son argent revient dans les comptes de caisse. Pour un bien vendu, utilisez « Vendre ce bien ».</div><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Retirer</button>', function (e2, close) {
+        a.sheet('<h2>Retirer ce bien du patrimoine ?</h2><div class="small muted">Le bien ne sera plus compté' + (x.troc ? '. Il attend de nouveau dans « Biens reçus en échange »' : ' et son argent revient dans les comptes de caisse') + '. Pour un bien vendu, utilisez « Vendre ce bien ».</div><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Retirer</button>', function (e2, close) {
           e2.querySelector('#zGo').onclick = function () { var why = e2.querySelector('#zW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif'); up({ status: 'annule', cancelReason: why, cancelBy: a.S.email }).then(function () { a.log('annulation', a.myName() + ' a retiré le bien ' + x.no + ' du patrimoine (' + why + ')'); close(); }).catch(fail); };
         });
       });
