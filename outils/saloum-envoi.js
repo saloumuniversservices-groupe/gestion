@@ -1259,6 +1259,9 @@ async function waRoutes(req, env, url, origin, ctx) {
       if (b.action === 'noter') { if (S.holdName) return { error: 'cet argent est chez vous : notez « J\'ai reçu de l\'argent » dans Échanges. Mandiaye note l\'avance quand il le reçoit' };
         const r = await avcNote(tok, { key, name: b.client, amount: b.amount, mode: b.mode, co: b.co, note: b.note }, W); if (r.ok && b.send !== false) { const e = await avcSend(env, tok, r.id).catch(() => 'réseau'); r.sent = !e; r.msg += e ? ' Reçu pas parti chez le client : ' + e + '.' : ' Son reçu est parti sur WhatsApp.'; } return r; }
       if (b.action === 'utiliser') return avcUse(env, tok, { key, id: b.id, sale: b.sale, amount: b.amount }, W); if (b.action === 'rendre') return S.holdName ? { error: 'c\'est Mandiaye qui rend une avance' } : avcBack(env, tok, { key, id: b.id, amount: b.amount, mode: b.mode, day: b.day }, W);
+      /* Payer un bien de l'entreprise ou un véhicule à revendre avec l'avance (v1038) : « caps » dit à la page que ce relais sait le faire ; sans lui, la case reste cachée. Mêmes droits que « noter ». */
+      if (b.action === 'caps') return { ok: true, bien: S.holdName ? 0 : 1 };
+      if (b.action === 'bien' || b.action === 'bienRetour') { if (S.holdName) return { error: 'c\'est Mandiaye qui utilise une avance pour un bien' }; return b.action === 'bien' ? avcBien(env, tok, { key, coll: b.coll, doc: b.doc, amount: b.amount, acct: b.acct }, W) : avcBienBack(tok, { coll: b.coll, doc: b.doc, why: b.why }, W); }
       if (b.action === 'annuler') return avcOff(env, tok, { id: b.id, why: b.why }, W); if (b.action === 'recu') { const e = await avcSend(env, tok, b.id); return e ? { error: e } : { ok: true, msg: 'Reçu envoyé au client sur WhatsApp.' }; }
       if (b.action === 'voir') { const p = softObj(await fsGet('payments/' + String(b.id || '').replace(/[^\w-]/g, ''), tok) || {}); return p.avc ? { ok: true, no: p.avNo || '', pdf: btoa(Array.from(avcPdf(p, /^\d{11,15}/.test(p.clientKey || '') ? s5Tel(p.clientKey.replace(/-[ep]$/, '')) : ''), c => String.fromCharCode(c)).join('')) } : { error: 'avance introuvable' }; }
       return { error: 'action inconnue' }; };
@@ -5477,9 +5480,9 @@ async function feeTail(env, t, r) {
 /* Ce qu'un client a payé, avec les preuves (compte_client, recu_paiement) : même règle que fromPays() de js/preuves.js, les paiements écrits ensemble font une seule somme.
    S1 : une seule facture (sans fiche client). */
 async function pvList(tok, keys, S1) {
-  const FP = ['amount', 'mode', 'at', 'by', 'byName', 'saleNo', 'saleId', 'act', 'files', 'ref', 'rend', 'fraisV', 'avUse', 'fromAv', 'avance', 'detail', 'avc', 'avcIn', 'off'], FS2 = ['no', 'pay', 'total', 'at', 'by', 'byName', 'act', 'status', 'files', 'payRef', 'legacy'], q = (c, F, f, v) => fsQuery(tok, c, F, [f, v]).catch(() => []);
+  const FP = ['amount', 'mode', 'at', 'by', 'byName', 'saleNo', 'saleId', 'act', 'files', 'ref', 'rend', 'fraisV', 'avUse', 'fromAv', 'avance', 'detail', 'avc', 'avcIn', 'avcOf', 'off'], FS2 =['no', 'pay', 'total', 'at', 'by', 'byName', 'act', 'status', 'files', 'payRef', 'legacy'], q = (c, F, f, v) => fsQuery(tok, c, F, [f, v]).catch(() => []);
   const P = S1 ? await q('payments', FP, 'saleId', S1.id) : [].concat(...await Promise.all(keys.map(k => q('payments', FP, 'clientKey', k)))), S = S1 ? [S1] : [].concat(...await Promise.all(keys.map(k => q('sales', FS2, 'clientKey', k)))), G = [];
-  P.filter(p => (+p.amount || 0) > 0 && p.mode !== 'avoir' && !p.rend && !p.fraisV && !p.avUse && !p.fromAv && !p.avcIn && !p.off).forEach(p => { /* avance d'un client (v1007) : une fois, le jour où elle est reçue */
+  P.filter(p => (+p.amount || 0) > 0 && p.mode !== 'avoir' && !p.rend && !p.fraisV && !p.avUse && !p.fromAv && !p.avcIn && !p.avcOf && !p.off).forEach(p => { /* avance d'un client (v1007) : une fois, le jour où elle est reçue */
     const t = pvT(p.at); let g = G.find(x => x.c === 'p' && x.m === p.mode && x.by === (p.by || '') && Math.abs(x.t - t) <= 3000 && x.det === (p.detail || '')); if (!g) G.push(g = { c: 'p', ids: [], m: p.mode, by: p.by || '', who: p.byName || '', t, a: 0, one: [], nos: [], act: p.act || '', files: [], ref: '', det: p.detail || '', ava: !!(p.avance || p.avc) });
     g.a += Math.round(+p.amount); g.one.push(Math.round(+p.amount)); g.ids.push(p.id); if (p.saleNo && g.nos.indexOf(p.saleNo) < 0) g.nos.push(p.saleNo); if (p.ref) g.ref = p.ref; (p.files || []).forEach(f => { if (f && f.u && !g.files.some(y => y.u === f.u)) g.files.push(f); });
   });
@@ -5604,6 +5607,40 @@ async function avcUse(env, tok, q, W, L0) {
     bossDoc(root, 'journal', avcPid('jac'), { type: 'argent', text: BY.byName + (W.via || '') + ' : avance de ' + cn + ', ' + fmtF(use) + ' F utilisés sur la facture ' + s.no, by: BY.by, byName: BY.byName }));
   await fsCommitTx(tok, null, WR);
   return { ok: true, use, left: left - use, dispo: dispo - use, no: s.no, msg: 'Avance de ' + fmtF(use) + ' F utilisée sur la facture ' + s.no + (left - use > 0 ? ' : il reste ' + fmtF(left - use) + ' F à payer.' : ' : la facture est payée.') + (dispo - use > 0 ? ' Il garde ' + fmtF(dispo - use) + ' F d\'avance.' : '') };
+}
+/* Un bien de l'entreprise (assets) ou un véhicule à revendre (resaleCarsPrivate) payé avec l'avance de son acheteur (Cheikh, 30/12/2026 : « quand on vend dans les biens de l'entreprise, on doit
+   pouvoir prendre sur l'argent des avances des clients », v1038 ; la page : SU_AVANCE.bien de js/avances.js). Un seul geste : l'avance baisse (`payments` en moins, avcOf, toBien) et la vente est payée
+   (une ligne avcIn dans salePays, ou payments du véhicule, dans le compte choisi). « Où est l'argent » ne bouge pas. Tout est relu dans la même transaction, et chaque avance prise est marquée (useAt) :
+   deux personnes au même instant ne prennent jamais deux fois la même. Vente annulée : avcBienBack() rend chaque somme à son avance. */
+const AVC_BIEN = { assets: 'salePays', resaleCarsPrivate: 'payments' };
+async function avcBienGet(tok, q, tx) {
+  const coll = String(q.coll || ''), fld = AVC_BIEN[coll], doc = String(q.doc || ''); if (!fld || !/^[\w-]{3,60}$/.test(doc)) return { error: 'quel bien ?' };
+  const f = await fsGetTx(tok, coll + '/' + doc, tx); if (!f) return { error: 'ce bien n\'existe plus' }; const d = softObj(f), car = coll === 'resaleCarsPrivate', c = car ? softObj(await fsGetTx(tok, 'resaleCars/' + doc, tx) || {}) : d;
+  return { coll, fld, doc, sale: d.sale || {}, sold: c.status === 'vendu', pays: Array.isArray(d[fld]) ? d[fld].filter(Boolean) : [], no: svT(c.no, 30), name: svT(car ? [c.brand, c.model, c.year].filter(Boolean).join(' ') : c.name, 80) };
+}
+/* q = { key, coll, doc, amount, acct (le compte qui reçoit la vente) } ; W = { email, name, via }. */
+async function avcBien(env, tok, q, W) {
+  const key = String(q.key || ''), want = svR(q.amount), ac = String(q.acct || ''), now = Date.now(); if (!/^[\w-]{6,40}$/.test(key)) return { error: 'quel client ?' }; if (!(want > 0)) return { error: 'écrivez la somme prise sur son avance' }; if (ac === AVC_ACCT || !/^[\w-]{0,40}$/.test(ac)) return { error: 'compte inconnu' };
+  const keys = [key].concat(await alsoKeys(env, key)), tx = await fsTx(tok), B = await avcBienGet(tok, q, tx); if (B.error) return B; const quoi = B.no || B.name || 'ce bien';
+  if (!B.sold || !(svR(B.sale.price) > 0)) return { error: quoi + ' n\'est pas vendu' }; if (!B.sale.key) return { error: 'reliez d\'abord cette vente à la fiche de l\'acheteur' }; if (keys.indexOf(String(B.sale.key)) < 0) return { error: 'cette vente n\'est pas au nom de ce client' };
+  const left = Math.max(0, svR(B.sale.price) - B.pays.reduce((t, p) => t + svR(p.amount), 0)); if (!left) return { error: 'cette vente est déjà payée' }; if (want > left) return { error: 'il reste seulement ' + fmtF(left) + ' F à payer sur cette vente' };
+  for (const x of (await avcList(tok, keys)).filter(x => x.left > 0)) await fsGetTx(tok, 'payments/' + x.id, tx);
+  const L = (await avcList(tok, keys)).filter(x => x.left > 0), dispo = avcSum(L); if (!dispo) return { error: 'ce client n\'a plus d\'avance à utiliser' }; if (want > dispo) return { error: 'son avance est de ' + fmtF(dispo) + ' F seulement' };
+  const root = avcRoot(), BY = { by: W.email, byName: W.name || W.email }, cn = svT(B.sale.buyer || L[0].clientName, 80), WR = [], add = []; let r = want;
+  for (const x of L) { if (r <= 0) break; const part = Math.min(r, x.left), M = { mode: x.mode, bank: x.bank || avcBank(x.co), avNo: x.avNo || '' }; r -= part;
+    WR.push(bossDoc(root, 'payments', avcPid('ao'), Object.assign({ clientKey: x.clientKey, clientName: x.clientName || cn, amount: -part, act: '', acct: AVC_ACCT, avcOf: x.id, toBien: B.doc, toBienNo: B.no, toBienName: B.name, coll: B.coll, detail: 'Avance utilisée pour ' + quoi }, M, BY)), fsUpd(root, 'payments/' + x.id, { useAt: now }));
+    add.push(Object.assign({ id: avcPid('ab'), amount: part, acct: ac, avcIn: x.id, at: now, date: s4Today() }, M, BY)); }
+  WR.push(fsUpd(root, B.coll + '/' + B.doc, { [B.fld]: B.pays.concat(add), updatedAt: now })); if (W.via) WR.push(bossDoc(root, 'journal', avcPid('jac'), { type: 'argent', text: BY.byName + W.via + ' : avance de ' + cn + ', ' + fmtF(want) + ' F utilisés pour ' + quoi, by: BY.by, byName: BY.byName }));
+  await fsCommitTx(tok, tx, WR);
+  return { ok: true, use: want, left: left - want, dispo: dispo - want, no: B.no, msg: 'Avance de ' + fmtF(want) + ' F utilisée pour ' + quoi + (left - want > 0 ? ' : il reste ' + fmtF(left - want) + ' F à encaisser.' : ' : tout est payé.') + (dispo - want > 0 ? ' Il garde ' + fmtF(dispo - want) + ' F d\'avance.' : '') };
+}
+/* La vente est annulée : chaque somme prise sur une avance revient à cette avance, et sa ligne quitte le bien. Rien à rendre (déjà fait) : ok aussi. q = { coll, doc, why }. */
+async function avcBienBack(tok, q, W) {
+  const tx = await fsTx(tok), B = await avcBienGet(tok, q, tx), now = Date.now(), why = svT(q.why, 120); if (B.error) return B; const L = B.pays.filter(p => p.avcIn && svR(p.amount) > 0), m = L.reduce((t, p) => t + svR(p.amount), 0), quoi = B.no || B.name || 'ce bien'; if (!m) return { ok: true, m: 0, msg: 'Aucune avance à rendre pour ' + quoi + '.' };
+  const root = avcRoot(), BY = { by: W.email, byName: W.name || W.email }, WR = []; for (const p of L) { const x = softObj(await fsGetTx(tok, 'payments/' + p.avcIn, tx) || {}); if (!x.avc) return { error: 'l\'avance de départ est introuvable : rien n\'est changé' };
+    WR.push(bossDoc(root, 'payments', avcPid('ao'), Object.assign({ clientKey: x.clientKey, clientName: x.clientName || '', amount: svR(p.amount), mode: x.mode, bank: x.bank || avcBank(x.co), avNo: x.avNo || '', act: '', acct: AVC_ACCT, avcOf: p.avcIn, toBien: B.doc, toBienNo: B.no, toBienName: B.name, coll: B.coll, detail: cutW('Vente de ' + quoi + ' annulée, son avance lui revient' + (why ? ' : ' + why : ''), 160) }, BY))); }
+  WR.push(fsUpd(root, B.coll + '/' + B.doc, { [B.fld]: B.pays.filter(p => L.indexOf(p) < 0), updatedAt: now })); if (W.via) WR.push(bossDoc(root, 'journal', avcPid('jac'), { type: 'annulation', text: BY.byName + W.via + ' : ' + fmtF(m) + ' F reviennent à l\'avance du client, vente de ' + quoi + ' annulée', by: BY.by, byName: BY.byName }));
+  await fsCommitTx(tok, tx, WR); return { ok: true, m, msg: fmtF(m) + ' F reviennent dans son avance.' };
 }
 /* L'argent rendu au client : q = { key, id, amount, mode, day }. Jamais plus que ce qui reste. */
 async function avcBack(env, tok, q, W) {
