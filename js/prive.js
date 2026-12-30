@@ -138,31 +138,10 @@
        le relais les garde à part (`eau-log/`, jamais dans Messages ni chez l'assistant) ; ici Cheikh les lit et répond (dans les 24 heures après le message du client, règle de WhatsApp). */
     function msgSheet() {
       var nm = function (n) { var r = robs().filter(function (x) { return [x.phone, x.phone2].some(function (p) { return p && nz(p) === n; }); })[0]; return r ? (nz(r.phone2) === n && r.name2 ? r.name2 + ' (' + r.name + ')' : r.name) : ''; };
-      var hm = function (t) { return t ? new Date(t * 1000).toLocaleString('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; };
-      a.sheet('<h2>Messages des clients</h2><div class="small muted">🔒 Numéro de l\'eau 76 260 07 92. Vous seul les voyez.</div><div class="list" id="emL" style="margin-top:8px"><div class="empty">Chargement…</div></div>', function (el) {
-        var EV = [], conv = null;
-        /* *mot* de WhatsApp écrit en gras, comme dans WhatsApp (v1042). */
-        var wt = function (t) { return esc(t).replace(/(^|[\s(])\*(\S(?:[^*\n]*\S)?)\*(?=$|[\s).,:;!?])/g, '$1<b>$2</b>'); };
-        var grp = function () { var G = {}; EV.forEach(function (e) { var n = e.k === 'out' ? e.to : e.from; if (!n) return; (G[n] = G[n] || { n: n, L: [], name: '' }).L.push(e); if (e.name) G[n].name = e.name; }); return G; };
-        var load = function () { return window.SU_CLIENTS.waCall('/wa/eau/log').then(function (r) { EV = (r && r.ev) || []; paint(); if (conv) conv(); }).catch(function () { if (!EV.length) el.querySelector('#emL').innerHTML = '<div class="empty">Impossible de lire les messages. Réessayez.</div>'; }); };
-        var paint = function () { var box = el.querySelector('#emL'), G = grp(), C = Object.keys(G).map(function (n) { return G[n]; }).sort(function (x, y) { return (y.L[y.L.length - 1].t || 0) - (x.L[x.L.length - 1].t || 0); });
-          box.innerHTML = C.length ? C.map(function (c) { var l = c.L[c.L.length - 1]; return '<button type="button" class="item" data-n="' + esc(c.n) + '"><div class="grow" style="min-width:0;overflow-wrap:anywhere"><b>' + esc(nm(c.n) || c.name || '+' + c.n) + '</b><div class="small">' + (l.k === 'out' ? (l.by === 'assistant' ? '🤖 Assistant : ' : 'Vous : ') : '') + wt(String(l.text || '[' + (l.type || 'message') + ']').slice(0, 90)) + '</div><div class="small muted">+' + esc(c.n) + ' · ' + hm(l.t) + '</div></div></button>'; }).join('') : '<div class="empty">Aucun message pour l\'instant.</div>';
-          [].forEach.call(box.querySelectorAll('[data-n]'), function (b) { b.onclick = function () { talk(b.dataset.n); }; }); };
-        /* La discussion s'ouvre par-dessus la liste (règle du Retour, v1042) : flèche, « Fermer », touche du téléphone et « Tous les clients » reviennent à la liste, à la même hauteur.
-           Avant, le Retour fermait les deux d'un coup. Un lien très long reste dans sa case (overflow-wrap), il ne sort plus de l'écran. */
-        var talk = function (cur) { var c0 = grp()[cur] || {};
-          a.sheet('<h2>' + esc(nm(cur) || c0.name || '+' + cur) + '</h2><div class="small muted">+' + esc(cur) + '</div><button type="button" class="btn ghost" id="emB" style="margin-top:8px">← Tous les clients</button><div id="emC" style="margin-top:8px"></div>', function (sh, close) {
-            var draw = function () {
-              var c = grp()[cur] || { L: [] }, lastIn = c.L.filter(function (e) { return e.k !== 'out'; }).pop(), open = lastIn && (Date.now() / 1000 - lastIn.t) < 23.5 * 3600, y = sh.scrollTop;
-              sh.querySelector('#emC').innerHTML = c.L.map(function (e) { var me = e.k === 'out'; return '<div style="margin:4px 0;display:flex;justify-content:' + (me ? 'flex-end' : 'flex-start') + '"><div style="max-width:85%;min-width:0;box-sizing:border-box;padding:6px 10px;border-radius:10px;background:' + (me ? 'var(--vert-pale, #e8f5e9)' : '#f2f2f2') + '">' + (e.by === 'assistant' ? '<div class="small muted">🤖 Assistant</div>' : '') + '<div style="white-space:pre-wrap;overflow-wrap:anywhere">' + wt(e.text || '[' + (e.type || 'message') + ']') + '</div><div class="small muted" style="overflow-wrap:anywhere">' + hm(e.t) + (e.fail ? ' · ⚠ non envoyé : ' + esc(e.fail) : '') + '</div></div></div>'; }).join('') +
-                (open ? '<textarea class="input" id="emT" rows="3" placeholder="Votre réponse…" style="margin-top:8px"></textarea><button class="btn full" id="emS" style="margin-top:6px">Envoyer</button>' : '<div class="note" style="margin-top:8px">WhatsApp ne permet de répondre que dans les 24 heures après le dernier message du client. Appelez-le, ou attendez qu\'il écrive de nouveau.</div>');
-              sh.scrollTop = y;
-              var s = sh.querySelector('#emS'); if (s) s.onclick = function () { var T = sh.querySelector('#emT'), t = T.value.trim(); if (!t) return; s.disabled = true;
-                window.SU_CLIENTS.waCall('/wa/eau/reply', { to: cur, text: t }).then(function () { a.toast('Envoyé'); T.value = ''; s.disabled = false; return load(); }).catch(function (e) { s.disabled = false; a.toast('Non envoyé : ' + ((e && e.error) || 'refusé')); }); }; };
-            sh.querySelector('#emB').onclick = function () { close(); };
-            conv = function () { if (document.body.contains(sh)) draw(); else conv = null; }; draw();
-          }); };
-        load();
+      /* Même apparence et mêmes gestes que la rubrique Messages (demande du 30/12/2026, v1043) : js/eaumsg.js dessine, ici on donne les clients et leur compte. */
+      window.SU_EAUMSG.open({
+        people: function () { var L = []; robs().forEach(function (r) { [r.phone, r.phone2].forEach(function (p) { var k = p && nz(p); if (k) L.push({ k: k, n: nm(k) || r.name, due: acct(r).rest, id: r.id }); }); }); return L; },
+        fiche: function (id) { var r = robOf(id); if (r) robSheet(r); }
       });
     }
     function robList() {
