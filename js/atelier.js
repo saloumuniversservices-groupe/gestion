@@ -70,9 +70,12 @@
   function clean(o) { Object.keys(o).forEach(function (k) { if (o[k] === '' || o[k] == null) delete o[k]; }); return o; }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   /* Lignes : pièces et main d'œuvre (les anciennes lignes « travail » et « diagnostic » sont reprises comme main d'œuvre). */
-  function partsOf(r) { return (r.parts || []).map(function (p) { return Object.assign({ k: p.k || uid(), qty: 1, price: 0, mech: [] }, p); }); }
+  /* Services et Parking sur la facture de sortie (v1039) : leurs lignes sont à part (`svl`, marquées sv ou pk), et ne comptent que tant que cette facture existe : annulée, ils redeviennent à payer chez eux. */
+  function svX(x) { return !!(x.sv || x.pk); }
+  function svLines(r, mo) { return r.saleNo || r._jn ? (r.svl || []).filter(function (x) { return !!x.mo === mo; }) : []; }
+  function partsOf(r) { return (r.parts || []).filter(function (x) { return !svX(x); }).concat(svLines(r, false)).map(function (p) { return Object.assign({ k: p.k || uid(), qty: 1, price: 0, mech: [] }, p); }); }
   function laborOf(r) {
-    var l = (r.labor || []).map(function (x) { return x.name ? Object.assign({ qty: 1, mech: [] }, x) : { k: x.k || uid(), name: x.desc || 'Main d\'œuvre', qty: 1, price: x.amount || 0, mech: x.who ? [x.who] : [] }; });
+    var l = (r.labor || []).filter(function (x) { return !svX(x); }).concat(svLines(r, true)).map(function (x) { return x.name ? Object.assign({ qty: 1, mech: [] }, x) : { k: x.k || uid(), name: x.desc || 'Main d\'œuvre', qty: 1, price: x.amount || 0, mech: x.who ? [x.who] : [] }; });
     return l.concat((r.diag || []).map(function (x) { return { k: x.k || uid(), name: x.desc || 'Diagnostic', cat: 'Diagnostic', qty: 1, price: x.amount || 0, mech: x.who ? [x.who] : [] }; }));
   }
   function sums(r) {
@@ -99,7 +102,7 @@
   var REUNIE = 'Réunie dans la facture ';
   function own(r) {
     if (!partsOf(r).concat(laborOf(r)).some(function (x) { return x.from; })) return r; var no = function (x) { return !x.from; };
-    return Object.assign({}, r, { parts: partsOf(r).filter(no), labor: laborOf(r).filter(no), diag: [], discount: Math.max(0, Math.round(+r.discount || 0) - Math.round(+r.joinDisc || 0)) });
+    return Object.assign({}, r, { parts: partsOf(r).filter(no), labor: laborOf(r).filter(no), svl: [], diag: [], discount: Math.max(0, Math.round(+r.discount || 0) - Math.round(+r.joinDisc || 0)) });
   }
   function pris(r, x) { return !!x.from && !(r.saleCancel || []).some(function (c) { return (+c.at || 0) > (+x.fromAt || 0); }); }
   function isMoI(i) { return i.kind === 'mo' || i.kind === 'diag' || i.unit === 'service'; }
@@ -110,7 +113,12 @@
   function joinLoad(r) {
     var a = A(), db = a.db, key = r.clientKey || keyOf(r.phone), pl = plateN(r.plate), d0 = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : ''), C = window.SU_CLIENTS || {}, cr = C.rec ? C.rec(key) : null, gar = !!(cr && C.catOf && C.catOf(cr) === 'garagiste');
     if (r.saleNo || String(key || '').length < 11 || !money()) return Promise.resolve({ l: [] });
-    return db.collection('sales').where('clientKey', '==', key).get().then(function (q) {
+    /* Services et Parking (v1039) : ce qui est encore à payer pour ce véhicule, lu par le relais (svAtelier) ; 3,5 secondes au plus, sinon la carte le dit et la réparation se facture quand même. */
+    var SV = pl.length < 4 || !C.waCall ? Promise.resolve([]) : Promise.race([C.waCall('/wa/service', { action: 'atelier', key: key, plate: r.plate, rep: r.id }), new Promise(function (ok) { setTimeout(function () { ok(null); }, 3500); })]).then(function (j) {
+      return !j ? null : (j.list || []).map(function (x) { return { k: x.k, id: x.id, no: x.no || '', day: x.day || '', txt: x.txt || '', ht: x.ht, left: x.left, ok: x.ok, why: x.why || '', on: !!(x.ok && x.pre), same: true, own: x.sale || null, s: { items: x.items || [], discount: x.disc || 0, total: x.left, company: x.co } }; });
+    }).catch(function () { return null; });
+    return Promise.all([joinSales(), SV]).then(function (g) { return { l: (g[1] || []).concat(g[0].l), err: g[0].err, esv: g[1] === null }; });
+    function joinSales() { return db.collection('sales').where('clientKey', '==', key).get().then(function (q) {
       var c = []; q.forEach(function (d) {
         var s = Object.assign({ id: d.id }, d.data()), sp = plateN((s.vehicle || {}).plate || s.plate); if (s.status === 'annulee' || s.pay !== 'credit' || s.source === 'atelier' || s.repairId || s.act === 'agro' || s.service || s.parking || s.lot || s.offline || /^saau-/.test(s.id) || !(+s.total > 0) || (sp && pl && sp !== pl)) return;
         c.push({ s: s, id: s.id, no: s.no || '', day: s.day || '', ht: saleHT(s), same: !!(sp && sp === pl), sans: !sp });
@@ -123,32 +131,34 @@
           x.ok = !x.why; x.on = x.ok && (x.same || (!gar && x.day >= d0)); return x;
         });
       }));
-    }).then(function (l) { return { l: window.SU_NEUF(l.filter(function (x) { return x.ok || x.left > 0; }), function (x) { return x.day; }) }; }).catch(function () { return { l: [], err: 1 }; });
+    }).then(function (l) { return { l: window.SU_NEUF(l.filter(function (x) { return x.ok || x.left > 0; }), function (x) { return x.day; }) }; }).catch(function () { return { l: [], err: 1 }; }); }
   }
   function joinOn(J) { return ((J && J.l) || []).filter(function (x) { return x.ok && x.on; }); }
   /* La réparation avec les ventes cochées : c'est elle qu'on facture. */
   function joined(r, J) {
-    var l = joinOn(J), P, L, dc = 0, now = Date.now(); if (!l.length) return r; P = partsOf(r); L = laborOf(r);
+    var l = joinOn(J), P, L, X = [], dc = 0, now = Date.now(); if (!l.length) return r; P = partsOf(r); L = laborOf(r);
     l.forEach(function (x) { dc += Math.round(+x.s.discount || 0); (x.s.items || []).forEach(function (i) {
+      if (x.k) { var z = clean({ k: uid(), name: i.name || '', ref: i.ref || '', qty: +i.qty || 0, price: +i.price || 0, warranty: i.warranty || '', cat: i.kind === 'diag' ? 'Diagnostic' : i.cat || '', unit: i.unit || '', kind: i.kind === 'parking' ? 'parking' : '', from: x.no, fromId: x.id, fromDay: x.day, fromAt: now }); z[x.k] = x.id; z.mo = isMoI(i); z.mech = []; X.push(z); return; } /* v1039 */
       var mo = isMoI(i), y = clean({ k: uid(), pid: mo ? '' : i.pid || '', name: i.name || '', ref: i.ref || '', qty: +i.qty || 0, price: +i.price || 0, warranty: i.warranty || '', serial: i.serial || '', cat: i.kind === 'diag' ? 'Diagnostic' : i.cat || '', unit: mo ? '' : i.unit || '', from: x.no, fromId: x.id, fromDay: x.day, fromAt: now }); y.mech = []; (mo ? L : P).push(y); }); });
-    return Object.assign({}, r, { parts: P, labor: L, diag: [], discount: Math.round(+r.discount || 0) + dc, joinDisc: Math.round(+r.joinDisc || 0) + dc });
+    return Object.assign({}, r, { parts: P, labor: L, svl: X, _jn: true, diag: [], discount: Math.round(+r.discount || 0) + dc, joinDisc: Math.round(+r.joinDisc || 0) + dc });
   }
   function frC(k) { return fr(k).replace(/\/20(\d\d)$/, '/$1'); }
-  function fromTx(x) { return x.from ? 'Pris à la caisse le ' + frC(x.fromDay || '') + ' (' + x.from + ')' : ''; }
+  function fromTx(x) { return x.sv ? 'Service ' + (x.from || '') : x.pk ? 'Parking ' + (x.from || '') : x.from ? 'Pris à la caisse le ' + frC(x.fromDay || '') + ' (' + x.from + ')' : ''; }
   /* La carte « À payer pour ce véhicule » : la réparation, puis chaque vente à crédit de la caisse, à cocher ou décocher ; redessinée par change(). */
   function joinCard(box, r, J, change) {
-    var a = A(), esc = a.esc, l = (J && J.l) || []; if (!box) return; if (!l.length) { box.innerHTML = J && J.err ? '<div class="note warn small"><div>Les ventes à crédit de la caisse ne se lisent pas (réseau). Regardez la fiche du client avant de facturer.</div></div>' : ''; return; }
+    var a = A(), esc = a.esc, l = (J && J.l) || []; if (!box) return; var esv = J && J.esv ? '<div class="note warn small"><div>Services et Parking ne se lisent pas (réseau). Regardez leurs pages avant de facturer ce véhicule.</div></div>' : ''; if (!l.length) { box.innerHTML = esv + (J && J.err ? '<div class="note warn small"><div>Les ventes à crédit de la caisse ne se lisent pas (réseau). Regardez la fiche du client avant de facturer.</div></div>' : ''); return; }
     var R = joined(r, J), s = sums(R), s0 = sums(r), F = function (v) { return a.fmt(v) + ' F'; };
     var what = function (x) { return (x.s.items || []).map(function (i) { return i.name + (+i.qty === 1 ? '' : ' × ' + a.qty(i.qty)); }).join(', '); };
-    box.innerHTML = '<div class="card list jn-b"><div class="card-h">À payer pour ce véhicule</div><div class="item"><span class="grow"><b>Réparation ' + esc(r.no || '') + '</b><div class="small muted">Pièces et main d\'œuvre de l\'atelier</div></span><b>' + F(s0.ht) + '</b></div>' +
-      l.map(function (x, i) { var t = '<span class="grow"><b>Pris à la caisse le ' + frC(x.day) + '</b><div class="small muted">' + esc(x.no + ' · ' + what(x) + (x.sans ? ' · matricule pas noté sur cette vente' : '')) + '</div>' + (x.ok ? '' : '<div class="small" style="color:var(--rouge)">Garde sa facture : ' + esc(x.why) + '. Il reste ' + F(x.left) + ' à payer dessus.</div>') + '</span>'; return x.ok ? '<label class="item" style="cursor:pointer"><input type="checkbox" data-jn="' + i + '"' + (x.on ? ' checked' : '') + '>' + t + '<b>' + F(x.ht) + '</b></label>' : '<div class="item">' + t + '</div>'; }).join('') +
+    var hd = function (x) { return x.k === 'sv' ? 'Service ' + x.no : x.k === 'pk' ? 'Parking ' + x.txt : 'Pris à la caisse le ' + frC(x.day); }, sub = function (x) { return x.k === 'sv' ? x.txt + (x.own ? ' · facture ' + x.own.no + ', pas encore payée' : '') : x.k === 'pk' ? x.no + (x.own ? ' · facture ' + x.own.no + ', pas encore payée' : '') : x.no + ' · ' + what(x) + (x.sans ? ' · matricule pas noté sur cette vente' : ''); };
+    box.innerHTML = esv + '<div class="card list jn-b"><div class="card-h">À payer pour ce véhicule</div><div class="item"><span class="grow"><b>Réparation ' + esc(r.no || '') + '</b><div class="small muted">Pièces et main d\'œuvre de l\'atelier</div></span><b>' + F(s0.ht) + '</b></div>' +
+      l.map(function (x, i) { var t = '<span class="grow"><b>' + esc(hd(x)) + '</b><div class="small muted">' + esc(sub(x)) + '</div>' + (x.ok ? '' : '<div class="small" style="color:var(--rouge)">Garde sa facture : ' + esc(x.why) + '. Il reste ' + F(x.left) + ' à payer dessus.</div>') + '</span>'; return x.ok ? '<label class="item" style="cursor:pointer"><input type="checkbox" data-jn="' + i + '"' + (x.on ? ' checked' : '') + '>' + t + '<b>' + F(x.ht) + '</b></label>' : '<div class="item">' + t + '</div>'; }).join('') +
       (s.rate ? '<div class="item"><span class="grow muted">TVA ' + s.rate + ' %, sur le tout</span><span>' + F(s.tva) + '</span></div>' : '') + '<div class="item"><b class="grow">Total, une seule facture</b><b style="font-size:20px">' + F(s.total) + '</b></div>' +
-      (l.some(function (x) { return x.ok && x.on && x.s.company && x.s.company !== (r.company || 'SA'); }) ? '<div class="small muted" style="padding:4px 14px 10px">Une vente était au nom de l\'autre société : tout passe au nom de ' + esc((companies()[r.company || 'SA'] || {}).name || '') + (s.rate ? ', TVA comprise dans ce total' : ', sans TVA') + '.</div>' : '') + '</div>';
+      (l.some(function (x) { return x.ok && x.on && x.s.company && x.s.company !== (r.company || 'SA'); }) ? '<div class="small muted" style="padding:4px 14px 10px">Une ligne était au nom de l\'autre société : tout passe au nom de ' + esc((companies()[r.company || 'SA'] || {}).name || '') + (s.rate ? ', TVA comprise dans ce total' : ', sans TVA') + '.</div>' : '') + '</div>';
     box.querySelectorAll('[data-jn]').forEach(function (c) { c.onchange = function () { l[+c.dataset.jn].on = c.checked; joinCard(box, r, J, change); if (change) change(); }; });
   }
   /* Juste avant d'écrire : chaque vente cochée est relue au serveur ; payée, annulée ou changée entre-temps, rien n'est fait. */
   function joinCheck(l) {
-    var db = A().db; return Promise.all(l.map(function (x) { return Promise.all([db.collection('sales').doc(x.id).get({ source: 'server' }), db.collection('payments').where('saleId', '==', x.id).get({ source: 'server' })]).then(function (g) { var s = g[0].exists ? g[0].data() : {}; if (s.status === 'annulee' || s.pay !== 'credit' || Math.round(+s.total || 0) !== Math.round(+x.s.total || 0) || g[1].size) { var e = new Error('JOIN'); e.no = x.no; throw e; } }); }));
+    var db = A().db; return Promise.all(l.filter(function (x) { return !x.k; }).map(function (x) { return Promise.all([db.collection('sales').doc(x.id).get({ source: 'server' }), db.collection('payments').where('saleId', '==', x.id).get({ source: 'server' })]).then(function (g) { var s = g[0].exists ? g[0].data() : {}; if (s.status === 'annulee' || s.pay !== 'credit' || Math.round(+s.total || 0) !== Math.round(+x.s.total || 0) || g[1].size) { var e = new Error('JOIN'); e.no = x.no; throw e; } }); }));
   }
   /* Depuis la caisse : le véhicule choisi est-il à l'atelier ? Ses pièces vont alors sur sa réparation au lieu de faire une facture à part. */
   function openRep(plate, key) { /* sans matricule choisi : d'après le client, s'il a une seule voiture à l'atelier */
@@ -1028,13 +1038,13 @@
       if (JP) JP.then(function (j) { J = j; joinCard(el.querySelector('#oJ'), r, J); });
       on('oPay', function () { invoiceSheet(r, { J: J, JP: JP }); });
       on('oLater', function () { JP.then(function (j) { laterSheet(r, j); }); });
-      on('oFree', function () { if (joinOn(J).length && !on.w) { on.w = 1; return a.toast('Il reste ' + a.fmt(joinOn(J).reduce(function (t, x) { return t + x.left; }, 0)) + ' F à payer à la caisse pour ce véhicule. Touchez encore pour le rendre sans facture : cette dette reste au client.'); } freeSheet(r); });
+      on('oFree', function () { if (joinOn(J).length && !on.w) { on.w = 1; return a.toast('Il reste ' + a.fmt(joinOn(J).reduce(function (t, x) { return t + x.left; }, 0)) + ' F à payer (caisse, services, parking) pour ce véhicule. Touchez encore pour le rendre sans facture : cette dette reste au client.'); } freeSheet(r); });
       on('oBack', function () { pauseSheet(r); });
     });
   }
   function laterSheet(r, J) {
     var a = A();
-    a.sheet('<h2>Il paiera après</h2><div class="note small"><div>Montant : <b>' + a.fmt(total(joined(r, J))) + ' F</b>' + (joinOn(J).length ? ', avec ce qu\'il a pris à la caisse' : '') + '. La facture est faite à crédit et la dette va sur la fiche du client.</div></div><label class="field"><span>Il paiera avant le</span><input class="input" id="lD" type="date" value="' + addDays(today(), 7) + '"></label><button class="btn full" id="lGo">Continuer vers la facture</button>', function (el, close) {
+    a.sheet('<h2>Il paiera après</h2><div class="note small"><div>Montant : <b>' + a.fmt(total(joined(r, J))) + ' F</b>' + (joinOn(J).length ? ', avec ' + (joinOn(J).some(function (x) { return x.k; }) ? 'le reste coché pour ce véhicule' : 'ce qu\'il a pris à la caisse') : '') + '. La facture est faite à crédit et la dette va sur la fiche du client.</div></div><label class="field"><span>Il paiera avant le</span><input class="input" id="lD" type="date" value="' + addDays(today(), 7) + '"></label><button class="btn full" id="lGo">Continuer vers la facture</button>', function (el, close) {
       el.querySelector('#lGo').onclick = function () { var due = el.querySelector('#lD').value; a.db.collection('repairs').doc(r.id).update({ release: clean({ mode: 'credit', due: due, at: Date.now(), by: a.S.email, byName: a.myName() }) }).catch(function () {}); invoiceSheet(r, { later: true, due: due, J: J }); }; /* par-dessus : le Retour ramène à la date promise */
       stay(el, close, r, function (x) { return String(x.saleId || '') + '|' + (x.saleNo || ''); });
     });
@@ -1377,7 +1387,7 @@
         /* Les montants suivent ce qui est coché (v1029) : la somme proposée et les moyens aussi. */
         var rows = function () {
           el.querySelector('#iLs').innerHTML = '<div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span><button type="button" class="btn sm ghost" id="iMo" style="margin-left:8px">Modifier</button></div>' + (s.disc || money() ? '<div class="item"><span class="grow">Remise</span><span>' + (s.disc ? '− ' + a.fmt(s.disc) + ' F' : '<span class="muted">aucune</span>') + '</span>' + (money() ? '<button type="button" class="btn sm ghost" id="iRm" style="margin-left:8px">' + (s.disc ? 'Changer' : 'Faire une remise') + '</button>' : '') + '</div>' : '') + '<div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div>';
-          el.querySelector('#iSt').textContent = 'Les pièces sortent du stock de « ' + (r.site || '') + ' » maintenant' + (joinOn(J).length ? ', sauf celles prises à la caisse : elles sont déjà sorties' : '') + '.';
+          el.querySelector('#iSt').textContent = 'Les pièces sortent du stock de « ' + (r.site || '') + ' » maintenant' + (joinOn(J).some(function (x) { return !x.k; }) ? ', sauf celles prises à la caisse : elles sont déjà sorties' : '') + '.';
           /* Règle du Retour (v956) : « Modifier » la main d'œuvre et « Faire une remise » s'ouvrent par-dessus ; le Retour ramène à cette fenêtre comme on l'a laissée ; enregistrés, elle se refait avec les nouveaux montants. */
           el.querySelector('#iMo').onclick = function () { moEdit(r, function (r2) { close(); invoiceSheet(r2, Object.assign({}, o, { J: J })); }); };
           var rmB = el.querySelector('#iRm'); if (rmB) rmB.onclick = function () { discEdit(r, function (r2) { close(); invoiceSheet(r2, Object.assign({}, o, { J: J })); }); };
@@ -1411,9 +1421,12 @@
           var rec = el._rb ? el._rb.get() : {}, P = partsOf(R), L = laborOf(R), JN = joinOn(J), out = [], S = window.SU_STOCK, site = r.site || (S.SITES[0] || 'Principal');
           /* Sortie du stock, pièce par pièce ; si une pièce manque, on remet ce qui est déjà sorti. */
           var moveAll = P.reduce(function (pr, x) { return pr.then(function () { if (!x.pid || pris(R, x)) return; /* prise à la caisse : déjà sortie */ return S.applyMove(x.pid, site, 'sortie', x.qty, 'Atelier ' + r.no + ' · ' + r.plate, r.no).then(function () { out.push(x); }); }); }, JN.length ? joinCheck(JN) : Promise.resolve());
-          moveAll.then(function () { return window.SU_NEXTNO(CO.prefix, 'fac-' + CO.sigle + '-' + new Date().getFullYear()); }).then(function (no) {
-            var items = P.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref || '', unit: x.unit || 'piece', qty: x.qty, price: x.price, cat: x.from && x.cat || 'bmw', kind: 'piece', serial: x.serial || '', warranty: x.warranty || '' }; })
-              .concat(L.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '', serial: x.serial || '', warranty: x.warranty || '', mech: x.mech || [] }; }));
+          /* Services et Parking : reliés à cette facture (son numéro interne est choisi ici) juste AVANT qu'elle soit écrite : si le réseau coupe au milieu, ils restent simplement à payer, jamais comptés deux fois. */
+          var sref = a.db.collection('sales').doc(), JK = JN.filter(function (x) { return x.k; });
+          moveAll.then(function () { return !JK.length ? null : window.SU_CLIENTS.waCall('/wa/service', { action: 'atelierLier', key: r.clientKey || keyOf(r.phone), plate: r.plate, rep: r.id, repNo: r.no || '', sale: sref.id, name: a.myName(), items: JK.map(function (x) { return { k: x.k, id: x.id, no: x.no, ht: x.ht }; }) }).catch(function (e) { var z = new Error('JOINK'); z.txt = (e && e.error) || 'pas de réseau'; throw z; }); }).then(function () { return window.SU_NEXTNO(CO.prefix, 'fac-' + CO.sigle + '-' + new Date().getFullYear()); }).then(function (no) {
+            var mk = function (o, x) { if (x.sv) o.sv = x.sv; if (x.pk) o.pk = x.pk; return o; }; /* sa part de la facture se relit sur ces marques (v1039) */
+            var items = P.map(function (x) { var pk = x.kind === 'parking'; return mk({ pid: x.pid || '', name: x.name, ref: x.ref || '', unit: x.unit || (pk ? 'jour' : 'piece'), qty: x.qty, price: x.price, cat: pk ? '' : x.from && x.cat || 'bmw', kind: pk ? 'parking' : 'piece', serial: x.serial || '', warranty: x.warranty || '' }, x); })
+              .concat(L.map(function (x) { return mk({ pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '', serial: x.serial || '', warranty: x.warranty || '', mech: x.mech || [] }, x); }));
             var pay = p.left > 0 || p.m === 'plus' || p.m === 'virement' ? 'credit' : p.m;
             var sale = { no: no, items: items, total: t, sub: { parts: s.parts - s.disc, mo: s.mo, ht: s.ht, tva: s.tva, rate: s.rate }, company: CO.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(CO.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
             if (s.disc) sale.discount = s.disc; /* la remise suit la facture (page des ventes, PDF, comptes) */
@@ -1421,14 +1434,15 @@
             if (p.split && pay === 'credit') sale.split = p.split; /* plusieurs moyens, écrits sur la facture */
             if (pay === 'credit') { sale.due = t; sale.paid = 0; }
             if (r.clientKey && r.clientKey.length >= 11) sale.clientKey = r.clientKey;
-            var b = a.db.batch(), sref = a.db.collection('sales').doc(), PI = [];
+            var b = a.db.batch(), PI = [];
             b.set(sref, sale);
             if (pay === 'credit' && p.paid > 0) (p.split || [{ m: p.m, a: p.paid }]).forEach(function (l) { var pr = a.db.collection('payments').doc(); PI.push({ id: pr.id, m: l.m }); b.set(pr, clean({ saleId: sref.id, saleNo: no, clientKey: r.clientKey, clientName: r.clientName, amount: l.a, mode: l.m, detail: l.d, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() })); });
-            b.update(a.db.collection('repairs').doc(r.id), Object.assign({ status: 'facturee', flow: 1, saleId: sref.id, saleNo: no, paidWith: pay, payMode: p.m, paidNow: p.paid, total: t, stockOut: true, closedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ st: 'facturee', at: Date.now(), by: a.S.email }) }, skipSteps(r, SKIPPABLE), JN.length ? { parts: R.parts, labor: R.labor, diag: [], discount: R.discount, joinDisc: R.joinDisc, joins: JN.map(function (x) { return { id: x.id, no: x.no, day: x.day, total: Math.round(+x.s.total || 0) }; }) } : {}));
-            JN.forEach(function (x) { b.update(a.db.collection('sales').doc(x.id), { status: 'annulee', cancelReason: REUNIE + no + ' (réparation ' + (r.no || '') + ')', cancelBy: a.S.email, cancelAt: Date.now() }); });
+            b.update(a.db.collection('repairs').doc(r.id), Object.assign({ status: 'facturee', flow: 1, saleId: sref.id, saleNo: no, paidWith: pay, payMode: p.m, paidNow: p.paid, total: t, stockOut: true, closedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ st: 'facturee', at: Date.now(), by: a.S.email }) }, skipSteps(r, SKIPPABLE), JN.length ? { parts: R.parts, labor: R.labor, svl: R.svl || [], diag: [], discount: R.discount, joinDisc: R.joinDisc, joins: JN.map(function (x) { return clean({ id: x.id, no: x.no, day: x.day, total: Math.round(+x.s.total || 0), k: x.k }); }) } : {}));
+            JN.forEach(function (x) { var old = x.k ? x.own && x.own.id : x.id; if (old) b.update(a.db.collection('sales').doc(old), { status: 'annulee', cancelReason: REUNIE + no + ' (réparation ' + (r.no || '') + ')', cancelBy: a.S.email, cancelAt: Date.now() }); });
             return b.commit().then(function () {
               a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' a facturé ' + r.no + ' (' + r.plate + ') : ' + no + ' · ' + a.fmt(t) + ' F, payé ' + a.fmt(p.paid) + ' F (' + (p.split ? p.split.map(function (l) { return MODES[l.m] + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : MODES[p.m]) + ')' + (p.left > 0 ? ', reste ' + a.fmt(p.left) + ' F' : ''));
-              JN.forEach(function (x) { a.log('vente', a.myName() + ' : la vente ' + x.no + ' (' + a.fmt(x.s.total) + ' F) est réunie dans la facture ' + no); a.db.collection('quotes').where('saleId', '==', x.id).get().then(function (q) { q.forEach(function (d) { a.db.collection('quotes').doc(d.id).update({ saleId: sref.id, saleNo: no, updatedAt: Date.now(), updatedBy: a.S.email }).catch(function () {}); }); }).catch(function () {}); }); /* le devis d'une vente réunie suit la nouvelle facture */
+              JK.forEach(function (x) { a.log('vente', a.myName() + ' : ' + (x.k === 'sv' ? 'le service ' : 'le parking ') + x.no + ' (' + a.fmt(x.ht) + ' F) est sur la facture de sortie ' + no); });
+              JN.filter(function (x) { return !x.k; }).forEach(function (x) { a.log('vente', a.myName() + ' : la vente ' + x.no + ' (' + a.fmt(x.s.total) + ' F) est réunie dans la facture ' + no); a.db.collection('quotes').where('saleId', '==', x.id).get().then(function (q) { q.forEach(function (d) { a.db.collection('quotes').doc(d.id).update({ saleId: sref.id, saleNo: no, updatedAt: Date.now(), updatedBy: a.S.email }).catch(function () {}); }); }).catch(function () {}); }); /* le devis d'une vente réunie suit la nouvelle facture */
               if (window.SU_CCLI) window.SU_CCLI.sold(Object.assign({ id: sref.id }, sale));
               syncJobs([Object.assign({}, r, { status: 'facturee' })]); if (window.SU_PREUVE) window.SU_PREUVE.send({ sale: sref.id, pays: PI, rec: rec }); if (window.SU_TROC) window.SU_TROC.after(PI.filter(function (x) { return x.m === 'echange'; }).map(function (x) { return x.id; }));
               var fin = Object.assign({}, R, { saleId: sref.id, saleNo: no, total: t, paidNow: p.paid, payMode: p.m, paidWith: pay, status: 'facturee' }); if (!av) return fin;
@@ -1439,7 +1453,7 @@
             .catch(function (e) {
               Promise.all(out.map(function (x) { return S.applyMove(x.pid, site, 'retour', x.qty, 'Facture annulée · ' + r.no, r.no).catch(function () {}); }));
               btn.disabled = false; btn.textContent = 'Facturer et clôturer';
-              a.toast(e && e.message === 'JOIN' ? 'La vente ' + e.no + ' vient de changer (payée, modifiée ou annulée) : fermez et rouvrez cette fenêtre' : JN.length && /permission/i.test(String(e && (e.code || e.message))) ? 'Votre compte ne peut pas réunir les ventes de la caisse : décochez-les, ou demandez à Mandiaye' : e && e.message === 'NEG' ? 'Stock insuffisant pour une pièce : corrigez le stock ou la quantité' : 'Refusé (' + (e.code || e.message || 'erreur') + ')');
+              a.toast(e && e.message === 'JOINK' ? 'Rien n\'est facturé : ' + e.txt + '. Fermez et rouvrez cette fenêtre, ou décochez cette ligne' : e && e.message === 'JOIN' ? 'La vente ' + e.no + ' vient de changer (payée, modifiée ou annulée) : fermez et rouvrez cette fenêtre' : JN.length && /permission/i.test(String(e && (e.code || e.message))) ? 'Votre compte ne peut pas réunir les ventes de la caisse : décochez-les, ou demandez à Mandiaye' : e && e.message === 'NEG' ? 'Stock insuffisant pour une pièce : corrigez le stock ou la quantité' : 'Refusé (' + (e.code || e.message || 'erreur') + ')');
             });
         };
       });
@@ -1502,14 +1516,15 @@
       if (!d.exists) return a.toast('Facture introuvable');
       FE.editSale(Object.assign({ id: d.id }, d.data()), function () {
         ref.get().then(function (d2) {
-          var s = d2.data() || {}, oldP = partsOf(r), oldL = laborOf(r), P = [], L = [];
+          var s = d2.data() || {}, oldP = partsOf(r), oldL = laborOf(r), P = [], L = [], V = [], x;
           var keep = function (list, x) { return list.filter(function (y) { return (x.pid && y.pid === x.pid) || (!x.pid && y.name === x.name); })[0] || {}; };
           (s.items || []).forEach(function (i) {
-            var mo = i.kind === 'mo' || i.unit === 'service' || !i.pid, o = keep(mo ? oldL : oldP, i), x;
+            if (i.sv || i.pk) { x = clean({ k: uid(), name: i.name, ref: i.ref || '', cat: i.cat || '', unit: i.unit || '', kind: i.kind === 'parking' ? 'parking' : '', qty: i.qty, price: i.price, warranty: i.warranty || '', sv: i.sv, pk: i.pk }); keep(r.svl || [], i).from && (x.from = keep(r.svl || [], i).from); x.mo = isMoI(i); x.mech = []; V.push(x); return; } /* service ou parking (v1039) */
+            var mo = i.kind === 'mo' || i.unit === 'service' || !i.pid, o = keep(mo ? oldL : oldP, i);
             if (mo) { x = clean({ k: o.k || uid(), name: i.name, cat: i.cat || o.cat || '', qty: i.qty, price: i.price, serial: i.serial || '', warranty: i.warranty || '' }); x.mech = i.mech || o.mech || []; L.push(x); }
             else { x = clean({ k: o.k || uid(), pid: i.pid, name: i.name, ref: i.ref || '', qty: i.qty, price: i.price, serial: i.serial || '', warranty: i.warranty || '' }); x.mech = o.mech || []; P.push(x); }
           });
-          var up = { parts: P, labor: L, diag: [], total: +s.total || 0, company: s.company === 'SUNUS' ? 'SUNUS' : 'SA' };
+          var up = { parts: P, labor: L, svl: V, diag: [], total: +s.total || 0, company: s.company === 'SUNUS' ? 'SUNUS' : 'SA' };
           if (s.client && s.client.name) up.clientName = s.client.name; if (s.client && s.client.phone) up.phone = s.client.phone;
           /* La facture payée a reçu des lignes en plus et il reste à payer : la réparation le montre aussi (plus « tout payé »). */
           if (s.pay === 'credit' && r.paidWith && r.paidWith !== 'credit') return a.db.collection('payments').where('saleId', '==', r.saleId).get().then(function (q) { var t = 0; q.forEach(function (x) { t += x.data().amount || 0; }); up.paidWith = 'credit'; up.paidNow = t; up.payMode = r.payMode || r.paidWith; return a.db.collection('repairs').doc(r.id).update(up); });
@@ -1520,14 +1535,15 @@
   }
   function invDoc(r, withPhotos, paid, left) {
     var D = window.SU_DOCS, a = A(), s = sums(r), CO = companies()[r.company || 'SA'] || companies().SA;
-    var sub = function (x) { return [x.ref ? 'Réf. ' + x.ref : '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : '', (x.mech || []).length ? 'Intervenant : ' + x.mech.join(', ') : '', x.from ? 'Pris le ' + frC(x.fromDay || '') : ''].filter(Boolean).join(' · '); };
+    var sub = function (x) { return [x.ref ? 'Réf. ' + x.ref : '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : '', (x.mech || []).length ? 'Intervenant : ' + x.mech.join(', ') : '', x.from && !svX(x) ? 'Pris le ' + frC(x.fromDay || '') : ''].filter(Boolean).join(' · '); };
+    var pkg = partsOf(r).filter(function (x) { return x.kind === 'parking'; });
     return D.openFor(r.clientKey || keyOf(r.phone), r.saleId).then(function (prev) {
       return (withPhotos ? photoData(r) : Promise.resolve([])).then(function (pics) {
         return D.invoice({ no: r.saleNo || r.no, date: new Date(r.closedAt || Date.now()), company: CO, tva: s.rate ? { rate: s.rate, amount: s.tva, ht: s.ht } : null,
           client: { name: r.clientName || 'Client', phone: r.phone || '', address: r.address || '', email: r.email || '' }, info: ['Réparation ' + r.no + (!withPhotos && (r.photos || []).length ? ' · photos ' + (dgHas(r) ? 'de la réparation' : 'des pièces') + ' sur demande' : '')],
           vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), km: r.km || 0, vin: r.vin || '', fuel: r.fuel || '' }, photos: pics, repairNo: r.no,
-          sections: [{ title: 'Pièces et fournitures', rows: partsOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) },
-            { title: "Main d'œuvre", rows: laborOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) }],
+          sections: [{ title: 'Pièces et fournitures', rows: partsOf(r).filter(function (x) { return x.kind !== 'parking'; }).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) },
+            { title: "Main d'œuvre", rows: laborOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) }].concat(pkg.length ? [{ title: 'Parking', rows: pkg.map(function (x) { return [x.name, a.qty(x.qty) + ' jour' + (x.qty > 1 ? 's' : '') + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), '']; }) }] : []),
           advice: r.advice || '', disc: s.disc, total: s.total, paid: paid, mode: MODES[r.payMode] || '', left: left, previous: prev });
       });
     });
