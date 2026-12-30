@@ -16,7 +16,7 @@
   var MODE = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque BOA', cbao: 'Banque CBAO', virement: 'Virement', cheque: 'Chèque', credit: 'À crédit', echange: 'Échange' };
   var st = { tab: 'comptes', per: 'mois', q: '', acc: '', shown: 60, act: 'agro' };
   function ms(t) { var a = A(); return t ? (typeof t === 'number' ? t : (a.toDate(t) || new Date()).getTime()) : 0; }
-  function day(t) { return t ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(t)) : ''; }
+  function day(t) { return t ? new Intl.DateTimeFormat('fr-FR', t % 864e5 === 432e5 ? { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' } /* rangé à midi pile : seul le jour est connu, pas d'heure inventée (v1041) */ : { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(t)) : ''; }
   function from() { var n = new Date(); return st.per === 'jour' ? new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() : st.per === '7j' ? Date.now() - 7 * 864e5 : st.per === 'mois' ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : 0; }
   function nrm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 

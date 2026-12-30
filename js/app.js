@@ -80,6 +80,8 @@
     chart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     car: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2-6h14l2 6v5H3z"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg>',
     leaf: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/></svg>',
+    sprout: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21v-9M12 12c0-4-3-6-8-6 0 4 3 6 8 6zM12 15c0-3 2-5 7-5 0 3-2 5-7 5z"/></svg>',
+    drop: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3z"/></svg>',
     bank: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>',
     shop: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8h14v-8"/><path d="M10 20v-5h4v5"/></svg>',
     clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
@@ -120,7 +122,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '1040'; window.SU_V = APP_V;
+  var APP_V = '1041'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1220,12 +1222,13 @@
      aucune page n'a à y penser, et une nouvelle touche est servie aussi. Une touche qui a déjà son icône (ou `data-noic`) n'est pas touchée. */
   var BTN_IC = [[/repas/i, 'meal'], [/retour au fournisseur|retour d.articles|rendre|rembours/i, 'undo'], [/^retour|revenir|précédent/i, 'back'], [/fermer/i, 'no'], [/supprim|effac|vider|retir|enlever/i, 'trash'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/^non\b|refus|annul|arrêt/i, 'no'],
     [/imprim/i, 'print'], [/télécharg|pdf|export/i, 'download'], [/partag/i, 'share'], [/whatsapp|envoy|prévenir|relanc|message/i, 'send'], [/appel|téléphon/i, 'phone'], [/photo|scann|caméra/i, 'camera'],
-    [/espèce/i, 'cash'], [/wave|orange money|mobile money/i, 'phone'], [/chèque/i, 'doc'], [/virement|banque/i, 'bank'], [/crédit/i, 'clock'], [/a payé|pay|encaiss|versement|argent|monnaie/i, 'cash'], [/récep|recevoir/i, 'inbox'], [/enregistr|valider|confirm|^oui\b|créer|terminer|accept|^ok\b|marquer|noter/i, 'check'], [/modifi|corrig|changer|remplacer|renommer/i, 'edit'],
+    [/espèce/i, 'cash'], [/wave|orange money|mobile money/i, 'phone'], [/chèque/i, 'doc'], [/virement|banque/i, 'bank'], [/crédit/i, 'clock'], [/a payé|pay|encaiss|versement|argent|monnaie/i, 'cash'], [/récep|recevoir/i, 'inbox'], [/enregistr|valider|confirm|^oui\b|créer|terminer|accept|^ok\b|marquer|noter/i, 'check'], [/modifi|corrig|changer|remplacer|renommer|définir/i, 'edit'],
     [/nouveau|nouvelle|ajouter|^\s*[+➕]/i, 'plus'], [/cherch|recherch|trouver/i, 'search'], [/réessay|actualis|recharg|mettre à jour|remettre/i, 'refresh'], [/voir|ouvrir|afficher|détail|fiche|lire/i, 'eye'],
     [/command|achat|fournisseur|livr/i, 'truck'], [/factur|devis|document|relevé/i, 'doc'], [/client|personne|équipe/i, 'user'], [/produit|pièce|stock|rayon|entrepôt/i, 'box'], [/vente|vendre|panier|caisse/i, 'cart'],
     [/alerte|rupture|seuil|manque/i, 'bell'], [/en cours|attente|bientôt|prévu/i, 'clock'], [/reçu|terminé|payé|exécuté|fait/i, 'check'],
+    [/journalier|ouvrier/i, 'user'], [/matériel|outil/i, 'wrench'], [/arros|irrig/i, 'drop'], [/engrais/i, 'leaf'], [/traitement/i, 'shield'], [/semence|semis|culture/i, 'sprout'], /* Suivi des cultures (v1041) : avant, ces touches n'avaient qu'une petite flèche */
     [/rendez|date|jour|agenda|semaine|mois|année|^\d{4}$/i, 'cal'], [/atelier|répar|diagnos/i, 'wrench'], [/\bauto\b|véhicule|voiture/i, 'car'], [/agro|fruit|légume|poisson/i, 'leaf'], [/boutique/i, 'cart'],
-    [/demandé|rapport|statist|chiffre|bénéfice/i, 'chart'], [/accueil/i, 'home'], [/liste|tout|tous/i, 'list']];
+    [/demandé|rapport|statist|chiffre|bénéfice/i, 'chart'], [/accueil/i, 'home'], [/dépense/i, 'cash'], [/liste|tout|tous/i, 'list']];
   /* Choisir entre les deux sociétés : chaque touche porte le logo, la couleur et le nom de sa société, sans exception
      (demande du propriétaire, 05/12/2026). Toute touche `data-co="SA|SUNUS"` est habillée ici ; une liste déroulante qui ne propose
      que les deux sociétés devient deux touches (la liste reste en dessous, cachée, et garde sa valeur). */
