@@ -3139,3 +3139,10 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .su-cam-m button{flex:none;max-width:none;background:#10240c}.su-cam-k .on{background:#fff;color:#1f5216;border-color:#fff}
 @media (max-width:360px){.su-cam-g{min-width:56px}}
 @media (orientation:landscape) and (max-height:520px){.su-cam-w{max-width:none;display:grid;grid-template:auto 1fr/1fr auto}.su-cam-h{grid-column:1/-1;padding:4px 10px}.su-cam-b:not([hidden]){grid-template:auto auto auto/auto;align-content:space-between;justify-items:center;padding:4px 12px 10px;min-height:0}.su-cam-g{min-height:54px}.su-cam-o{width:66px;height:66px}.su-cam-l{flex-direction:column}.su-cam-r{align-self:end}.su-cam-k:not([hidden]){flex-direction:column;width:150px}.su-cam-k button{flex:none;width:100%}}
+/* Déplacer l'argent d'un endroit à l'autre, et la fenêtre d'un endroit (v1035, js/caisses.js). */
+button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
+.cm-mean>.cm-go{flex:none}
+.dpl-n{margin:10px 0 2px;font-size:28px;font-weight:800;color:#24561c;overflow-wrap:anywhere}.dpl-n.neg,.dpl-r{color:#b3261e}
+.list>button.dpl-b{width:100%;min-height:48px;text-align:left;font:inherit;color:inherit;background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer}
+.list>button.dpl-b:active{background:#eff9ee}
+#dMsg{margin:-2px 0 10px}#dFy:not([hidden]){margin-top:12px}

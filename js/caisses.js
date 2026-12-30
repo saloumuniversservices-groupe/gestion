@@ -205,7 +205,7 @@
     return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(calc); });
   }
   function calc(r) {
-      if (!LIM) { HP = []; VW = []; }
+      if (!LIM) { HP = []; VW = []; DEP = r[6]; }
       var a = A(), mv = [], nx = NX(), T = CUT(), cur = { acct: '', site: '', act: '' }, oldChq = function (t) { return !nx && (cur.r || cur.c || t) < CHQ0; }, push = function (t, acc, amt, label, src) { var ac = acctOf(cur.acct, cur.site, cur.act, amt, src); if (acc === 'chq' && oldChq(t)) acc = 'bq'; /* chq : un chèque reçu attend dans « Chèques » ; un chèque que nous faisons sort de la banque */ if (acc === 'chq') acc = amt > 0 || src === 'client' ? 'cheque' : 'bq'; if (amt) mv.push({ r: cur.r || cur.c || 0, /* r : quand la pièce a été enregistrée (nouveau départ) */ t: t, acc: acc === 'bq' ? (cur.bk || bankOf(ac)) : acc, amt: amt, label: label, src: src, acct: ac, by: cur.by, c: cur.c || 0, c0: cur.c0 || 0, sid: cur.sid || '', k: cur.k || '', v: cur.v || '' }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
         /* Vente agro faite par une personne qui a un compte de versement : l'argent est chez elle, donc dans son compte, jusqu'au versement à Mandiaye. */
         var h = x && hold(x.by); if (h && h.agro && cur.act === 'agro' && ms(x.at || x.createdAt) >= h.since) cur.acct = h.id;
@@ -281,7 +281,8 @@
       r[6].forEach(function (m) {
         at(m); var t = ms(m.at), lab = (MOVE[m.type] || m.type) + (m.note ? ' · ' + m.note : '');
         if (m.type === 'retrait') push(t, m.acc, -m.amount, lab, 'main');
-        else if (m.type === 'banque') { push(t, m.acc, -m.amount, lab, 'main'); push(t, m.bank === 'cbao' ? 'cbao' : 'banque', m.amount, lab + (m.bank === 'cbao' ? ' (CBAO)' : ''), 'main'); }
+        else if (m.type === 'banque') { /* l'argent change d'endroit (v1035) : la même somme sort d'un côté et entre de l'autre, dans le même compte ; dep : le mouvement, pour le montrer une seule fois et l'annuler */
+          var dl = depLab(m), n1 = mv.length; push(t, m.acc, -m.amount, dl, 'dep'); push(t, depTo(m), m.amount, dl, 'dep'); for (; n1 < mv.length; n1++) mv[n1].dep = m.id; }
         else if (m.type === 'transfert') { push(t, m.acc, -m.amount, lab + ' vers ' + NAME[m.to], 'main'); push(t, m.to, m.amount, lab + ' depuis ' + NAME[m.acc], 'main'); }
         /* Écart de comptage : il manque de l'argent (on retire) ou il y en a en trop (on ajoute). */
         else if (m.type === 'tva') { cur.acct = tvaAcct() || cur.acct; push(t, m.acc === 'banque' ? 'cbao' : m.acc, -m.amount, /* la TVA est à Saloum Univers Services Groupe : sa banque est la CBAO */ 'Versement au Trésor' + (m.month ? ' · TVA ' + m.month.slice(5) + '/' + m.month.slice(0, 4) : '') + (m.receipt ? ' · quittance ' + m.receipt : ''), 'tva'); }
@@ -410,7 +411,7 @@
     a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les comptes de l\'entreprise. La TVA encaissée par Saloum Univers Services Groupe est mise à part dans le compte TVA. Chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. La main d\'œuvre et le diagnostic se remplissent tout seuls à partir des factures.</div></div>' + (a.S.manager ? '<button class="btn" id="cmNew">' + 'Mettre ou retirer de l\'argent</button>' : '') + '</div>' +
       '<div id="cmOld"></div><div id="cmLn"></div>' +
       '<div class="at-sec">Où est l\'argent</div><div id="cmW"></div>' +
-      '<div class="cm-grid cm-means" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div><div id="cmSp"></div><div id="cmE"></div>' +
+      '<div class="cm-grid cm-means" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div>' + (a.S.manager ? '<button type="button" class="btn full" id="cmDp" style="margin:10px 0 2px">Déplacer l\'argent</button>' : '') + '<div id="cmSp"></div><div id="cmE"></div>' +
       '<div class="chips" id="cmP">' + [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']].map(function (p) { return '<button class="chip' + (per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<div class="cm-ios" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div></div>');
     /* Dettes à part (prets.js) : ce que nous devons à la banque et ce qu'on nous doit. Gérant et propriétaires seulement. */
@@ -474,19 +475,22 @@
       window.SU_ACCT.chq = nx ? null : Math.round(bal.cheque || 0); /* chèques qui attendent, avant le nouveau départ (moveSheet) */
       document.getElementById('cmK').innerHTML = accL().map(function (c) {
         var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
-        return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + [BKCO[c[0]] || '', wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : BKCO[c[0]] ? '' : c[0] === 'cheque' ? 'reçus, pas encore déposés' : 'en ce moment'].filter(Boolean).join(' · ') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
+        return '<button type="button" class="cm-ac cm-mean" data-pl="' + c[0] + '"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + [BKCO[c[0]] || '', wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : BKCO[c[0]] ? '' : c[0] === 'cheque' ? 'reçus, pas encore déposés' : 'en ce moment'].filter(Boolean).join(' · ') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span><span class="cm-go">›</span></button>';
       }).join('') + ((function () { var v = Math.round(partMv(MV).reduce(function (t, m) { return t + (m.acct === AVC.id ? m.amt : 0); }, 0)); return v ? '<div class="small muted" style="grid-column:1/-1">Dans ces cases, <b>' + a.fmt(v) + ' F</b> sont des avances de clients, pas encore sur une facture.</div>' : ''; })()) + (nx ? '<div class="small muted" style="grid-column:1/-1">La TVA n\'est pas dans ces cases : elle est à part, dans sa propre case. Le relevé de la banque peut donc montrer un peu plus, tant que la TVA n\'est pas versée au Trésor.</div>' : '') + (GOODS.length ? '<div class="card list" style="grid-column:1/-1"><div class="card-h">Biens reçus en échange <span class="small muted">' + a.fmt(GOODS.reduce(function (t, g) { return t + g.amt; }, 0)) + ' F · pas dans la caisse</span></div>' +
         GOODS.slice().sort(function (x, y) { return y.t - x.t; }).slice(0, 30).map(function (g) { return '<div class="item"><span class="grow">' + esc(g.d || 'Échange') + '<div class="small muted">' + esc(g.label) + ' · ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(g.t))) + '</div></span><b>' + a.fmt(g.amt) + ' F</b></div>'; }).join('') + '</div>' : '');
+      /* Ce que montrent ces cases, gardé pour la fenêtre d'un endroit et « Déplacer l'argent » (v1035) : rien d'autre n'est recalculé ailleurs. */
+      LIEU = { now: null, sp: SP || {}, at: SP ? +SP.at || 0 : 0, fh: nx && fh ? fh : {}, mv: partMv(MV).filter(function (m) { return !(nx && (isHold(m.acct) || isTva(m.acct))); }) }; if (SP) { LIEU.now = {}; accL().forEach(function (c) { LIEU.now[c[0]] = Math.round((bal[c[0]] || 0) + (+SP[c[0]] || 0)); }); }
       if (nx && SP) { var kp = {}; accL().forEach(function (c) { kp[c[0]] = Math.round((bal[c[0]] || 0) + (+SP[c[0]] || 0)); }); keepPlaces(kp); }
       var m0 = new Date(), mFrom = new Date(m0.getFullYear(), m0.getMonth(), 1).getTime(), ec = MV.filter(function (m) { return m.src === 'ecart' && m.t >= mFrom; }), ecM = ec.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0), ecP = ec.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), eEl = document.getElementById('cmE');
       if (eEl) eEl.innerHTML = ec.length ? '<div class="cm-warn" style="margin:10px 0 0"><b>Écarts de comptage ce mois : ' + ec.length + (ec.length > 1 ? ' lignes' : ' ligne') + '</b><br>Argent qui manquait : ' + a.fmt(ecM) + ' F · Argent en trop : ' + a.fmt(ecP) + ' F. Le détail est dans les mouvements et dans le journal.</div>' : '<div class="small muted" style="margin:8px 2px 0">Aucun écart de comptage ce mois.</div>';
       var now = new Date(), from = per === 'jour' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : per === '7j' ? Date.now() - 7 * 864e5 : per === 'mois' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : 0;
-      var l = MV.filter(function (m) { return m.t >= from && !(nx && !((m.r || m.t) > T)); }), inn = l.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), out = l.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0);
+      var l = MV.filter(function (m) { return m.t >= from && !(nx && !((m.r || m.t) > T)); }), inn = l.filter(function (m) { return m.amt > 0 && !m.dep; }).reduce(function (t, m) { return t + m.amt; }, 0), out = l.filter(function (m) { return m.amt < 0 && !m.dep; }).reduce(function (t, m) { return t - m.amt; }, 0); /* sans l'argent qui change seulement d'endroit (v1035) */
+      l = l.filter(function (m) { return !m.dep || m.amt > 0; });
       document.getElementById('cmIO').innerHTML = '<div class="cm-io in"><span>Entré</span><b>+ ' + a.fmt(inn) + ' F</b></div><div class="cm-io out"><span>Sorti</span><b>− ' + a.fmt(out) + ' F</b></div><div class="cm-io"><span>Reste sur la période</span><b>' + (inn - out < 0 ? '− ' : '+ ') + a.fmt(Math.abs(inn - out)) + ' F</b></div>';
-      document.getElementById('cmL').innerHTML = l.length ? l.slice(0, 200).map(function (m) { return '<div class="item"><div class="grow"><span class="ellipsis" style="display:block">' + esc(m.label) + '</span><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + (m.acct && window.SU_ACCT.name(m.acct) ? ' · compte ' + esc(window.SU_ACCT.name(m.acct)) : '') + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement sur cette période.</div>';
+      document.getElementById('cmL').innerHTML = l.length ? l.slice(0, 200).map(function (m) { return '<div class="item"><div class="grow"><span class="ellipsis" style="display:block">' + esc(m.label) + '</span><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + (m.dep ? '' : ' · ' + esc(NAME[m.acc] || m.acc)) + (m.acct && window.SU_ACCT.name(m.acct) ? ' · compte ' + esc(window.SU_ACCT.name(m.acct)) : '') + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></div>' + (m.dep ? '<b>' + a.fmt(m.amt) + ' F</b>' : '<b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b>') + '</div>'; }).join('') : '<div class="empty">Aucun mouvement sur cette période.</div>';
     };
     var setMV = function () {};
-    var reload = function () { return load().then(function (m) { MV = m; draw(); setMV(m); agroSnap(m); }); };
+    var reload = function () { return load().then(function (m) { MV = m; draw(); setMV(m); agroSnap(m); if (PLW) PLW(); }); };
     window.SU_ACCT.again = reload; /* tout relire (versement annulé depuis sa ligne, v977) */
     reload();
     setMV = oldAccounts(document.getElementById('cmOld'), function () { return MV; });
@@ -494,6 +498,8 @@
     document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     /* Le gérant seul peut noter un apport, un retrait ou un dépôt en banque, avec un motif. */
     var nb = document.getElementById('cmNew'); if (nb) nb.onclick = function () { moveSheet(reload); };
+    var dp = document.getElementById('cmDp'); if (dp) dp.onclick = function () { depSheet('', ''); };
+    document.getElementById('cmK').onclick = function (e) { var b = e.target.closest('[data-pl]'); if (b) placeSheet(b.dataset.pl); };
   };
 
   /* Les comptes d'argent repris de l'ancien logiciel, avec leur solde tel qu'il était.
@@ -762,34 +768,172 @@
       });
   }
 
-  /* Apport, retrait ou dépôt en banque : gérant seulement, motif obligatoire, écrit au journal, jamais effacé. */
+  /* ---------- Déplacer l'argent d'un endroit à l'autre (v1035) ----------
+     Cheikh, 30/12/2026 : « on doit pouvoir retirer de Wave ou Orange Money comme dans leurs vrais systèmes : envoyer à la banque, envoyer au mobile money depuis la banque, retirer en espèces à la banque
+     ou du mobile money, et les calculs doivent toujours être justes », puis « tous les comptes et espèces doivent pouvoir se transférer de l'un vers l'autre » (dessin montré avant).
+     1) Un déplacement = cashMoves type 'banque' (le dépôt en banque d'avant, que la base accepte déjà), avec to = l'endroit d'arrivée ; la même somme sort de acc et entre dans to, dans le même compte :
+        le total de l'entreprise et le solde de chaque société ne changent pas. bank reste écrit pour un appareil pas encore à jour.
+     2) amount = la somme arrivée. Les frais sont une vraie dépense (fd-<id>, « Frais bancaires et mobile money ») qui sort de l'endroit de départ, écrite dans le même lot : tout ou rien.
+     3) Jamais plus que ce qu'il y a (relu juste avant d'écrire). 4) Annuler = le mouvement inverse (undo) et les frais annulés, avec un motif : rien n'est effacé. */
+  var DEP = [], LIEU = { now: null, sp: {}, at: 0, fh: {}, mv: [] }, PLW = null;
+  function isBk(k) { return k === 'banque' || k === 'cbao'; }
+  function depSh(k) { return k === 'banque' ? 'la BOA' : k === 'cbao' ? 'la CBAO' : k === 'especes' ? 'les espèces' : k === 'cheque' ? 'les chèques' : NAME[k]; }
+  function depTo(m) { return m.to && NAME[m.to] && m.to !== 'virement' ? m.to : m.bank === 'cbao' ? 'cbao' : 'banque'; }
+  function depFl(x, y) { return NAME[x] + ' → ' + NAME[y]; }
+  function depLab(m) { var x = m.acc, y = depTo(m); return m.undo ? 'Déplacement annulé' + (m.txt ? ' (' + m.txt + ')' : '') + ' · ' + depFl(y, x) : depFl(x, y) + (m.to ? (m.txt ? ' · ' + m.txt : '') : m.note ? ' · ' + m.note : ''); }
+  function depOff(id) { return DEP.filter(function (m) { return m.undo === id; })[0]; }
+  /* Les mots de la touche, comme dans Wave, Orange Money ou à la banque. */
+  function depWord(x, y) {
+    if (y === 'especes') return isBk(x) ? 'Retirer en espèces à la banque' : 'Retirer en espèces';
+    if (isBk(y)) return (x === 'especes' || x === 'cheque' ? 'Déposer à ' : 'Envoyer à ') + depSh(y);
+    return (x === 'especes' ? 'Déposer sur ' : 'Envoyer vers ') + NAME[y];
+  }
+  function depDest(x) { return ACC.filter(function (c) { return c[0] !== x && (x !== 'cheque' || isBk(c[0])); }); } /* un chèque se dépose seulement à la banque */
+  function depF(v) { return (v < 0 ? '− ' : '') + A().fmt(Math.abs(Math.round(v))) + ' F'; }
+  function depAgain() { if (window.SU_VERIF && window.SU_VERIF.fresh) window.SU_VERIF.fresh(); return window.SU_ACCT.again ? window.SU_ACCT.again() : Promise.resolve(); }
+
+  /* Un endroit (Wave, espèces, une banque…) : ce qu'il y a, ce qu'on peut faire avec, le calcul depuis le comptage et chaque mouvement. */
+  function placeSheet(k) {
+    var a = A(), esc = a.esc, boss = !!a.S.manager, n = 40, dt = function (t, h) { return new Intl.DateTimeFormat('fr-FR', h ? { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' } : { dateStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(t)); };
+    var html = function () {
+      var L = LIEU.mv.filter(function (m) { return m.acc === k; }).sort(function (x, y) { return y.t - x.t; }), inn = 0, out = 0, sp = Math.round(+LIEU.sp[k] || 0), fh = Math.round(+LIEU.fh[k] || 0), now = LIEU.now ? LIEU.now[k] : null;
+      L.forEach(function (m) { if (m.amt > 0) inn += m.amt; else out -= m.amt; });
+      return (now == null ? '<div class="note">Le solde de départ n\'est pas encore réparti : voici seulement les mouvements.</div>' : '<div class="dpl-n' + (now < 0 ? ' neg' : '') + '">' + depF(now) + '</div>') +
+        (boss ? '<div class="at-sec">Que voulez-vous faire ?</div><div class="card list">' + depDest(k).map(function (c) { return '<button type="button" class="item dpl-b" data-noic data-to="' + c[0] + '"><b class="grow">' + esc(depWord(k, c[0])) + '</b><span class="cm-go">›</span></button>'; }).join('') + '</div>' : '') +
+        (now == null ? '' : '<div class="at-sec">Le calcul</div><div class="card list"><div class="item"><span class="grow">' + (LIEU.at ? 'Compté le ' + dt(LIEU.at) : 'Au départ') + '</span><b>' + depF(sp) + '</b></div><div class="item"><span class="grow">Entré depuis</span><b>+ ' + a.fmt(Math.round(inn)) + ' F</b></div>' + (fh ? '<div class="item"><span class="grow">Transferts avec les comptes de versement</span><b>' + (fh < 0 ? '− ' : '+ ') + a.fmt(Math.abs(fh)) + ' F</b></div>' : '') + '<div class="item"><span class="grow">Sorti depuis</span><b>− ' + a.fmt(Math.round(out)) + ' F</b></div><div class="item"><b class="grow">Il y a aujourd\'hui</b><b>' + depF(now) + '</b></div></div>') +
+        '<div class="at-sec">Mouvements (' + L.length + ')</div><div class="card list">' + (L.length ? L.slice(0, n).map(function (m) {
+          var D = m.dep && DEP.filter(function (x) { return x.id === m.dep; })[0], off = D && !D.undo && depOff(D.id), can = boss && D && !D.undo && !off;
+          return '<div class="item"><div class="grow">' + (off ? '<s>' + esc(m.label) + '</s> <span class="badge out">annulé</span>' : esc(m.label)) + '<div class="small muted">' + esc(dt(m.t, 1)) + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + (D && +D.fee ? ' · frais ' + a.fmt(D.fee) + ' F, notés à part' : '') + (D && D.ref ? ' · N° ' + esc(D.ref) : '') + '</div>' +
+            (D && (D.files || []).length && a.filesHTML ? a.filesHTML(D.files) : '') + (can ? '<button type="button" class="btn sm ghost danger" data-un="' + esc(D.id) + '" style="margin-top:6px">Annuler</button>' : '') + '</div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt < 0 ? '− ' : '+ ') + a.fmt(Math.abs(Math.round(m.amt))) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement depuis le comptage.</div>') + '</div>' +
+        (L.length > n ? '<button type="button" class="btn ghost full" id="plM" style="margin-top:8px">Afficher plus</button>' : '');
+    };
+    a.sheet('<h2>' + esc(NAME[k]) + '</h2><div class="muted small">' + esc(BKCO[k] || (k === 'cheque' ? 'Chèques reçus, pas encore déposés' : 'Argent de l\'entreprise')) + (NX() ? ' · sans la TVA mise de côté' : '') + '</div><div id="plB"></div><button class="btn ghost full" id="plC" style="margin-top:10px">Fermer</button>', function (sh, close) {
+      var box = sh.querySelector('#plB'), was = '', paint = function () { var h = html(); if (h !== was) { was = h; box.innerHTML = h; } }; paint();
+      PLW = function () { if (document.body.contains(sh)) paint(); else PLW = null; }; if (a.onTop) a.onTop(sh, paint);
+      sh.querySelector('#plC').onclick = close;
+      box.onclick = function (e) { var b = e.target.closest('[data-to]'), u = e.target.closest('[data-un]'); if (b) return depSheet(k, b.dataset.to); if (u) return depUndo(DEP.filter(function (x) { return x.id === u.dataset.un; })[0]); if (e.target.closest('#plM')) { n += 80; paint(); } };
+    });
+  }
+
+  function depSheet(from, to) {
+    var a = A(), esc = a.esc, st = { hand: false, rd: 0, msg: '', fok: 0, ref: '' }; if (!a.S.manager) return a.toast('Réservé au gérant');
+    var here = function (k) { return LIEU.now ? LIEU.now[k] || 0 : null; }, norm = function (k) { return isBk(k) ? 'virement' : k; };
+    a.sheet('<h2>Déplacer l\'argent</h2><div class="small muted">L\'argent change d\'endroit. Le total de l\'entreprise ne change pas : seuls les frais sont retirés.</div>' +
+      '<label class="field"><span>D\'où sort l\'argent</span><select class="input" id="dF"><option value="">Choisir</option>' + accL().map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === from ? ' selected' : '') + '>' + esc(c[1]) + (here(c[0]) == null ? '' : ' · ' + depF(here(c[0]))) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Que faites-vous</span><select class="input" id="dT"></select></label>' +
+      '<label class="field"><span>Somme (F) *</span><input class="input" id="dM" type="number" inputmode="numeric" min="1"></label>' +
+      '<div class="field"><span>Le reçu (facultatif) : la somme et les frais se remplissent tout seuls</span><div id="dA"></div></div><div class="small" id="dMsg" hidden></div>' +
+      '<div id="dFx"><label class="field"><span id="dEl">Frais (F) *</span><input class="input" id="dE" type="number" inputmode="numeric" min="0" placeholder="0 s\'il n\'y en a pas"></label>' +
+      '<div id="dFy" hidden><label class="field"><span>Ces frais sont</span><select class="input" id="dH"><option value="plus">en plus de la somme</option><option value="dans">retirés de la somme</option></select></label>' +
+      '<label class="field"><span>Payés par le compte</span><select class="input" id="dC"></select></label></div></div>' +
+      '<label class="field"><span>Remarque (facultatif)</span><input class="input" id="dN" maxlength="100"></label>' +
+      '<div class="card list" id="dS" aria-live="polite"></div><button class="btn full" id="dGo" style="margin-top:10px">Enregistrer</button><button class="btn ghost full" id="dX" style="margin-top:8px">Fermer</button>', function (sh, close) {
+      var $ = function (i) { return sh.querySelector('#' + i); }, num = function (i) { return Math.max(0, Math.round(+$(i).value || 0)); }, cAct = false, busy = false;
+      var X = function () { return $('dF').value; }, Y = function () { return $('dT').value; };
+      var calc = function () { var m = num('dM'), f = X() === 'cheque' ? 0 : num('dE'), d = $('dH').value === 'dans'; return { m: m, f: f, out: d ? m : m + f, inn: d ? m - f : m }; };
+      /* Le compte qui paie les frais : une banque paie ses propres frais (BOA : Saloum Automobile, CBAO : Saloum Univers Services Groupe) ; sinon la société de la banque d'arrivée, sinon ce qui est commun. */
+      var accs = function () { var x = X(); return openList().filter(function (c) { return !c.holder && !c.avc && !c.tva && (!isBk(x) || bankOf(c.id) === x); }); };
+      var fillC = function () { var l = accs(), b = isBk(X()) ? X() : isBk(Y()) ? Y() : '', d = b === 'banque' ? saAcct() : mainAcct(), old = $('dC').value; if (cAct && l.some(function (c) { return c.id === old; })) d = old; $('dC').innerHTML = l.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === d ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); };
+      var fillT = function (v) { var x = X(); $('dT').innerHTML = '<option value="">Choisir</option>' + (x ? depDest(x).map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === v ? ' selected' : '') + '>' + esc(depWord(x, c[0])) + '</option>'; }).join('') : ''); };
+      var show = function () {
+        var x = X(), y = Y(), c = calc(), h = here(x), g = here(y), free = x === 'especes'; $('dFx').hidden = x === 'cheque'; $('dEl').textContent = free ? 'Frais (F), s\'il y en a' : 'Frais écrits sur le reçu (F) *'; $('dFy').hidden = !c.f;
+        $('dMsg').hidden = !(st.msg || st.rd); $('dMsg').innerHTML = st.rd ? 'Lecture du reçu…' : st.msg; $('dS').hidden = !(x && y && c.m);
+        if (!(x && y && c.m)) return; var bad = h != null && c.out > h, row = function (t, s2, v) { return '<div class="item"><span class="grow">' + t + (s2 ? '<div class="small muted">' + s2 + '</div>' : '') + '</span><b>' + v + '</b></div>'; };
+        $('dS').innerHTML = row('Sort : ' + esc(NAME[x]), h == null ? '' : bad ? 'il y a ' + depF(h) : 'avant ' + depF(h) + ', après ' + depF(h - c.out), '− ' + a.fmt(c.out) + ' F') + row('Arrive : ' + esc(NAME[y]), g == null ? '' : bad ? '' : 'avant ' + depF(g) + ', après ' + depF(g + c.inn), '+ ' + a.fmt(Math.max(0, c.inn)) + ' F') + (x === 'cheque' ? '' : row('Frais', c.f ? 'notés tout seuls dans Dépenses' : '', a.fmt(c.f) + ' F')) +
+          (bad ? '<div class="item"><span class="grow dpl-r">' + esc(noTxt(x, h)) + '</span></div>' : '') + (isBk(x) && isBk(y) ? '<div class="item"><span class="grow small muted">L\'argent reste à la même société. S\'il doit passer à l\'autre société, faites aussi « Transférer », en haut de la page.</span></div>' : '');
+      };
+      var noTxt = function (x, h) { return (x === 'cheque' ? (h > 0 ? 'Seulement ' + depF(h) + ' de chèques attendent.' : 'Aucun chèque n\'attend.') : 'Il n\'y a que ' + depF(h) + ' dans ' + depSh(x) + '.') + (x === 'cheque' ? '' : ' Il y a plus en vrai ? Une entrée n\'est pas encore notée' + (NX() ? ', ou c\'est l\'argent de la TVA, compté à part.' : '.')); };
+      /* Le reçu : Wave, Orange Money ou la banque disent ce qui est parti, arrivé, et les frais. Une somme déjà écrite n'est jamais changée : si elle ne va pas avec le reçu, on le dit. */
+      var give = function (r) {
+        var z = function (v) { return Math.max(0, Math.round(+v || 0)); }, eq = function (p, q) { return Math.abs(p - q) <= 1; }, s = z(r.envoye), g = z(r.recu), f = z(r.frais), t = z(r.montant), m = num('dM'), fee = function (v) { if (!st.hand) $('dE').value = v; };
+        if (!f && g && s > g) f = s - g; if (f && !g && s) g = s - f; if (f && !s && g) s = g + f; if (r.numero) st.ref = String(r.numero).slice(0, 60);
+        if (!m && (g || s || t)) { $('dM').value = m = g || s || t; $('dH').value = 'plus'; fee(f); st.msg = 'Lu sur le reçu. Vérifiez la somme et les frais.'; }
+        else if (m && (eq(m, g) || (!g && !s && eq(m, t)))) { $('dH').value = 'plus'; fee(f); st.msg = f ? 'Le reçu montre ' + depF(f) + ' de frais, en plus.' : 'Pas de frais écrits sur ce reçu.'; }
+        else if (m && f && eq(m, s)) { $('dH').value = 'dans'; fee(f); st.msg = 'Le reçu montre ' + depF(f) + ' de frais, retirés de la somme.'; }
+        else if (g || s || t || f) { fee(f); st.msg = '<b class="dpl-r">Vérifiez.</b> Le reçu montre ' + depF(g || s || t) + (f ? ' et ' + depF(f) + ' de frais' : '') + ' ; vous avez écrit ' + depF(m) + '.'; }
+        else st.msg = 'Je n\'arrive pas à lire ce reçu : écrivez la somme et les frais.';
+      };
+      var AT = a.attach($('dA'), 'depenses', { b: 'Joindre le reçu', on: function () { setTimeout(look, 0); } }), seen = '';
+      var look = function () {
+        var f = AT.get().slice(-1)[0], C = window.SU_CLIENTS, k = X() === 'especes' || !X() ? Y() : X(); if (!f || f.u === seen || !C || !C.waCall || k === 'cheque') return; seen = f.u; var u = f.u; st.rd = 1; show();
+        C.waCall('/wa/preuve', { action: 'lire', u: u, m: norm(k) === 'especes' || !k ? 'virement' : norm(k), name: a.myName() }).then(function (j) { if (seen !== u) return; st.rd = 0; if (j && j.r) give(j.r); else st.msg = 'Je n\'arrive pas à lire ce reçu : écrivez la somme et les frais.'; show(); }, function () { if (seen !== u) return; st.rd = 0; st.msg = 'Reçu gardé, mais pas lu (réseau) : écrivez la somme et les frais.'; show(); });
+      };
+      $('dF').onchange = function () { var y = Y(); fillT(y); fillC(); show(); }; $('dT').onchange = function () { fillC(); show(); }; $('dC').onchange = function () { cAct = true; };
+      $('dM').oninput = $('dH').onchange = show; $('dE').oninput = function () { st.hand = true; show(); }; $('dX').onclick = close;
+      fillT(to); fillC(); show();
+      $('dGo').onclick = function () {
+        var b = this, x = X(), y = Y(), c = calc(), txt = $('dN').value.replace(/\s+/g, ' ').trim(); if (busy) return;
+        if (!x) return a.toast('Choisissez d\'où sort l\'argent'); if (!y) return a.toast('Choisissez ce que vous faites avec cet argent'); if (!c.m) return a.toast('Écrivez la somme');
+        if (AT.busy()) return a.toast('Attendez la fin de l\'envoi du reçu'); if (st.rd) return a.toast('Attendez : le reçu est en train d\'être lu');
+        if (x !== 'especes' && x !== 'cheque' && $('dE').value === '') { $('dE').focus(); return a.toast('Écrivez les frais, ou 0 s\'il n\'y en a pas'); }
+        if (c.f && (c.inn <= 0 || c.f >= c.m)) return a.toast('Les frais ne peuvent pas dépasser la somme');
+        if (c.f > Math.max(1000, c.m * 0.05) && st.fok !== c.f) { st.fok = c.f; return a.toast('Frais de ' + depF(c.f) + ' pour ' + depF(c.m) + ' : c\'est beaucoup. Si c\'est juste, touchez encore.'); }
+        if (c.f && !$('dC').value) return a.toast('Choisissez le compte qui paie les frais');
+        var h = here(x); if (h != null && c.out > h) return a.toast(noTxt(x, h));
+        if (st.ref && DEP.some(function (m) { return m.ref === st.ref && !m.undo && !depOff(m.id); })) return a.toast('Ce reçu (N° ' + st.ref + ') est déjà noté');
+        var old = DEP.filter(function (m) { return m.acc === x && depTo(m) === y && !m.undo && !depOff(m.id) && Math.round(+m.amount) === c.inn && Date.now() - ms(m.at) < 864e5; })[0], W = old ? ['<b>Déjà fait ?</b> Le même déplacement est noté le ' + new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(old.at))) + '.'] : [];
+        if (window.SU_VERIF && window.SU_VERIF.gate(b, { lines: [{ m: x, a: c.out, n: NAME[x] }], raw: true, noPlace: true, what: depWord(x, y), to: depFl(x, y), warn: W })) return;
+        busy = true; b.disabled = true; b.textContent = 'Vérification…'; var stop = function (t) { busy = false; b.disabled = false; b.textContent = 'Enregistrer'; if (t) a.toast(t); };
+        /* Ce qu'il y a vraiment est relu juste avant d'écrire : une vente ou une dépense a pu changer ailleurs. */
+        Promise.race([placesNow().catch(function () { return null; }), new Promise(function (ok) { setTimeout(function () { ok(null); }, 8000); })]).then(function (P) {
+          if (P && c.out > (P[x] || 0)) { depAgain(); return stop(noTxt(x, P[x] || 0)); }
+          var col = a.db.collection('cashMoves'), ref = col.doc(), bt = a.db.batch(), md = norm(x), fc = c.f ? $('dC').value : '', bA = isBk(x) ? x : isBk(y) ? y : '', ac = fc || (bA === 'banque' ? saAcct() : mainAcct()), files = AT.get();
+          bt.set(ref, { type: 'banque', acc: x, to: y, bank: y === 'cbao' ? 'cbao' : 'banque', amount: c.inn, fee: c.f, feeExp: c.f ? 'fd-' + ref.id : '', acct: ac, txt: txt, ref: st.ref, files: files, note: depFl(x, y) + (txt ? ' · ' + txt : ''), by: a.S.email, byName: a.myName(), at: a.TS() });
+          if (c.f) { var ag = AC.list.some(function (q) { return q.id === fc && q.agro; }), nm = 'Frais ' + ({ wave: 'Wave', om: 'Orange Money', virement: 'de banque' }[md] || 'de dépôt');
+            bt.set(a.db.collection('expenses').doc('fd-' + ref.id), { files: files, cat: 'banque', act: ag ? 'agro' : fc === mainAcct() && !bA ? 'commun' : bankOf(fc) === 'cbao' ? 'suns' : 'auto', amount: c.f, date: new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), mode: md, note: (nm + ' · ' + depFl(x, y) + ' (' + a.fmt(c.inn) + ' F)').slice(0, 160), photo: '', acct: fc, status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() }); }
+          return bt.commit().then(function () {
+            a.log('argent', a.myName() + ' a déplacé ' + a.fmt(c.inn) + ' F : ' + depFl(x, y) + (c.f ? ', frais ' + a.fmt(c.f) + ' F' : '') + (txt ? ' (' + txt + ')' : '')); close(); a.toast('Enregistré : ' + depFl(x, y) + (c.f ? ' · frais notés dans Dépenses' : '')); return depAgain(); });
+        }).catch(function (e) { stop('Refusé (' + ((e && e.code) || 'réseau') + ') : rien n\'est enregistré'); });
+      };
+    });
+  }
+
+  function depUndo(D) {
+    var a = A(), esc = a.esc; if (!D || !a.S.manager) return; var x = D.acc, y = depTo(D);
+    a.sheet('<h2>Annuler ce déplacement ?</h2><div class="card list"><div class="item"><span class="grow"><b>' + esc(depFl(x, y)) + '</b><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(D.at)))) + ' · ' + esc(D.byName || D.by || '') + (+D.fee ? ' · frais ' + a.fmt(D.fee) + ' F' : '') + '</div></span><b>' + a.fmt(D.amount) + ' F</b></div></div>' +
+      '<div class="small muted">L\'argent revient d\'où il était parti' + (+D.fee ? ', et ses frais sont annulés aussi' : '') + '. La trace reste.</div><label class="field"><span>Motif *</span><input class="input" id="duR" maxlength="120" placeholder="ex. noté deux fois"></label><button class="btn danger full" id="duGo">Oui, annuler</button><button class="btn ghost full" id="duNo" style="margin-top:8px">Non</button>', function (sh, close) {
+      sh.querySelector('#duNo').onclick = close;
+      sh.querySelector('#duGo').onclick = function () {
+        var b = this, why = sh.querySelector('#duR').value.replace(/\s+/g, ' ').trim(), db = a.db; if (why.length < 4) return a.toast('Écrivez le motif'); b.disabled = true;
+        Promise.all([db.collection('cashMoves').where('undo', '==', D.id).get(), D.feeExp ? db.collection('expenses').doc(D.feeExp).get() : null]).then(function (r) {
+          if (r[0].size) { close(); a.toast('Déjà annulé'); return depAgain(); }
+          var bt = db.batch(), e = r[1] && r[1].exists ? r[1].data() : null;
+          bt.set(db.collection('cashMoves').doc(), { type: 'banque', acc: y, to: x, bank: x === 'cbao' ? 'cbao' : 'banque', amount: Math.round(+D.amount), acct: D.acct || '', txt: why, undo: D.id, note: 'Annulation : ' + why, by: a.S.email, byName: a.myName(), at: a.TS() });
+          if (e && e.status !== 'annulee') bt.update(db.collection('expenses').doc(D.feeExp), { status: 'annulee', cancelReason: 'Déplacement annulé : ' + why, cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() });
+          return bt.commit().then(function () { a.log('annulation', a.myName() + ' a annulé le déplacement de ' + a.fmt(D.amount) + ' F : ' + depFl(x, y) + ' · motif : ' + why); close(); a.toast('Annulé : l\'argent est revenu'); return depAgain(); });
+        }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'réseau') + ')'); });
+      };
+    });
+  }
+
+  /* Apport du patron, retrait du patron, écart de comptage : gérant seulement, motif obligatoire, écrit au journal, jamais effacé. Le dépôt à la banque est dans « Déplacer l'argent » (v1035) ;
+     rien n'est choisi d'avance (avant : le dépôt). */
   function moveSheet(done) {
     var a = A();
-    var opt = function (l, n) { return l.map(function (c, i) { return '<label class="choice"><input type="radio" name="' + n + '" value="' + c[0] + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + c[1] + '</b>' + (c[2] ? '<br><span class="small muted">' + c[2] + '</span>' : '') + '</span></label>'; }).join(''); };
-    a.sheet('<h2>Apport, retrait ou dépôt en banque</h2><div class="note">Réservé au gérant. Chaque ligne est signée, datée et notée au journal. Elle ne peut pas être effacée.</div>' +
-      '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']].concat(a.S.manager ? [['ecart', 'Écart de comptage', 'L\'argent compté n\'est pas celui du logiciel. Réservé au gérant.']] : []), 'mt') + '</div></div>' +
+    var opt = function (l, n) { return l.map(function (c, i) { return '<label class="choice"><input type="radio" name="' + n + '" value="' + c[0] + '"' + (i === 0 && n !== 'mt' ? ' checked' : '') + '><span><b>' + c[1] + '</b>' + (c[2] ? '<br><span class="small muted">' + c[2] + '</span>' : '') + '</span></label>'; }).join(''); };
+    a.sheet('<h2>Mettre ou retirer de l\'argent</h2><div class="note">Réservé au gérant. Chaque ligne est signée, datée et notée au journal. Elle ne peut pas être effacée.</div>' +
+      '<button type="button" class="btn ghost full" id="mDp" style="margin:8px 0">Déplacer l\'argent d\'un endroit à l\'autre</button>' +
+      '<div class="field"><span>Quoi</span><div class="roles">' + opt([['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']].concat(a.S.manager ? [['ecart', 'Écart de comptage', 'L\'argent compté n\'est pas celui du logiciel. Réservé au gérant.']] : []), 'mt') + '</div></div>' +
       '<div class="field" id="mSens" hidden><span>Qu\'avez-vous trouvé en comptant</span><div class="roles">' + opt([['moins', 'Il manque de l\'argent', 'Le logiciel retire ce montant.'], ['plus', 'Il y a de l\'argent en trop', 'Le logiciel ajoute ce montant.']], 'ms') + '</div></div>' +
       '<div class="field"><span id="mAl">D\'où sort l\'argent</span><div class="roles">' + opt(accL(), 'ma') + '</div></div>' +
-      '<div class="field" id="mBk"><span>Dans quelle banque</span><div class="roles">' + opt([['banque', 'BOA', BKCO.banque], ['cbao', 'CBAO', BKCO.cbao]], 'mb') + '</div></div>' +
       '<div data-acct></div>' +
       '<label class="field"><span>Montant (F) *</span><input class="input" id="mA" type="number" inputmode="numeric" min="1"></label>' +
-      '<label class="field"><span>Motif *</span><input class="input" id="mN" maxlength="120" placeholder="ex. dépôt des ventes de la semaine"></label><button class="btn full" id="mGo">Enregistrer</button>',
+      '<label class="field"><span>Motif *</span><input class="input" id="mN" maxlength="120" placeholder="ex. argent du patron pour la caisse"></label><button class="btn full" id="mGo">Enregistrer</button>',
       function (el, close) {
-        var v = function (n) { return el.querySelector('input[name=' + n + ']:checked').value; };
+        var v = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
+        el.querySelector('#mDp').onclick = function () { depSheet('', ''); }; /* par-dessus (règle du Retour) */
         window.SU_ACCT.mount(el, '');
-        /* La banque suit le compte choisi (v978) ; elle se change encore à la main ensuite. */
-        el.addEventListener('change', function (e) { if (!e.target.matches('[data-acct-v]')) return; var bk = el.querySelector('input[name=mb][value=' + bankOf(e.target.value) + ']'); if (bk) bk.checked = true; });
-        var sync = function () { var t = v('mt'), bq = el.querySelector('input[name=ma][value=banque]'); el.querySelector('#mAl').textContent = t === 'ecart' ? 'À quel endroit' : t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; el.querySelector('#mSens').hidden = t !== 'ecart'; el.querySelector('#mN').placeholder = t === 'ecart' ? 'ex. comptage du soir, il manque un billet' : 'ex. dépôt des ventes de la semaine'; if (bq) { bq.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq.checked) el.querySelector('input[name=ma]').checked = true; } var bq2 = el.querySelector('input[name=ma][value=cbao]'); if (bq2) { bq2.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq2.checked) el.querySelector('input[name=ma]').checked = true; } el.querySelector('#mBk').hidden = t !== 'banque'; };
+        var sync = function () { var t = v('mt'); el.querySelector('#mAl').textContent = t === 'ecart' ? 'À quel endroit' : t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; el.querySelector('#mSens').hidden = t !== 'ecart'; el.querySelector('#mN').placeholder = t === 'ecart' ? 'ex. comptage du soir, il manque un billet' : 'ex. argent du patron pour la caisse'; };
         el.querySelectorAll('input[name=mt]').forEach(function (r) { r.onchange = sync; }); sync();
         var FE = window.SU_FRAIS(el, { sel: 'ma', dir: function () { return v('mt') === 'apport' ? 'in' : 'out'; }, amt: function () { return Math.round(+el.querySelector('#mA').value || 0); }, off: function () { return v('mt') === 'ecart'; }, act: 'commun', acct: function () { return window.SU_ACCT.read(el); }, what: function () { return (MOVE[v('mt')] || v('mt')).toLowerCase() + ', ' + el.querySelector('#mN').value.trim(); } });
         el.querySelector('#mGo').onclick = function () {
           var t = v('mt'), amt = Math.round(+el.querySelector('#mA').value || 0), why = el.querySelector('#mN').value.trim().slice(0, 120);
+          if (!t) return a.toast('Choisissez : apport, retrait' + (a.S.manager ? ' ou écart de comptage' : ''));
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (why.length < 4) return a.toast('Écrivez le motif');
-          var cq = window.SU_ACCT.chq; if (t === 'banque' && v('ma') === 'cheque' && cq != null && amt > cq) return a.toast((cq > 0 ? 'Seulement ' + a.fmt(cq) + ' F de chèques attendent' : 'Aucun chèque n\'attend') + ' : ceux reçus avant le 25/12/2026 sont déjà comptés à la banque');
-          if ((t === 'banque' || t === 'retrait') && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: v('ma'), a: amt, n: NAME[v('ma')] }], raw: true, what: MOVE[t], to: t === 'banque' ? 'vers ' + NAME[v('mb')] : '' })) return;
+          if (t === 'retrait' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: v('ma'), a: amt, n: NAME[v('ma')] }], raw: true, what: MOVE[t], to: '' })) return;
           var b = this; b.disabled = true; var sens = t === 'ecart' ? v('ms') : '';
-          a.db.collection('cashMoves').add(Object.assign(sens ? { sens: sens } : {}, t === 'banque' ? { bank: v('mb') } : {}, { type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() }))
+          a.db.collection('cashMoves').add(Object.assign(sens ? { sens: sens } : {}, { type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() }))
             .then(function () { a.log('argent', a.myName() + ' : ' + (sens === 'moins' ? 'écart de comptage, il manquait' : sens === 'plus' ? 'écart de comptage, il y avait en trop' : (MOVE[t] || t) + ' de') + ' ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + (window.SU_ACCT.name(window.SU_ACCT.read(el)) ? ', compte ' + window.SU_ACCT.name(window.SU_ACCT.read(el)) : '') + ') · motif : ' + why); close(); a.toast('Enregistré'); FE.save(); done && done(); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
