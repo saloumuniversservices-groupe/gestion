@@ -322,8 +322,8 @@
   }
   function jobDone(r, x, after) {
     var a = A(), esc = a.esc, L = JOBT[x.k];
-    a.sheet('<h2>' + L[1] + '</h2><div class="small muted">' + esc((r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ')) + (r.complaint ? '<br>Travail demandé : ' + esc(r.complaint) : '') + '</div><label class="field"><span>' + L[2] + '</span><textarea class="input" id="oT" rows="5" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(x.text || '') + '</textarea></label><button class="btn full" id="oGo">Enregistrer : ' + L[0].toLowerCase() + '</button>',
-      function (el, close) { el.querySelector('#oGo').onclick = function () {
+    a.sheet('<h2>' + L[1] + '</h2><div class="small muted">' + esc((r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ')) + (r.complaint ? '<br>Travail demandé : ' + esc(r.complaint) : '') + '</div><label class="field"><span>' + L[2] + '</span><textarea class="input" id="oT" rows="5" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(x.text || '') + '</textarea></label><div class="dg-w" id="oPh"></div><button class="btn full" id="oGo">Enregistrer : ' + L[0].toLowerCase() + '</button>',
+      function (el, close) { dgMount(el.querySelector('#oPh'), r, x.k === 'travaux' ? ['reparation'] : ['remarque', 'diagnostic'], true, el); el.querySelector('#oGo').onclick = function () {
         var v = el.querySelector('#oT').value.trim(), btn = this; if (v.length < 3) return a.toast('Écrivez quelques mots sur ce que vous avez fait'); btn.disabled = true;
         jobStep(r.id, { step: x.k, text: v }).then(function (j) { close(); a.toast(L[0] + ' : c\'est noté, le bureau est prévenu'); after(j); })
           .catch(function (e) { btn.disabled = false; if (e && e.etat) { close(); after(e); } a.toast(e && e.error ? 'Pas enregistré : ' + e.error : 'Pas enregistré : vérifiez le réseau, puis touchez encore.'); });
@@ -342,15 +342,16 @@
     a.sub(a.db.collection('jobs').doc(id).onSnapshot(function (d) {
       var el = document.getElementById('jv'); if (!el) return;
       if (!d.exists) { el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="card"><div class="empty">Voiture introuvable.</div></div>'; return; }
-      var r = Object.assign({ id: d.id }, d.data()), ph = r.photos || []; cur = r;
+      var r = Object.assign({ id: d.id }, d.data()), ph = pcs(r); cur = r;
       el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="head"><div class="row" style="align-items:center"><span class="plate big">' + esc(r.plate) + '</span><div><h1 style="font-size:20px">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</h1><div class="muted small">' + esc(r.no) + '</div></div></div><span class="badge grey">' + esc(STL[r.status] || '') + '</span></div>' +
         '<div class="card"><div class="item" style="display:block"><div class="small muted">Travail demandé</div><div style="white-space:pre-line">' + esc(r.complaint || '—') + '</div></div>' + (r.diagnosis ? '<div class="item" style="display:block"><div class="small muted">Diagnostic</div><div style="white-space:pre-line">' + esc(r.diagnosis) + '</div></div>' : '') + '</div>' +
         ((r.tasks || []).length ? '<div class="card"><div class="card-h">Travaux et pièces sur cette voiture</div><div class="list">' + r.tasks.map(function (t) { return '<div class="item">' + esc(t) + '</div>'; }).join('') + '</div></div>' : '') +
         '<div id="jSt" hidden></div>' +
-        '<button class="btn full" id="jPh" style="height:52px;font-size:16px">' + 'Prendre des photos et les envoyer au bureau</button>' +
-        '<div class="card"><div class="card-h">Photos envoyées <span class="muted small">' + ph.length + '</span></div>' + (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p) { return '<div><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Pas encore de photo. Photographiez l\'ancienne pièce puis la nouvelle.</div>') + '</div>' +
+        '<div class="card"><div class="card-h">Photos du diagnostic et de la réparation</div><div class="dg-p" id="jDg"></div></div>' +
+        '<button class="btn full" id="jPh" style="height:52px;font-size:16px">' + 'Photographier une pièce</button>' +
+        '<div class="card"><div class="card-h">Photos des pièces envoyées <span class="muted small">' + ph.length + '</span></div>' + (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p) { return '<div><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Pas encore de photo. Photographiez l\'ancienne pièce puis la nouvelle.</div>') + '</div>' +
         '<div class="note small">Les photos arrivent tout de suite dans le dossier de la voiture, au bureau. C\'est le bureau qui les envoie au client.</div>';
-      el.querySelector('#jPh').onclick = function () { photoAdd(r); };
+      el.querySelector('#jPh').onclick = function () { photoAdd(r); }; dgMount(el.querySelector('#jDg'), r, DGK, true);
       paint(); look(); /* l'étape du moment, relue à chaque changement de la voiture */
     }, function () { var el = document.getElementById('jv'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; }));
   }
@@ -846,7 +847,9 @@
         '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rLead">' + (r.lead ? 'Changer' : 'Désigner') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assigneeName ? 'Changer' : 'Choisir les intervenants') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture' + (M && open && !r.saleNo ? ' <button type="button" class="at-mini" id="rCoEd">Changer</button>' : '') + '</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div>' +
           '<div class="item"><span class="muted grow">Sortie prévue' + (W && open ? ' <button type="button" class="at-mini" id="rOutEd">Modifier</button>' : '') + '</span><span>' + (r.plannedOut ? fr(r.plannedOut) : 'Pas de date') + '</span></div></div></div>' +
         (debt && debt.length ? '<div class="note warn">Ce client doit déjà ' + a.fmt(debt.reduce(function (t, x) { return t + x.left; }, 0)) + ' F (' + debt.length + ' facture(s) : ' + esc(debt.map(function (x) { return x.no; }).slice(0, 6).join(', ')) + '). Elles seront ajoutées sur sa facture.</div>' : '') +
-        '<div class="card list"><div class="card-h">Intervention' + (W && st !== 'annulee' ? ' <button class="btn sm ghost" id="rTx">Écrire</button>' : '') + '</div>' + [['Motif, plainte du client', r.complaint], ['Diagnostic', r.diagnosis], ['Travaux effectués', r.works], ['Recommandations pour la prochaine visite', r.advice]].map(function (x) { return '<div class="item" style="display:block"><div class="small muted">' + x[0] + '</div><div style="white-space:pre-line">' + esc(x[1] || '—') + '</div></div>'; }).join('') + '</div>' +
+        '<div class="card list"><div class="card-h">Intervention' + (W && st !== 'annulee' ? ' <button class="btn sm ghost" id="rTx">Écrire</button>' : '') + '</div>' + [['Motif, plainte du client', r.complaint], ['Diagnostic', r.diagnosis, ['remarque', 'diagnostic']], ['Travaux effectués', r.works, ['reparation']], ['Recommandations pour la prochaine visite', r.advice]].map(function (x) { return '<div class="item" style="display:block"><div class="small muted">' + x[0] + '</div><div style="white-space:pre-line">' + esc(x[1] || '—') + '</div>' + (x[2] ? '<div class="dg-p" data-dgp="' + x[2].join(',') + '"></div>' : '') + '</div>'; }).join('') +
+          /* Montrer au client : les trois sortes de photos avec leurs textes, dans un seul document (v1034). */
+          (dgHas(r) && window.SU_FIND && window.SU_DOCS && window.SU_DOCS.diagnosis ? '<div class="item dg-doc" style="display:block"><div class="small muted">Le diagnostic en photos, dans un seul document</div><div id="rDgD">' + window.SU_FIND.docBar() + '</div></div>' : '') + '</div>' +
         '<div class="card"><div class="card-h">Pièces et main d\'œuvre' + (open && W ? '<span class="row" style="gap:6px"><button class="btn sm ghost" id="rAP">Ajouter une pièce</button><button class="btn sm ghost" id="rAL">Ajouter la main d\'œuvre</button></span>' : '') + '</div>' +
         (P.length || L.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Désignation</th><th>Intervenants</th><th class="r">Quantité</th>' + (M ? '<th class="r">Prix unitaire HT</th><th class="r">Montant HT</th>' : '') + '</tr></thead><tbody>' +
           (P.length ? '<tr class="at-gh"><td colspan="5">Pièces</td></tr>' + P.map(function (x) { return line(x, 'p'); }).join('') : '') + (L.length ? '<tr class="at-gh"><td colspan="5">Main d\'œuvre</td></tr>' + L.map(function (x) { return line(x, 'l'); }).join('') : '') + '</tbody></table></div>' + (open && W ? '<div class="small muted" style="padding:6px 14px 12px">Touchez une ligne pour la modifier. Le stock des pièces ne sort qu\'à la facture.</div>' : '')
@@ -877,6 +880,10 @@
       on('rAL', function () { laborSheet(r); });
       on('rSee', function () { showInvoice(r); }); on('rSee2', function () { showInvoice(r); });
       on('rPh', function () { photoAdd(r); }); on('rPhS', function () { photoSend(r); });
+      el.querySelectorAll('[data-dgp]').forEach(function (b) { dgMount(b, r, b.dataset.dgp.split(','), W && st !== 'annulee'); });
+      var dgd = el.querySelector('#rDgD');
+      if (dgd) { if (!M) dgd.querySelectorAll('[data-doc="wa"],[data-doc="share"],[data-doc="dl"]').forEach(function (b) { b.remove(); }); /* au client : le gérant ou le comptable, comme les photos des pièces */
+        window.SU_FIND.bindDocBar(dgd, function () { return dgPdf(r); }, 'Diagnostic-' + String(r.no || '').replace(/[^\w-]+/g, '_') + '.pdf', 'Bonjour ' + (r.clientName || '') + ', voici le diagnostic en photos de votre véhicule ' + (r.plate || '') + ' (réparation ' + (r.no || '') + '). Merci de votre confiance.\n' + CO.name, r.phone || ''); }
       el.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { photoView(r, +b.dataset.ph); }; });
       el.querySelectorAll('[data-ln]').forEach(function (t) { t.onclick = function () { var p = t.dataset.ln.split(':'); lineSheet(r, p[0], p[1]); }; });
       /* Pièces du devis pas (assez) en stock : « à commander » sous la ligne (17/12/2026) ; la facture attendra qu'elles soient en stock. */
@@ -1095,8 +1102,8 @@
   /* Écrire seulement ce que demande l'étape : le diagnostic, ou les travaux effectués. */
   function oneText(r, k) {
     var a = A(), esc = a.esc, L = { diagnosis: ['Diagnostic', 'Ce que le mécanicien a trouvé'], works: ['Travaux effectués', 'Ce qui a été fait'] }[k];
-    a.sheet('<h2>' + L[0] + '</h2><div class="small muted">' + esc((r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ')) + (r.complaint ? '<br>Motif : ' + esc(r.complaint) : '') + '</div><label class="field"><span>' + L[1] + '</span><textarea class="input" id="oT" rows="5" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(r[k] || '') + '</textarea></label><button class="btn full" id="oGo">Enregistrer et valider l\'étape</button>',
-      function (el, close) { el.querySelector('#oGo').onclick = function () { var v = el.querySelector('#oT').value.trim(); if (v.length < 3) return a.toast('Écrivez quelques mots'); this.disabled = true; var up = {}; up[k] = v; a.db.collection('repairs').doc(r.id).update(up).then(function () { r[k] = v; close(); flowSet(r, k === 'diagnosis' ? 'diagnostic' : 'travaux'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; });
+    a.sheet('<h2>' + L[0] + '</h2><div class="small muted">' + esc((r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ')) + (r.complaint ? '<br>Motif : ' + esc(r.complaint) : '') + '</div><label class="field"><span>' + L[1] + '</span><textarea class="input" id="oT" rows="5" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(r[k] || '') + '</textarea></label><div class="dg-w" id="oPh"></div><button class="btn full" id="oGo">Enregistrer et valider l\'étape</button>',
+      function (el, close) { dgMount(el.querySelector('#oPh'), r, k === 'works' ? ['reparation'] : ['remarque', 'diagnostic'], true, el); el.querySelector('#oGo').onclick = function () { var v = el.querySelector('#oT').value.trim(); if (v.length < 3) return a.toast('Écrivez quelques mots'); this.disabled = true; var up = {}; up[k] = v; a.db.collection('repairs').doc(r.id).update(up).then(function () { r[k] = v; close(); flowSet(r, k === 'diagnosis' ? 'diagnostic' : 'travaux'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; });
   }
   /* Confier la voiture à un ou plusieurs intervenants et désigner le responsable (demande de Mandiaye, 09/12/2026).
      Chaque intervenant qui a un compte voit seulement cette voiture : le travail demandé, les travaux et pièces, les photos. Ni le client, ni les prix. */
@@ -1135,8 +1142,8 @@
   function textsSheet(r, only) {
     if (only) return oneText(r, only);
     var a = A(), esc = a.esc, ta = function (id, label, v) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
-    a.sheet('<h2>Intervention</h2>' + ta('tI', 'Motif, plainte du client', r.complaint) + ta('tD', 'Diagnostic', r.diagnosis) + ta('tW', 'Travaux effectués', r.works) + ta('tR', 'Recommandations pour la prochaine visite', r.advice) + '<button class="btn full" id="tGo">Enregistrer</button>',
-      function (el, close) { el.querySelector('#tGo').onclick = function () { var up = { complaint: el.querySelector('#tI').value.trim(), diagnosis: el.querySelector('#tD').value.trim(), works: el.querySelector('#tW').value.trim(), advice: el.querySelector('#tR').value.trim() }; a.db.collection('repairs').doc(r.id).update(up).then(function () { syncJobs([Object.assign({}, r, up)]); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; });
+    a.sheet('<h2>Intervention</h2>' + ta('tI', 'Motif, plainte du client', r.complaint) + ta('tD', 'Diagnostic', r.diagnosis) + '<div class="dg-w" id="tPh1"></div>' + ta('tW', 'Travaux effectués', r.works) + '<div class="dg-w" id="tPh2"></div>' + ta('tR', 'Recommandations pour la prochaine visite', r.advice) + '<button class="btn full" id="tGo">Enregistrer</button>',
+      function (el, close) { dgMount(el.querySelector('#tPh1'), r, ['remarque', 'diagnostic'], true, el); dgMount(el.querySelector('#tPh2'), r, ['reparation'], true, el); el.querySelector('#tGo').onclick = function () { var up = { complaint: el.querySelector('#tI').value.trim(), diagnosis: el.querySelector('#tD').value.trim(), works: el.querySelector('#tW').value.trim(), advice: el.querySelector('#tR').value.trim() }; a.db.collection('repairs').doc(r.id).update(up).then(function () { syncJobs([Object.assign({}, r, up)]); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; });
   }
   /* Choix des mécaniciens d'une ligne. */
   function mechChips(el, sel) {
@@ -1517,7 +1524,7 @@
     return D.openFor(r.clientKey || keyOf(r.phone), r.saleId).then(function (prev) {
       return (withPhotos ? photoData(r) : Promise.resolve([])).then(function (pics) {
         return D.invoice({ no: r.saleNo || r.no, date: new Date(r.closedAt || Date.now()), company: CO, tva: s.rate ? { rate: s.rate, amount: s.tva, ht: s.ht } : null,
-          client: { name: r.clientName || 'Client', phone: r.phone || '', address: r.address || '', email: r.email || '' }, info: ['Réparation ' + r.no + (!withPhotos && (r.photos || []).length ? ' · photos des pièces sur demande' : '')],
+          client: { name: r.clientName || 'Client', phone: r.phone || '', address: r.address || '', email: r.email || '' }, info: ['Réparation ' + r.no + (!withPhotos && (r.photos || []).length ? ' · photos ' + (dgHas(r) ? 'de la réparation' : 'des pièces') + ' sur demande' : '')],
           vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), km: r.km || 0, vin: r.vin || '', fuel: r.fuel || '' }, photos: pics, repairNo: r.no,
           sections: [{ title: 'Pièces et fournitures', rows: partsOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) },
             { title: "Main d'œuvre", rows: laborOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) }],
@@ -1532,7 +1539,7 @@
       var fname = 'Facture-' + (r.saleNo || r.no) + '.pdf';
       a.sheet('<h2>Facture ' + esc(r.saleNo || '') + '</h2><div class="card list"><div class="item"><span class="grow muted">Émise par</span><b>' + esc(CO.sigle + ' · ' + CO.name) + '</b></div><div class="item"><span class="grow">Total TTC</span><b>' + a.fmt(t) + ' F</b></div><div class="item"><span class="grow">Payé</span><span>' + a.fmt(paid) + ' F</span></div><div class="item"><b class="grow">Reste à payer</b><b style="color:' + (left ? 'var(--orange)' : 'var(--vert)') + '">' + (left ? a.fmt(left) + ' F' : 'Soldée') + '</b></div></div>' +
         (left > 0 && wa ? '<button class="btn full ghost" data-paylink data-co="' + esc(r.company || 'SA') + '" data-amount="' + left + '" data-ref="' + esc(r.saleNo || r.no) + '" data-sale="' + esc(r.saleId || '') + '" data-name="' + esc(r.clientName || '') + '" data-phone="' + esc(r.phone || '') + '">Envoyer le lien de paiement (' + a.fmt(left) + ' F)</button>' : '') +
-        ((r.photos || []).length ? '<label class="row small" style="gap:8px;margin:4px 0 8px;cursor:pointer"><input type="checkbox" id="ivPh"> Mettre les ' + r.photos.length + ' photo(s) des pièces dans le PDF</label>' : '') +
+        ((r.photos || []).length ? '<label class="row small" style="gap:8px;margin:4px 0 8px;cursor:pointer"><input type="checkbox" id="ivPh"> Mettre les ' + r.photos.length + ' photo(s) ' + (dgHas(r) ? 'de la réparation' : 'des pièces') + ' dans le PDF</label>' : '') +
         '<button class="btn full wa" id="ivW">Envoyer la facture en PDF par WhatsApp</button><button class="btn ghost full" id="ivD">Télécharger le PDF</button>',
         function (el) {
           var withPh = function () { var c = el.querySelector('#ivPh'); return !!(c && c.checked); };
@@ -1556,12 +1563,79 @@
       });
   }
   var UP = 'https://saloum-envoi.mbow72816.workers.dev/o/', GETP = 'https://saloum-envoi.mbow72816.workers.dev/p/', PUB = 'https://medias.saloumuniversservices-groupe.com/';
-  var KIND = { ancienne: 'Ancienne pièce', nouvelle: 'Nouvelle pièce', autre: 'Autre' };
+  var KIND = { ancienne: 'Ancienne pièce', nouvelle: 'Nouvelle pièce', autre: 'Autre', remarque: 'Problème constaté', diagnostic: 'Résultat du diagnostic', reparation: 'Après réparation' };
+  /* Photos du diagnostic (demande du propriétaire, 29/12/2026, v1034 : « joindre des photos dans Diagnostic pour montrer ce qu'il avait remarqué, ce que le diagnostic montre et ce qu'il a réparé », puis « ce qui est plus logique, pratique et simple ») :
+     trois sortes de plus dans la même liste `photos` de la réparation (et de la voiture de l'ouvrier, `jobs`) ; les photos des pièces (ancienne, nouvelle, autre) restent à part, comme avant. */
+  var DGK = ['remarque', 'diagnostic', 'reparation'], DGT = { remarque: 'La fuite, l\'usure, la casse…', diagnostic: 'L\'écran de la valise, la mesure, le code…', reparation: 'Le travail fini, la pièce montée…' }, PHU = {};
+  var IMGI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="M4 18l5.5-5.5 3.5 3.5 3-3 4 4"/></svg>';
+  function dgHas(r) { return (r.photos || []).some(function (p) { return DGK.indexOf(p.kind) >= 0; }); }
+  function pcs(r) { return (r.photos || []).filter(function (p) { return DGK.indexOf(p.kind) < 0; }); }
+  /* Une ligne par sorte : son nom, « Prendre » (appareil photo) et « Choisir » (galerie, ou fichiers de l'ordinateur), puis ses photos dessous. La photo part tout de suite, rien d'autre à toucher. */
+  function dgBlock(r, k, can) {
+    var esc = A().esc, n = 0, H = (r.photos || []).map(function (p, i) { if (p.kind !== k) return ''; n++; return '<button type="button" class="at-phi dg-i" data-dgv="' + i + '"><img src="' + esc(p.url) + '" alt="' + esc(KIND[k]) + '" loading="lazy">' + (p.note ? '<small>' + esc(p.note) + '</small>' : '') + '</button>'; }).join('');
+    if (!n && !can) return '';
+    var st = PHU[r.id + ':' + k] || '';
+    return '<div class="dg"><div class="dg-h"><div class="grow"><b>' + KIND[k] + '</b><div class="small muted">' + (n ? n + ' photo' + (n > 1 ? 's' : '') : DGT[k]) + '</div></div>' +
+      (can ? '<label class="dg-b dg-c">' + CAM + '<span>Prendre</span><input type="file" data-dga="' + k + '" data-cam="' + esc(KIND[k]) + '" accept="image/*" capture="environment" multiple hidden></label><label class="dg-b">' + IMGI + '<span>Choisir</span><input type="file" data-dga="' + k + '" accept="image/*" multiple hidden></label>' : '') + '</div>' +
+      (H ? '<div class="dg-g">' + H + '</div>' : '') + '<div class="small muted dg-s" data-dgs="' + esc(r.id + ':' + k) + '">' + esc(st) + '</div></div>';
+  }
+  /* win : la fenêtre où sont les cadres ; une photo ouverte par-dessus (mot changé, photo retirée) puis fermée : les cadres se refont. */
+  function dgMount(box, r, kinds, can, win) {
+    if (!box) return; var a = A(), ro = a.S.ro && !a.S.atRw; /* compte en lecture : il voit les touches, et il lit pourquoi avant d'ouvrir l'appareil photo */
+    var paint = function () {
+      box.innerHTML = kinds.map(function (k) { return dgBlock(r, k, can); }).join(''); box.hidden = !box.innerHTML;
+      box.querySelectorAll('[data-dgv]').forEach(function (b) { b.onclick = function () { photoView(r, +b.dataset.dgv); }; });
+      if (ro) box.querySelectorAll('.dg-b').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); a.toast('Lecture seule : demandez à Mandiaye de le faire'); }; });
+      box.querySelectorAll('[data-dga]').forEach(function (i) { i.onchange = function () {
+        var files = [].slice.call(i.files || []).slice(0, 10), k = i.dataset.dga, id = r.id + ':' + k; i.value = ''; if (!files.length) return;
+        if (PHU[id]) return a.toast('Attendez la fin de l\'envoi en cours');
+        var say = function (t) { PHU[id] = t; [].forEach.call(document.querySelectorAll('[data-dgs="' + id + '"]'), function (x) { x.textContent = t; }); };
+        say('Envoi de ' + files.length + ' photo' + (files.length > 1 ? 's' : '') + '…');
+        phUp(r, files, k, '', function (n) { say(n < files.length ? n + ' / ' + files.length + ' envoyée(s)…' : ''); if (box.isConnected) paint(); })
+          .then(function (n) { say(''); a.toast(n > 1 ? n + ' photos enregistrées' : 'Photo enregistrée'); }, function (e) { say(''); a.toast('Envoi impossible' + (e.done ? ', ' + e.done + ' enregistrée(s) sur ' + files.length : '') + ' : vérifiez le réseau, puis reprenez la photo.'); });
+      }; });
+    };
+    paint(); if (win && a.onTop) a.onTop(win, paint);
+  }
+  /* Envoi des photos : réduites, gardées chez Cloudflare, puis notées sur la réparation et sur la voiture de l'ouvrier. */
+  function phUp(r, files, kind, note, tick) {
+    var a = A(), done = 0;
+    return firebase.auth().currentUser.getIdToken().then(function (tok) {
+      return files.reduce(function (pr, f, k) {
+        return pr.then(function () { return shrink(f, 1600); }).then(function (blob) {
+          var path = 'photos/rep-' + r.id + '/' + Date.now() + '-' + k + '.jpg';
+          return fetch(UP + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'image/jpeg' }, body: blob }).then(function (res) {
+            if (!res.ok) throw new Error('envoi ' + res.status);
+            var ph = { url: PUB + path, path: path, kind: kind, note: note, at: Date.now(), by: a.S.email, byName: a.myName() }, U = firebase.firestore.FieldValue.arrayUnion(ph);
+            var b = a.db.batch(); b.update(a.db.collection('repairs').doc(r.id), { photos: U }); b.set(a.db.collection('jobs').doc(r.id), { photos: U }, { merge: true });
+            return b.commit().then(function () { done++; if (!(r.photos || []).some(function (x) { return x.path === path; })) r.photos = (r.photos || []).concat([ph]); if (tick) tick(done); });
+          });
+        });
+      }, Promise.resolve());
+    }).then(function () { a.log('atelier', a.myName() + ' a ajouté ' + done + ' photo(s) à ' + r.no + ' (' + r.plate + ')' + (DGK.indexOf(kind) >= 0 ? ' · ' + KIND[kind].toLowerCase() : '')); return done; }, function (e) { e = e || new Error('erreur'); e.done = done; throw e; });
+  }
+  /* Changer le mot ou la sorte d'une photo : la liste est relue juste avant d'écrire, les autres photos ne bougent pas. */
+  function phSet(r, p, up) {
+    var a = A(), R = a.db.collection('repairs').doc(r.id), same = function (x) { return x.path === p.path && x.at === p.at; };
+    return a.db.runTransaction(function (t) { return t.get(R).then(function (d) {
+      var l = ((d.data() || {}).photos || []); if (!l.some(same)) throw { code: 'photo déjà retirée' };
+      l = l.map(function (x) { return same(x) ? Object.assign({}, x, up) : x; }); t.update(R, { photos: l }); t.set(a.db.collection('jobs').doc(r.id), { photos: l }, { merge: true }); return l;
+    }); }).then(function (l) { r.photos = l; });
+  }
+  /* « Diagnostic en photos » : un seul PDF, à voir, imprimer ou envoyer au client. */
+  function dgPdf(r) {
+    var D = window.SU_DOCS, CO = companies()[r.company || 'SA'] || companies().SA;
+    return photoData(r).then(function (l) {
+      var by = function (k) { return l.filter(function (p) { return p.kind === k; }); };
+      return D.diagnosis({ company: CO, no: r.no, date: new Date(), client: { name: r.clientName || '', phone: r.phone || '' }, vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), vin: r.vin || '', km: r.km || 0, fuel: r.fuel || '' },
+        sections: [['Motif, plainte du client', r.complaint || '', []], [KIND.remarque, '', by('remarque')], [KIND.diagnostic, r.diagnosis || '', by('diagnostic')], [KIND.reparation, r.works || '', by('reparation')], ['Recommandations pour la prochaine visite', r.advice || '', []]] });
+    });
+  }
   function photosCard(r, can) {
-    var a = A(), esc = a.esc, ph = r.photos || [];
+    var a = A(), esc = a.esc, all = r.photos || [], ph = pcs(r);
     return '<div class="card"><div class="card-h">Photos des pièces <span class="muted small">' + ph.length + '</span>' + (can ? '<button class="btn sm ghost" id="rPh">' + 'Ajouter une photo</button>' : '') + '</div>' +
-      (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p, i) {
-        return '<button type="button" data-ph="' + i + '" style="border:0;padding:0;background:none;text-align:left;cursor:pointer"><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span>' + (p.note ? '<span class="small muted ellipsis" style="display:block">' + esc(p.note) + '</span>' : '') + '</button>';
+      (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p) {
+        return '<button type="button" data-ph="' + all.indexOf(p) + '" style="border:0;padding:0;background:none;text-align:left;cursor:pointer"><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span>' + (p.note ? '<span class="small muted ellipsis" style="display:block">' + esc(p.note) + '</span>' : '') + '</button>';
       }).join('') + '</div>' + (money() ? '<div style="padding:0 12px 12px"><button class="btn ghost full" id="rPhS">Envoyer les photos au client</button></div>' : '') : '<div class="empty">Aucune photo. Photographiez l\'ancienne et la nouvelle pièce.</div>') + '</div>';
   }
   function shrink(file, max) {
@@ -1575,46 +1649,39 @@
     var a = A();
     a.sheet('<h2>Photo de pièce</h2><div class="field"><span>C\'est</span><div class="seg" id="kS"><button type="button" data-m="ancienne" class="on">Ancienne pièce</button><button type="button" data-m="nouvelle">Nouvelle pièce</button><button type="button" data-m="autre">Autre</button></div></div>' +
       '<label class="field"><span>Note (facultatif)</span><input class="input" id="kN" maxlength="60" placeholder="ex. plaquettes avant"></label>' +
-      '<label class="btn full" style="cursor:pointer">' + 'Prendre ou choisir les photos<input type="file" id="kF" accept="image/*" capture="environment" multiple hidden></label><div class="small muted" id="kSt"></div>',
+      '<div class="stack" style="gap:8px"><label class="btn full dg-c" style="cursor:pointer">' + 'Prendre une photo<input type="file" data-kf data-cam="Photo de pièce" accept="image/*" capture="environment" multiple hidden></label><label class="btn ghost full" style="cursor:pointer">' + 'Choisir des photos<input type="file" data-kf accept="image/*" multiple hidden></label></div><div class="small muted" id="kSt"></div>',
       function (el, close) {
         el.querySelector('#kS').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
-        el.querySelector('#kF').onchange = function () {
-          var files = [].slice.call(this.files || []).slice(0, 10); if (!files.length) return;
-          var kind = el.querySelector('#kS .on').dataset.m, note = el.querySelector('#kN').value.trim(), st = el.querySelector('#kSt'), done = 0;
+        el.querySelectorAll('[data-kf]').forEach(function (i) { i.onchange = function () {
+          var files = [].slice.call(this.files || []).slice(0, 10); this.value = ''; if (!files.length) return;
+          var kind = el.querySelector('#kS .on').dataset.m, note = el.querySelector('#kN').value.trim(), st = el.querySelector('#kSt');
           st.textContent = 'Envoi de ' + files.length + ' photo(s)…';
-          firebase.auth().currentUser.getIdToken().then(function (tok) {
-            return files.reduce(function (pr, f, k) {
-              return pr.then(function () { return shrink(f, 1600); }).then(function (blob) {
-                var path = 'photos/rep-' + r.id + '/' + Date.now() + '-' + k + '.jpg';
-                return fetch(UP + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'image/jpeg' }, body: blob }).then(function (res) {
-                  if (!res.ok) throw new Error('envoi ' + res.status);
-                  done++; st.textContent = done + ' / ' + files.length + ' envoyée(s)';
-                  var ph = { url: PUB + path, path: path, kind: kind, note: note, at: Date.now(), by: a.S.email, byName: a.myName() }, U = firebase.firestore.FieldValue.arrayUnion(ph);
-                  var b = a.db.batch(); b.update(a.db.collection('repairs').doc(r.id), { photos: U }); b.set(a.db.collection('jobs').doc(r.id), { photos: U }, { merge: true });
-                  return b.commit();
-                });
-              });
-            }, Promise.resolve());
-          }).then(function () { a.log('atelier', a.myName() + ' a ajouté ' + done + ' photo(s) à ' + r.no + ' (' + r.plate + ')'); a.toast(isOuvrier() ? 'Photo(s) envoyée(s) au bureau' : 'Photo(s) enregistrée(s)'); close(); })
-            .catch(function (e) { st.textContent = 'Envoi impossible (' + (e.message || 'erreur') + '). ' + done + ' photo(s) enregistrée(s).'; });
-        };
+          phUp(r, files, kind, note, function (n) { st.textContent = n + ' / ' + files.length + ' envoyée(s)'; }).then(function () { a.toast(isOuvrier() ? 'Photo(s) envoyée(s) au bureau' : 'Photo(s) enregistrée(s)'); close(); })
+            .catch(function (e) { st.textContent = 'Envoi impossible (' + (e.message || 'erreur') + '). ' + (e.done || 0) + ' photo(s) enregistrée(s).'; });
+        }; });
       });
   }
   function photoView(r, i) {
-    var a = A(), esc = a.esc, p = (r.photos || [])[i]; if (!p) return;
-    a.sheet('<img src="' + esc(p.url) + '" alt="" style="width:100%;border-radius:10px;display:block"><div class="small muted" style="margin-top:6px"><b>' + esc(KIND[p.kind] || '') + '</b>' + (p.note ? ' · ' + esc(p.note) : '') + ' · ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(p.at))) + (p.byName ? ' · ' + esc(p.byName) : '') + '</div>' +
+    var a = A(), esc = a.esc, p = (r.photos || [])[i]; if (!p) return; var ed = !isOuvrier() && (canWork() || money());
+    a.sheet('<h2>' + esc(KIND[p.kind] || 'Photo') + '</h2><img src="' + esc(p.url) + '" alt="" style="width:100%;border-radius:10px;display:block"><div class="small muted" style="margin-top:6px">' + (p.note ? '<b>' + esc(p.note) + '</b> · ' : '') + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(p.at))) + (p.byName ? ' · ' + esc(p.byName) : '') + '</div>' +
+      (ed ? '<label class="field" style="margin-top:10px"><span>Ce que montre la photo</span><select class="input" id="pK">' + DGK.concat(['ancienne', 'nouvelle', 'autre']).map(function (k) { return '<option value="' + k + '"' + (k === p.kind ? ' selected' : '') + '>' + esc(KIND[k]) + '</option>'; }).join('') + '</select></label><label class="field"><span>Un mot (facultatif)</span><input class="input" id="pN" maxlength="60" value="' + esc(p.note || '') + '" placeholder="ex. fuite au joint"></label><button class="btn full" id="pGo">Enregistrer</button>' : '') +
       (a.S.owner ? '<button class="btn danger full" id="pDel" style="margin-top:10px">Retirer cette photo</button>' : '') + '<button class="btn ghost full" id="pOk">Fermer</button>',
       function (el, close) {
         el.querySelector('#pOk').onclick = close;
+        var g = el.querySelector('#pGo'); if (g) g.onclick = function () {
+          var up = { kind: el.querySelector('#pK').value, note: el.querySelector('#pN').value.trim() }; if (up.kind === p.kind && up.note === (p.note || '')) return close(); g.disabled = true;
+          phSet(r, p, up).then(function () { a.log('atelier', a.myName() + ' : photo de ' + r.no + ' · ' + KIND[up.kind].toLowerCase() + (up.note ? ' (' + up.note + ')' : '')); a.toast('Enregistré'); close(); }).catch(function (e) { g.disabled = false; a.toast('Pas enregistré (' + ((e && e.code) || 'erreur') + ')'); });
+        };
         var d = el.querySelector('#pDel'); if (d) d.onclick = function delPh() {
           if (!delPh.ok) { a.ask('Retirer cette photo de la réparation ?', 'Retirer', true).then(function (ok) { if (ok) { delPh.ok = 1; delPh.call(d); } }); return; } delPh.ok = 0;
-          a.db.collection('repairs').doc(r.id).update({ photos: firebase.firestore.FieldValue.arrayRemove(p) }).then(function () { a.log('atelier', a.myName() + ' a retiré une photo de ' + r.no); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          var X = firebase.firestore.FieldValue.arrayRemove(p), b = a.db.batch(); b.update(a.db.collection('repairs').doc(r.id), { photos: X }); b.set(a.db.collection('jobs').doc(r.id), { photos: X }, { merge: true });
+          b.commit().then(function () { r.photos = (r.photos || []).filter(function (x) { return x !== p; }); a.log('atelier', a.myName() + ' a retiré une photo de ' + r.no); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
   /* Lit les photos par le relais (évite les blocages du navigateur), pour le PDF ou le partage. */
-  function photoBlobs(r) {
-    return Promise.all((r.photos || []).map(function (p) { return fetch(GETP + encodeURIComponent(p.path || p.url.replace(PUB, ''))).then(function (x) { if (!x.ok) throw 0; return x.blob(); }).then(function (b) { return { p: p, b: b }; }).catch(function () { return null; }); })).then(function (l) { return l.filter(Boolean); });
+  function photoBlobs(r, l0) {
+    return Promise.all((l0 || r.photos || []).map(function (p) { return fetch(GETP + encodeURIComponent(p.path || p.url.replace(PUB, ''))).then(function (x) { if (!x.ok) throw 0; return x.blob(); }).then(function (b) { return { p: p, b: b }; }).catch(function () { return null; }); })).then(function (l) { return l.filter(Boolean); });
   }
   function photoData(r) {
     return photoBlobs(r).then(function (l) {
@@ -1623,14 +1690,14 @@
   }
   function photoSend(r) {
     if (A().canContact && !A().canContact()) return A().toast('Le contact avec les clients passe par le numéro de l\'entreprise. Demandez au gérant d\'envoyer les photos.');
-    var a = A(), C = window.SU_COMPANY || {}, wa = keyOf(r.phone), n = (r.photos || []).length;
+    var a = A(), C = window.SU_COMPANY || {}, wa = keyOf(r.phone), L0 = pcs(r), n = L0.length;
     var msg = 'Bonjour ' + (r.clientName || '') + ', voici les photos des pièces de votre véhicule ' + (r.plate || '') + ' (réparation ' + r.no + ').\n' + (C.name || 'Saloum Univers Services Groupe');
     a.toast('Préparation des photos…');
-    photoBlobs(r).then(function (l) {
+    photoBlobs(r, L0).then(function (l) {
       var files = l.map(function (x, k) { return new File([x.b], (r.plate || 'piece').replace(/[^A-Za-z0-9]+/g, '-') + '-' + (x.p.kind || 'photo') + '-' + (k + 1) + '.jpg', { type: 'image/jpeg' }); });
       if (files.length && navigator.canShare && navigator.canShare({ files: files })) return navigator.share({ files: files, text: msg }).catch(function () {});
       // Ordinateur : les liens des photos partent dans le message WhatsApp.
-      var txt = msg + '\n\n' + (r.photos || []).map(function (p, k) { return (k + 1) + '. ' + (KIND[p.kind] || 'Photo') + (p.note ? ' (' + p.note + ')' : '') + ' : ' + p.url; }).join('\n');
+      var txt = msg + '\n\n' + L0.map(function (p, k) { return (k + 1) + '. ' + (KIND[p.kind] || 'Photo') + (p.note ? ' (' + p.note + ')' : '') + ' : ' + p.url; }).join('\n');
       window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(txt), '_blank', 'noopener');
     }).then(function () { a.log('atelier', a.myName() + ' a envoyé ' + n + ' photo(s) de ' + r.no + ' au client'); });
   }
@@ -1745,7 +1812,7 @@
     var el = bg.querySelector('.at-pop');
     var thumbs = function () {
       var box = el.querySelector('#pzP'); if (!box) return; var L = P.of(z);
-      box.innerHTML = L.map(function (p) { return '<img src="' + esc(p.url) + '" alt="Photo du dégât">'; }).join('') + (P.room() > 0 ? '<label class="at-add sm">' + CAM + '<span>Photo</span><input type="file" accept="image/*" capture="environment" hidden></label>' : '');
+      box.innerHTML = L.map(function (p) { return '<img src="' + esc(p.url) + '" alt="Photo du dégât">'; }).join('') + (P.room() > 0 ? '<label class="at-add sm">' + CAM + '<span>Photo</span><input type="file" data-cam="Photo du dégât" accept="image/*" capture="environment" hidden></label>' : '');
       var inp = box.querySelector('input'); if (inp) inp.onchange = function () { var fl = [].slice.call(this.files || []).slice(0, 1); if (!fl.length) return; box.insertAdjacentHTML('beforeend', '<span class="small muted">Envoi…</span>'); P.add(fl, 'dmg', z).then(thumbs, thumbs); };
     };
     thumbs();
@@ -1809,7 +1876,7 @@
           '<div class="at-slots">' + PSLOT.map(function (s) {
             var k = -1; all.forEach(function (ph, i) { if (k < 0 && ph.kind === s[0]) k = i; });
             return k >= 0 ? '<div class="at-slot has"><img src="' + esc(all[k].url) + '" alt="' + esc(s[1]) + '" loading="lazy"><span>' + esc(s[1]) + '</span><button type="button" class="icon-btn btn-retirer" data-px="' + k + '" aria-label="Retirer la photo ' + esc(s[1]) + '">Retirer</button></div>'
-              : '<label class="at-slot">' + CAM + '<span>' + esc(s[1]) + '</span><input type="file" data-ps="' + s[0] + '" accept="image/*" capture="environment" hidden></label>';
+              : '<label class="at-slot">' + CAM + '<span>' + esc(s[1]) + '</span><input type="file" data-ps="' + s[0] + '" data-cam="' + esc(s[1]) + '" accept="image/*" capture="environment" hidden></label>';
           }).join('') + '</div>' +
           '<div class="at-sec at-pad" style="margin-bottom:0">Autres photos</div><div class="at-ph">' + other.map(function (x) { return '<div class="at-phi"><img src="' + esc(x[0].url) + '" alt="' + esc(x[0].kind === 'dmg' ? 'Dégât : ' + (ZN[x[0].z] || '') : 'Photo') + '" loading="lazy">' + (x[0].kind === 'dmg' ? '<small>' + esc(ZN[x[0].z] || 'Dégât') + '</small>' : '') + '<button type="button" class="icon-btn btn-retirer" data-px="' + x[1] + '" aria-label="Retirer la photo">Retirer</button></div>'; }).join('') +
           (nb < PMAX ? '<label class="at-add">' + '<span>Ajouter des photos</span><input type="file" data-ps="" accept="image/*" capture="environment" multiple hidden></label>' : '') + '</div>' +
