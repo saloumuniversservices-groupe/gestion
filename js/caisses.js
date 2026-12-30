@@ -248,7 +248,7 @@
            de la facture (avcIn, juste dessous). Notée par erreur : elle ressort le jour de l'annulation. */
         if (p.avc || p.avcOf) {
           at(p); cur.acct = AVC.id; cur.act = ''; cur.bk = p.bank || 'banque'; cur.k = 'p:' + p.id; if (p.toSale && XS[p.toSale]) cur.sid = p.toSale; var n0 = mv.length, rA = !!p.rendA;
-          push(ms(p.at), accOf(p.mode), Math.round(+p.amount || 0), (p.avc ? 'Avance de ' : rA ? 'Avance rendue à ' : 'Avance utilisée · ') + (p.clientName || 'client') + (p.toSaleNo ? ' · ' + p.toSaleNo : ''), rA ? 'retour' : 'client');
+          push(ms(p.at), accOf(p.mode), Math.round(+p.amount || 0), (p.avc ? 'Avance de ' : rA ? 'Avance rendue à ' : p.toBien && +p.amount > 0 ? 'Avance revenue, vente annulée · ' : 'Avance utilisée · ') + (p.clientName || 'client') + (p.toSaleNo ? ' · ' + p.toSaleNo : p.toBienNo ? ' · ' + p.toBienNo : ''), rA ? 'retour' : 'client');
           if (p.off) mv.slice(n0).forEach(function (m) { var tO = Math.max(+p.offAt || m.t, m.t); mv.push({ r: tO, t: tO, acc: m.acc, amt: -m.amt, label: 'Avance annulée' + (p.offWhy ? ' (' + p.offWhy + ')' : '') + ' · ' + m.label, src: 'annul', acct: m.acct, by: p.offByName || '', c: tO, c0: 0, k: m.k, of: m }); m.label += ' · annulée ensuite'; });
           return;
         }
@@ -289,9 +289,9 @@
         else if (m.type === 'ecart') push(t, m.acc, m.sens === 'moins' ? -Math.abs(m.amount) : m.sens === 'plus' ? Math.abs(m.amount) : m.amount, (m.sens === 'moins' ? 'Écart de comptage : il manquait de l\'argent' : m.sens === 'plus' ? 'Écart de comptage : il y avait de l\'argent en trop' : MOVE.ecart) + (m.note ? ' · ' + m.note : ''), 'ecart');
         else push(t, m.acc, m.amount, lab, 'main');
       });
-      if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
+      if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { if (m.mode === 'echange') { GOODS.push({ t: m.t, amt: m.amt, label: m.label, d: m.d || '' }); return; } /* vendu en échange (v1036) : pas de l'argent */ at(m); if (m.bank) cur.bk = m.bank; /* payé avec l'avance du client : l'argent reste dans la banque où il est (v1036) */ push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
       if (r[8]) window.SU_PAY.cash(r[8]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, m.labor ? 'paie-mo' : 'paie'); });
-      if (r[9]) window.SU_RESALE.cash(r[9]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'revente'); });
+      if (r[9]) window.SU_RESALE.cash(r[9]).forEach(function (m) { if (m.mode === 'echange') { GOODS.push({ t: m.t, amt: m.amt, label: m.label, d: m.d || '' }); return; } at(m); if (m.bank) cur.bk = m.bank; push(m.t, accOf(m.mode), m.amt, m.label, 'revente'); });
       /* Emprunts à la banque et prêts aux personnes (prets.js) : l'argent entre ou sort du compte choisi. */
       if (r[10]) window.SU_LOANS.cash(r[10]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'pret'); });
       /* Comptes de versement : « J'ai reçu de l'argent » (Ablaye) entre dans son compte ; « J'ai versé à Mandiaye » (agro) attend.

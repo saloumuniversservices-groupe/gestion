@@ -93,6 +93,41 @@
     });
   }
 
+  /* ---------- Un bien de l'entreprise ou un véhicule à revendre payé avec l'avance du client (Cheikh, 30/12/2026, v1036) ---------- */
+  /* L'avance est déjà chez nous (Wave, Espèces…) : elle sort de « Avances des clients » et entre dans le compte choisi pour la vente ; aucun endroit ne bouge. Le relais écrit les deux en un seul geste
+     (/wa/avance, action `bien`) : l'avance (`payments` en moins, `avcOf`, `toBien`) et le paiement sur le bien (`salePays` ou `payments` du véhicule, avec `avcIn` = l'avance et `bank`). Vente annulée :
+     `bienRetour` rend l'avance au client. Tant que le relais ne sait pas le faire (`caps`), la case ne se montre pas : sinon la même avance pourrait servir deux fois. */
+  var CAP = false;
+  function caps() { return CAP ? Promise.resolve(true) : call({ action: 'caps' }).then(function (j) { CAP = !!(j && j.bien); return CAP; }, function () { return false; }); }
+  function mainK(k) { var CL = window.SU_CLIENTS || {}, g = 0, c = CL.rec ? CL.rec(k) : null; while (c && c.mergedInto && g++ < 5) { k = c.mergedInto; c = CL.rec(k); } return k; }
+  function ofClient(k) { var K = mainK(k); return all().then(function (L) { return L.filter(function (x) { return mainK(x.p.clientKey || '') === K; }); }); }
+  /* La fiche du client choisi dans SU_PICK : son numéro, sinon sa fiche sans numéro. */
+  function pickKey(g) { var c = (g && g.picked && g.client) || null, k = c ? String(c.key || '') : ''; return !c ? '' : k.length >= 11 ? k : g.cid || ''; }
+  /* La case « Utiliser son avance ». o = { key: f() la fiche, max: f() ce qui reste à payer sans l'avance, on: f() à chaque changement }. */
+  function bienBox(box, o) {
+    var a = A(), esc = a.esc, L = [], tot = 0, hand = false, K = '', n = 0, $ = function (i) { return box.querySelector('#' + i); };
+    var amt = function () { var c = $('abU'); return tot > 0 && c && c.checked ? Math.max(0, R($('abA').value)) : 0; };
+    var fit = function () { if (tot > 0 && $('abA') && !hand) $('abA').value = Math.max(0, Math.min(tot, R(o.max()))) || ''; };
+    var draw = function () {
+      box.hidden = !(tot > 0); if (box.hidden) { box.innerHTML = ''; if (o.on) o.on(); return; }
+      box.innerHTML = '<div class="card" style="padding:10px 14px;border:1.5px solid var(--vert)"><label class="choice"><input type="checkbox" id="abU" checked><b>Utiliser son avance : ' + F(tot) + ' disponible</b></label><div class="small muted">' +
+        window.SU_NEUF(L, function (x) { return x.t; }).map(function (x) { return (L.length > 1 ? F(x.left) + ' ' : '') + 'reçue le ' + dD(x.t) + ' en ' + esc(low(x.p.mode)) + (x.p.note ? ' (« ' + esc(x.p.note) + ' »)' : ''); }).join('<br>') + '</div>' +
+        '<label class="field" id="abL"><span>Somme prise sur l\'avance (F)</span><input class="input" id="abA" type="number" inputmode="numeric" min="0"></label></div>';
+      /* L'acompte d'une commande en cours est gardé pour elle : on ne le prend pas sans le vouloir. */
+      if (L.some(function (x) { return /^acompte/i.test(x.p.note || ''); })) { $('abU').checked = false; $('abL').hidden = true; }
+      $('abU').onchange = function () { $('abL').hidden = !this.checked; hand = false; fit(); if (o.on) o.on(); };
+      $('abA').oninput = function () { hand = true; if (o.on) o.on(); };
+      fit(); if (o.on) o.on();
+    };
+    var load = function () {
+      var k = o.key() || ''; if (k === K) return; K = k; var i = ++n; if (tot) { L = []; tot = 0; draw(); } hand = false; if (!k || !canNote()) return;
+      caps().then(function (y) { return y ? ofClient(k) : []; }).then(function (l) { if (i !== n || !box.isConnected) return; L = l; tot = sum(l); if (tot > 0) draw(); }, function () {});
+    };
+    return { load: load, amt: amt, fit: fit, tot: function () { return tot; }, bad: function () { return amt() > tot ? 'Son avance est de ' + F(tot) + ' seulement' : ''; } };
+  }
+  function bienPay(o) { return call({ action: 'bien', key: o.key, coll: o.coll, doc: o.id, amount: R(o.amount), acct: o.acct || '' }); }
+  function bienBack(o) { return call({ action: 'bienRetour', coll: o.coll, doc: o.id, why: o.why || '' }); }
+
   /* ---------- « Rendre » : il a changé d'avis ---------- */
   function give(o, x, done) {
     var a = A(), esc = a.esc, T = today(), j = '';
@@ -126,7 +161,7 @@
   }
 
   /* ---------- La carte « Avances » de la fiche du client ---------- */
-  function outTxt(p) { return (p.rendA ? 'Rendu au client en ' + low(p.mode) : 'Utilisé sur la facture ' + (p.toSaleNo || '')) + ' : ' + F(-p.amount) + ', le ' + dD(ms(p.at)) + (p.byName ? ', par ' + p.byName : ''); }
+  function outTxt(p) { return (p.toBien ? (p.amount > 0 ? 'Revenue à son nom, vente annulée : ' : 'Utilisée pour ') + (p.toBienNo || 'un bien') + (p.toBienName ? ' · ' + p.toBienName : '') : p.rendA ? 'Rendu au client en ' + low(p.mode) : 'Utilisé sur la facture ' + (p.toSaleNo || '')) + ' : ' + F(Math.abs(p.amount)) + ', le ' + dD(ms(p.at)) + (p.byName ? ', par ' + p.byName : ''); }
   function card(el, o) {
     if (!el) return; var a = A(), esc = a.esc, L = o.L || [], X = (o.pays || []).filter(function (p) { return p.avc && p.off; }), l = window.SU_NEUF(L.concat(X.map(function (p) { return { id: p.id, p: p, m: R(p.amount), left: 0, t: ms(p.at), out: [], off: true }; })), function (x) { return x.t; });
     if (!l.length) { el.innerHTML = ''; return; }
@@ -147,5 +182,5 @@
     if (!el) return; el.innerHTML = '<div class="empty">Chargement…</div>';
     all().then(function (L) { if (!el.isConnected) return; var a = A(); el.innerHTML = '<div class="note" style="margin-top:10px">Cet argent est déjà dans « Où est l\'argent », mais il est encore aux clients : il n\'est pas dans l\'argent de l\'entreprise tant qu\'il n\'est pas sur une facture.</div>' + (L.length ? '<div class="card list" style="margin-top:8px"><div class="card-h">À qui est cet argent</div>' + window.SU_NEUF(L, function (x) { return x.t; }).map(function (x) { return '<a class="item" href="#/clients/' + encodeURIComponent(x.p.clientKey || '') + '"><span class="grow"><b>' + a.esc(x.p.clientName || 'Client') + '</b><div class="small muted">' + a.esc('reçu le ' + dD(x.t) + ' en ' + low(x.p.mode) + (x.p.note ? ' · « ' + x.p.note + ' »' : '')) + '</div></span><b>' + F(x.left) + '</b></a>'; }).join('') + '</div>' : ''); if (close) [].forEach.call(el.querySelectorAll('a.item'), function (n) { n.addEventListener('click', function () { close(); }); }); }, function () { el.innerHTML = ''; });
   }
-  window.SU_AVANCE = { open: open, all: all, alerts: alerts, sum: sum, note: note, use: use, give: give, cancel: cancel, card: card, who: who, canNote: canNote, canUse: canUse };
+  window.SU_AVANCE = { open: open, all: all, alerts: alerts, sum: sum, note: note, use: use, give: give, cancel: cancel, card: card, who: who, bien: { box: bienBox, pay: bienPay, back: bienBack, key: pickKey, caps: caps }, canNote: canNote, canUse: canUse };
 })();

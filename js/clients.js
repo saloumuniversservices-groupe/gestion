@@ -173,7 +173,7 @@
     var firsts = mine.map(dateOf).concat(sales.map(dateOf));
     (info && info.hist || []).forEach(function (h) { var m = String(h.d || '').split('/'); if (m.length === 3) firsts.push(new Date(+m[2], m[1] - 1, +m[0])); });
     var since = firsts.length ? new Date(Math.min.apply(null, firsts)) : null;
-    var lastP = pays.filter(function (p) { return +p.amount > 0 && !p.avcIn && !p.off; }).sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); })[0];
+    var lastP = pays.filter(function (p) { return +p.amount > 0 && !p.avcIn && !p.avcOf && !p.off; }).sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); })[0];
     var closed = mine.filter(function (s) { return s.left <= 0; }).map(function (s) { var mp = pays.filter(function (p) { return p.saleId === s.id && +p.amount > 0; }).map(function (p) { return a.toDate(p.at) || 0; }); return mp.length ? (Math.max.apply(null, mp) - dateOf(s)) / 86400000 : null; }).filter(function (x) { return x !== null; });
     var avg = closed.length ? Math.round(closed.reduce(function (t, x) { return t + x; }, 0) / closed.length) : null, onTime = closed.filter(function (x) { return x <= 30; }).length;
     var open = mine.filter(function (s) { return s.left > 0; }), oldest = open.length ? Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); })) : 0;

@@ -172,7 +172,7 @@
   function fromPays(L) {
     var out = [], a = A();
     (L || []).forEach(function (p) {
-      if (p.off || (p.avcOf && p.toSale)) return; /* avance annulée ; avance utilisée : la ligne de la facture suffit (v1007) */
+      if (p.off || (p.avcOf && (p.toSale || p.toBien))) return; /* avance annulée ; avance utilisée : la ligne de la facture suffit (v1007), ou la carte « Avances » pour un bien (v1036) */
       var d = a.toDate(p.at), t = d ? +d : 0, am = Math.round(+p.amount || 0), sp = p.rend || p.rendA ? 'rend' : p.avcIn ? 'avc' : p.fraisV ? 'frais' : p.avUse || p.fromAv ? 'av' : am < 0 ? 'neg' : '', k = [t ? '' : p.id, p.mode, p.by || '', sp, p.detail || ''].join('|'), g = out.filter(function (x) { return x.key0 === k && Math.abs(x.t - t) <= 3000; })[0];
       if (!g) { g = { k: 'p', key0: k, ids: [], m: p.mode, a: 0, t: t, nos: [], files: [], ref: '', by: p.byName || '', sp: sp, det: p.detail || '', ava: !!(p.avance || p.avc || p.rendA), chq: p.cheque || null, fee: 0 }; out.push(g); }
       if (+p.fee > g.fee) g.fee = Math.round(+p.fee); /* frais de paiement déjà notés (la même somme est écrite sur chaque paiement d'un même reçu) */

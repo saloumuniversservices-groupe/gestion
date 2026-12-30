@@ -29,7 +29,7 @@
 
   /* ---------- A) Le moyen de paiement se choisit, il n'est plus coché d'avance ---------- */
   /* Un moyen seulement prévu (retour d'articles) ou qui ne sert que s'il y a des frais (nouveau chargement) n'est pas demandé. */
-  var SKIP = { rm: 1, cm: 1, lPm: 1 }, ZERO = { iM: 'iP', sm: 'sN' }; /* ZERO : rien payé maintenant = pas de moyen à choisir */
+  var SKIP = { rm: 1, cm: 1, lPm: 1 }, ZERO = { iM: 'iP', sm: 'sN', rvm: 'rvA' }; /* ZERO : rien payé maintenant = pas de moyen à choisir */
   var SAVE = /^(enregistrer|encaisser|valider|payer|confirmer|facturer|noter|envoyer|tout encaisser)/i;
   function groupOf(e) { return e.type === 'radio' ? e.closest('.roles') : e.parentNode; }
   function scan() {

@@ -66,7 +66,7 @@
       D.assets.forEach(function (x) {
         if (x.origin === 'achat') (x.pays || []).forEach(function (p) { if (p.old) return; /* payé du temps de l'ancien logiciel : déjà compté là-bas */ mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
         (x.fees || []).forEach(function (f) { if (f.mode) mv.push({ at: f.at, acct: f.acct, site: x.site, t: mid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais ' + (x.no || '') + ' · ' + (f.label || '') }); });
-        (x.salePays || []).forEach(function (p) { mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') }); });
+        (x.salePays || []).forEach(function (p) { mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, d: p.detail || '', bank: p.avcIn ? p.bank || '' : '', amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') + (p.avcIn ? ' · payé avec l\'avance du client' : '') }); });
       });
       return mv;
     },
@@ -155,6 +155,74 @@
         };
       });
   }
+
+  /* ---------- L'argent reçu pour un bien vendu (Cheikh, 30/12/2026, v1036), ici et dans js/revente.js ---------- */
+  /* Un seul bloc pour « Vendre » et « Encaisser » : l'avance du client, un moyen, plusieurs moyens, ou un échange (il donne un véhicule, un terrain, une marchandise…).
+     o = { key: f() sa fiche client, max: f() la somme à payer, full: true = remplir avec tout ce qui reste, site, act, day: f(), what: f(), on: f() à chaque changement }. */
+  var RNM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
+  function recvBox() {
+    var l = Object.keys(RNM).map(function (k) { return [k, RNM[k]]; }).concat([['echange', 'Échange (véhicule, terrain, marchandise…)'], ['plus', 'Plusieurs moyens']]);
+    return '<div id="rvAv" hidden></div>' + inp('rvA', 'Il donne maintenant (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 si rien"') +
+      '<div class="field"><span>Payé par</span><div class="roles">' + l.map(function (m, i) { return '<label class="choice"><input type="radio" name="rvm" value="' + m[0] + '"' + (i === 0 ? ' checked' : '') + '><b>' + m[1] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div id="rvM" hidden></div><div data-acct></div><div class="card list" style="margin:8px 0"><div class="item"><span class="grow"><b>Reste à encaisser</b></span><b id="rvL">—</b></div></div>';
+  }
+  function recv(el, o) {
+    var a = A(), $ = function (i) { return el.querySelector('#' + i); }, AV = window.SU_AVANCE && window.SU_AVANCE.bien, B = null, MP = null, MT = -1, hand = false;
+    var mode = function () { var c = el.querySelector('input[name=rvm]:checked'); return c ? c.value : ''; }, multi = function () { var m = mode(); return m === 'echange' || m === 'plus'; }, max = function () { return Math.max(0, Math.round(+o.max() || 0)); };
+    var lines = function () { return multi() ? (MP ? MP.get() : []) : num($('rvA').value) ? [{ m: mode(), a: num($('rvA').value) }] : []; }, cash = function () { return sum(lines(), function (l) { return l.a; }); }, av = function () { return B ? B.amt() : 0; }, left = function () { return max() - cash() - av(); };
+    var paint = function () {
+      if (o.full && !hand && !multi()) $('rvA').value = Math.max(0, max() - av()) || '';
+      var T = Math.max(0, max() - av()); if (MP && MP.setTotal && T !== MT) { MT = T; MP.setTotal(T); }
+      var l = left(), n = $('rvL'); n.textContent = !max() ? '—' : l < 0 ? a.fmt(-l) + ' F de trop' : l ? a.fmt(l) + ' F' : 'tout est payé'; n.style.color = l < 0 ? '#c1502a' : ''; if (o.on) o.on(l);
+    };
+    window.SU_ACCT.mount(el, o.site || '', 'in', o.act || '');
+    var FE = window.SU_FRAIS(el, { sel: 'rvm', dir: 'in', amt: function () { return multi() ? 0 : num($('rvA').value); }, off: function () { return multi() || !num($('rvA').value); }, act: o.act || 'commun', acct: function () { return window.SU_ACCT.read(el); }, day: o.day, what: o.what });
+    B = AV ? AV.box($('rvAv'), { key: o.key, max: function () { return max() - (o.full && !hand && !multi() ? 0 : cash()); }, on: paint }) : null;
+    var fit = function () { if (B) B.fit(); paint(); };
+    $('rvA').addEventListener('input', function () { hand = true; fit(); });
+    ['input', 'change', 'click'].forEach(function (ev) { $('rvM').addEventListener(ev, function () { setTimeout(fit, 0); }); });
+    el.addEventListener('change', function (e) {
+      if (!e.target || e.target.name !== 'rvm') return; var xg = mode() === 'echange', on = multi(); if (MP && MP.start !== (xg ? 'echange' : '')) MP = null;
+      $('rvM').hidden = !on; $('rvA').closest('.field').hidden = on; if (on && !MP) { MT = Math.max(0, max() - av()); MP = a.multiPay($('rvM'), MT, null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; } fit();
+    });
+    paint(); if (B) B.load();
+    return {
+      load: function () { if (B) B.load(); }, fit: fit, av: av, cash: cash, acct: function () { return window.SU_ACCT.read(el); }, fees: function () { FE.save(); },
+      bad: function () {
+        var L = lines(), b = B ? B.bad() : ''; if (b) return b; if (multi()) { if (!L.length) return mode() === 'echange' ? 'Écrivez ce qu\'il donne en échange et sa valeur' : 'Écrivez le montant de chaque moyen de paiement'; b = a.mpBad(L); if (b) return b; }
+        else if (L.length && !L[0].m) return 'Choisissez comment c\'est payé'; return left() < 0 ? 'C\'est ' + a.fmt(-left()) + ' F de trop' : '';
+      },
+      pays: function (d) { var ac = window.SU_ACCT.read(el); return lines().map(function (l) { return Object.assign({ id: uid(), amount: l.a, mode: l.m, acct: ac, at: Date.now(), date: d || today(), by: a.S.email, byName: a.myName() }, l.d ? { detail: String(l.d).slice(0, 120) } : {}); }); }
+    };
+  }
+  function payTxt(p) { var d = frD(p.date); return p.avcIn ? 'Payé avec son avance le ' + d + ' · reçue en ' + (RNM[p.mode] || p.mode) : p.mode === 'echange' ? 'Reçu en échange le ' + d + (p.detail ? ' · ' + p.detail : '') : 'Encaissé le ' + d + ' · ' + (RNM[p.mode] || p.mode); }
+  /* « Encaisser » un bien déjà vendu : save(paiements) écrit, useA(somme, compte) prend le reste sur son avance. */
+  function cashSheet(o) {
+    var a = A(); a.sheet('<h2>' + o.title + '</h2><div class="small muted">Reste à encaisser : ' + a.fmt(o.left) + ' F</div>' + inp('rvD', 'Date', today(), 'type="date"') + recvBox() + '<button class="btn full" id="rvOk">Enregistrer</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); }, busy = false, V = recv(el, { key: function () { return o.key || ''; }, max: function () { return o.left; }, full: true, site: o.site, act: o.act, day: function () { return $('rvD').value; }, what: o.what });
+      $('rvOk').onclick = function () {
+        var vA = V.av(), ac = V.acct(), b = V.bad(), L; if (b) return a.toast(b); L = V.pays($('rvD').value); if (!L.length && !vA) return a.toast('Écrivez le montant'); if (busy) return; busy = true;
+        (L.length ? o.save(L) : Promise.resolve()).then(function () { if (L.length) V.fees(); if (!vA) { close(); a.toast('Encaissement enregistré'); return; } return o.useA(vA, ac).then(function (j) { close(); a.toast((j && j.msg) || 'Avance utilisée'); }, function (e) { busy = false; if (L.length) close(); a.toast((L.length ? 'Encaissement enregistré, mais l' : 'L') + '\'avance n\'est PAS utilisée (' + ((e && e.error) || 'pas de réseau') + ') : réessayez'); }); }).catch(function (e) { busy = false; fail(e); });
+      };
+    });
+  }
+  /* L'acheteur était écrit à la main (avant la v1036) : on le relie à sa fiche client. */
+  function whoSheet(sale, save) {
+    var a = A(); a.sheet('<h2>Relier à sa fiche client</h2><div class="small muted">Acheteur : ' + a.esc(sale.buyer || '—') + '. Il pourra alors payer avec son avance.</div><div class="field"><span>Quel client ?</span><div id="wPk"></div></div><button class="btn full" id="wOk">Enregistrer</button>', function (el, close) {
+      var PK = window.SU_PICK.mount(el.querySelector('#wPk'), { vehicle: 'none' });
+      el.querySelector('#wOk').onclick = function () {
+        var btn = this, ck = PK.check({ client: true }), g = PK.get(), k = window.SU_AVANCE.bien.key(g); if (ck) return a.toast(ck); if (!k) return a.toast('Écrivez le téléphone du client');
+        btn.disabled = true; PK.save().catch(function () {}).then(function () { return save({ buyer: String(g.client.name || sale.buyer || '').slice(0, 80), phone: String(g.client.phone || '').slice(0, 20), key: k }); }).then(function () { close(); a.toast('Vente reliée à sa fiche'); }).catch(function (e) { btn.disabled = false; fail(e); });
+      };
+    });
+  }
+  /* Ce qui revient au client quand la vente est annulée : son avance (toute seule), ce qu'il a donné en échange, l'argent. */
+  function backHTML(L, where) {
+    var a = A(), it = function (t, s, m, r) { return '<div class="item" style="padding:10px 0"><span class="grow"><b>' + t + '</b><div class="small muted">' + s + '</div></span><b' + (r ? ' style="color:#c1502a"' : '') + '>' + a.fmt(m) + ' F</b></div>'; }, S = function (f) { return sum(L.filter(f), function (p) { return p.amount; }); };
+    var c = S(function (p) { return !p.avcIn && p.mode !== 'echange'; }), v = S(function (p) { return p.avcIn; });
+    return (c > 0 ? it('Argent déjà encaissé', 'à rendre à l\'acheteur : il sort ' + where, c, 1) : '') + L.filter(function (p) { return p.mode === 'echange'; }).map(function (p) { return it('Reçu en échange', a.esc(p.detail || 'bien reçu') + ' : à lui rendre', p.amount, 1); }).join('') + (v > 0 ? it('Payé avec son avance', 'elle revient à son nom toute seule, dans « Avances des clients »', v) : '');
+  }
+  window.SU_BIEN = { box: recvBox, recv: recv, txt: payTxt, cash: cashSheet, who: whoSheet, back: backHTML };
 
   // =====================================================================
   //  ACHATS POUR L'ENTREPRISE
@@ -409,6 +477,7 @@
       });
     });
   }
+  function useAv(x, key, m, ac, buyer) { var a = A(); return window.SU_AVANCE.bien.pay({ key: key, coll: 'assets', id: x.id, amount: m, acct: ac }).then(function (j) { a.log('argent', a.myName() + ' a utilisé ' + a.fmt(m) + ' F de l\'avance de ' + (buyer || 'ce client') + ' pour le bien ' + (x.no || '')); return j; }); }
   function viewAsset(id) {
     var a = A(), esc = a.esc, x = null, ref = a.db.collection('assets').doc(id);
     a.shell('patrimoine', '<div class="stack"><a class="small" href="#/patrimoine">‹ Patrimoine de l\'entreprise</a><div id="pC"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
@@ -428,9 +497,9 @@
         (s.left && !off ? '<div style="padding:10px 14px"><button class="btn full" id="pPay">Payer le vendeur</button></div>' : '') + (window.SU_TVA && !off && !sold && x.origin === 'achat' ? '<div style="padding:0 14px 12px"><button class="btn ghost full" id="pTv">Société et TVA de cet achat</button></div>' : '') + '</div>';
       var DEBT = sold && x.sale && x.sale.debt; /* argent perdu qu'une personne doit rembourser (pas une vente) */
       if (sold) h += '<div class="card"><div class="card-h"><span>' + (DEBT ? 'Argent à rembourser' : 'Vente') + '</span></div><div class="list">' + row((DEBT ? esc(x.sale.buyer || '') + ' doit rembourser · depuis le ' : 'Vendu le ') + frD(x.sale.date) + (!DEBT && x.sale.buyer ? ' à ' + esc(x.sale.buyer) : '') + (x.sale.phone ? ' · ' + esc(x.sale.phone) : ''), F(s.sale)) + (DEBT && x.sale.why ? row(esc(x.sale.why), '') : '') +
-        window.SU_NEUF(x.salePays).map(function (p) { return row('Encaissé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.saleLeft ? row('Reste à encaisser', '<b style="color:#c1502a">' + F(s.saleLeft) + '</b>') : '') +
-        (DEBT ? '' : row(s.gain < 0 ? 'Perte sur la vente' : 'Gain sur la vente', '<span style="color:' + (s.gain < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.gain < 0 ? '− ' : '+ ') + F(Math.abs(s.gain)) + '</span>', true)) + '</div>' +
-        (s.saleLeft ? '<div style="padding:10px 14px"><button class="btn full" id="pCash">Encaisser</button></div>' : '') + '<div style="padding:0 14px 12px"><button class="btn ghost danger full" id="pUnsell">Annuler la vente</button></div></div>';
+        window.SU_NEUF(x.salePays).map(function (p) { return row(esc(payTxt(p)), F(p.amount)); }).join('') + (s.saleLeft ? row('Reste à encaisser', '<b style="color:#c1502a">' + F(s.saleLeft) + '</b>') : '') +
+        (DEBT ? '' : row(s.gain < 0 ? 'Perte sur la vente' : 'Gain sur la vente', '<span style="color:' + (s.gain < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.gain < 0 ? '− ' : '+ ') + F(Math.abs(s.gain)) + '</span>', true)) + (!DEBT && x.sale.key ? '<a class="item" href="#/clients/' + encodeURIComponent(x.sale.key) + '"><span class="grow">Voir la fiche de ' + esc(x.sale.buyer || 'ce client') + '</span></a>' : '') + '</div>' +
+        (s.saleLeft ? '<div style="padding:10px 14px"><button class="btn full" id="pCash">Encaisser</button></div>' : '') + (s.saleLeft && !DEBT && !x.sale.key ? '<div style="padding:0 14px 10px"><button class="btn ghost full" id="pWho">Relier à sa fiche client</button></div>' : '') + '<div style="padding:0 14px 12px"><button class="btn ghost danger full" id="pUnsell">Annuler la vente</button></div></div>';
       if ((x.cancelledSales || []).length) h += '<div class="card"><div class="card-h">Ventes annulées</div><div class="list">' + window.SU_NEUF(x.cancelledSales, function (c) { return c.at || (c.sale || {}).date; }).map(function (c) { var sl = c.sale || {}; return '<div class="item"><div class="grow"><b>' + F(sl.price || 0) + ' · ' + esc(sl.buyer || '—') + '</b><div class="small muted">vendu le ' + frD(sl.date) + ' · annulé par ' + esc(c.byName || '') + ' · ' + esc(c.reason || '') + '</div></div></div>'; }).join('') + '</div></div>';
       h += '<div id="pNotes"></div><div id="pOld">' + (OLDD[x.id] || '') + '</div>';
       if (!off) h += photoCard(x.photos, 'Aucune photo. Ajoutez l\'acte de vente, le titre, le plan, la facture.');
@@ -454,32 +523,34 @@
       });
       el.querySelectorAll('[data-fx]').forEach(function (b) { b.onclick = function () { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Sûr ?'; b.style.width = 'auto'; b.style.padding = '0 8px'; return; } up({ fees: (x.fees || []).filter(function (f) { return f.id !== b.dataset.fx; }) }).then(function () { a.log('annulation', a.myName() + ' a enlevé un frais du bien ' + x.no); }).catch(fail); }; });
       on('pPay', function () { paySheet('Payer le vendeur', s.left, 'Reste à payer : ' + F(s.left), function (p) { return up({ pays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a payé ' + F(p.amount) + ' sur le bien ' + x.no); a.toast('Paiement enregistré'); }); }, x.site, '', coAct(x)); });
-      on('pCash', function () { paySheet('Encaisser la vente', s.saleLeft, 'Reste à encaisser : ' + F(s.saleLeft), function (p) { return up({ salePays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a encaissé ' + F(p.amount) + ' sur la vente du bien ' + x.no); a.toast('Encaissement enregistré'); }); }, x.site, 'in'); });
+      on('pCash', function () { cashSheet({ title: 'Encaisser la vente', left: s.saleLeft, key: (x.sale || {}).key || '', site: x.site, what: 'vente du bien ' + (x.no || '') + ', ' + ((x.sale || {}).buyer || ''), save: function (L) { var FV = firebase.firestore.FieldValue; return up({ salePays: FV.arrayUnion.apply(FV, L) }).then(function () { a.log('argent', a.myName() + ' a encaissé ' + F(sum(L, function (p) { return p.amount; })) + ' sur la vente du bien ' + x.no); }); }, useA: function (m, ac) { return useAv(x, x.sale.key, m, ac, x.sale.buyer); } }); });
+      on('pWho', function () { whoSheet(x.sale, function (w) { return up({ sale: Object.assign({}, x.sale, w) }); }); });
       on('pSell', function () {
         a.sheet('<h2>Vendre ce bien</h2><div class="small muted">Coût total du bien : ' + F(s.cost) + '. Le gain se calcule tout seul.</div>' +
           '<div class="grid2f">' + inp('sP', 'Prix de vente (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('sD', 'Date de la vente', today(), 'type="date"') + '</div>' +
-          '<div class="grid2f">' + inp('sB', 'Acheteur *', '') + inp('sT', 'Téléphone', '', 'maxlength="20" inputmode="tel"') + '</div>' +
-          inp('sN', 'Montant reçu maintenant (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 si rien reçu"') + modeField('sm') + '<div data-acct></div>' +
-          '<div class="item"><span class="grow"><b>Gain</b></span><b id="sG">—</b></div><button class="btn full" id="sOk">Enregistrer la vente</button>', function (e2, close) {
-            var $ = function (i) { return e2.querySelector('#' + i); }, busy = false; window.SU_ACCT.mount(e2, x.site || '', 'in'); var FE = window.SU_FRAIS(e2, { sel: 'sm', dir: 'in', amt: function () { return num($('sN').value); }, off: function () { return !num($('sN').value); }, act: coAct(x) || 'commun', acct: function () { return window.SU_ACCT.read(e2); }, day: function () { return $('sD').value; }, what: function () { return 'vente du bien ' + (x.no || '') + ', ' + $('sB').value.trim(); } });
-            $('sP').oninput = function () { var pr = num(this.value), g = pr - s.cost; $('sG').textContent = pr ? (g < 0 ? '− ' : '+ ') + F(Math.abs(g)) : '—'; $('sG').style.color = g < 0 ? '#c1502a' : '#1f6f2a'; };
+          '<div class="field"><span>Acheteur *</span><div id="sPk"></div></div>' + recvBox() + '<div class="card list" style="margin:8px 0"><div class="item"><span class="grow"><b>Gain</b></span><b id="sG">—</b></div></div><button class="btn full" id="sOk">Enregistrer la vente</button>', function (e2, close) {
+            var $ = function (i) { return e2.querySelector('#' + i); }, busy = false, V = null, PK = window.SU_PICK.mount($('sPk'), { vehicle: 'none', ph: 'Chercher l\'acheteur : nom ou téléphone', onChange: function () { if (V) V.load(); }, onType: function () { if (V) V.load(); } }), keyB = function () { return window.SU_AVANCE ? window.SU_AVANCE.bien.key(PK.get()) : ''; };
+            V = recv(e2, { key: keyB, max: function () { return num($('sP').value); }, site: x.site, day: function () { return $('sD').value; }, what: function () { return 'vente du bien ' + (x.no || '') + ', ' + ((PK.get().client || {}).name || ''); } });
+            $('sP').oninput = function () { var pr = num(this.value), g = pr - s.cost; $('sG').textContent = pr ? (g < 0 ? '− ' : '+ ') + F(Math.abs(g)) : '—'; $('sG').style.color = g < 0 ? '#c1502a' : '#1f6f2a'; V.fit(); };
             $('sOk').onclick = function () {
-              var pr = num($('sP').value), buyer = $('sB').value.trim().slice(0, 80), got = num($('sN').value), date = $('sD').value || today();
-              if (!pr) return a.toast('Écrivez le prix de vente'); if (buyer.length < 2) return a.toast('Écrivez le nom de l\'acheteur'); if (got > pr) return a.toast('Le montant reçu dépasse le prix');
-              if (busy) return; busy = true;
-              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: date }, salePays: got ? [{ id: uid(), amount: got, mode: e2.querySelector('input[name=sm]:checked').value, acct: window.SU_ACCT.read(e2), at: Date.now(), date: date, by: a.S.email }] : [] })
-                .then(function () { a.log('vente', a.myName() + ' a vendu le bien ' + x.no + ' (' + x.name + ') à ' + buyer + ' · ' + F(pr)); close(); a.toast('Vente enregistrée'); FE.save(); }).catch(function (e) { busy = false; fail(e); });
+              var pr = num($('sP').value), ck = PK.check({ client: true }), g = PK.get(), buyer = String((g.client || {}).name || '').slice(0, 80), date = $('sD').value || today(), key = keyB(), vA = V.av(), ac = V.acct(), b = V.bad();
+              if (!pr) return a.toast('Écrivez le prix de vente'); if (ck) return a.toast(ck.replace('Choisissez le client', 'Choisissez l\'acheteur')); if (b) return a.toast(b);
+              if (busy) return; busy = true; PK.save().catch(function () {});
+              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: String(g.client.phone || '').slice(0, 20), date: date, key: key }, salePays: V.pays(date) })
+                .then(function () { a.log('vente', a.myName() + ' a vendu le bien ' + x.no + ' (' + x.name + ') à ' + buyer + ' · ' + F(pr)); close(); a.toast('Vente enregistrée'); V.fees();
+                  if (vA) useAv(x, key, vA, ac, buyer).then(function () { a.toast('Vente enregistrée, ' + F(vA) + ' pris sur son avance'); }, function (e) { a.toast('Vente enregistrée. L\'avance n\'est PAS utilisée (' + ((e && e.error) || 'pas de réseau') + ') : touchez « Encaisser » pour réessayer'); }); }).catch(function (e) { busy = false; fail(e); });
             };
           });
       });
       on('pUnsell', function () {
+        var P0 = x.salePays || [];
         a.sheet('<h2>Annuler la vente ?</h2><div class="small muted">' + esc(x.name || '') + ' · vendu ' + F(s.sale) + ' à ' + esc((x.sale || {}).buyer || '—') + '. Le bien revient dans le patrimoine. La vente annulée reste notée dans l\'historique.</div>' +
-          (s.salePaid > 0 ? '<div class="item" style="padding:10px 0"><span class="grow"><b>Argent déjà encaissé</b><div class="small muted">à rendre à l\'acheteur : il sort des comptes de caisse</div></span><b style="color:#c1502a">' + F(s.salePaid) + '</b></div>' : '') +
+          backHTML(P0, 'des comptes de caisse') +
           '<label class="field"><span>Raison *</span><input class="input" id="uR" maxlength="120" placeholder="ex. erreur de saisie, acheteur désisté"></label><button class="btn danger full" id="uOk">Oui, annuler la vente</button><button class="btn ghost full" id="uNo">Non</button>', function (e2, close) {
             var busy = false; e2.querySelector('#uNo').onclick = close;
             e2.querySelector('#uOk').onclick = function () {
               var why = e2.querySelector('#uR').value.trim().slice(0, 120); if (!why) return a.toast('Écrivez la raison'); if (busy) return; busy = true;
-              up({ status: 'garde', sale: firebase.firestore.FieldValue.delete(), soldAt: firebase.firestore.FieldValue.delete(), salePays: [], cancelledSales: (x.cancelledSales || []).concat([{ sale: x.sale || {}, pays: x.salePays || [], reason: why, at: Date.now(), byName: a.myName() }]) })
+              (P0.some(function (p) { return p.avcIn; }) ? window.SU_AVANCE.bien.back({ coll: 'assets', id: x.id, why: why }) : Promise.resolve()).then(function () { return up({ status: 'garde', sale: firebase.firestore.FieldValue.delete(), soldAt: firebase.firestore.FieldValue.delete(), salePays: [], cancelledSales: (x.cancelledSales || []).concat([{ sale: x.sale || {}, pays: P0, reason: why, at: Date.now(), byName: a.myName() }]) }); })
                 .then(function () { a.log('annulation', a.myName() + ' a annulé la vente du bien ' + x.no + ' (' + F(s.sale) + ') : ' + why); close(); a.toast('Vente annulée'); }).catch(function (e) { busy = false; fail(e); });
             };
           });

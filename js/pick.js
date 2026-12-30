@@ -259,7 +259,7 @@
       var picked = !!st.client || st.isNew, veh = null, hc = TW ? TW.hit() : null, tk = TW ? TW.key() : ''; if (hc) name = nameOf(hc); /* nouveau client qui existe déjà (même nom, même numéro) : sa fiche */
       if ($('.pk-vf') && (st.veh || !$('.pk-vf').hidden) && v('plate')) veh = { plate: v('plate').toUpperCase(), brand: v('brand'), model: v('model'), vin: v('vin').toUpperCase().replace(/[^A-Z0-9]/g, ''), fuel: v('fuel'), isNew: st.vehNew };
       var dn = v('drName'), dp = v('drPhone'), driver = dn || dp ? { name: dn.toUpperCase().slice(0, 60), phone: dp.slice(0, 25) } : null;
-      return { tw: TW ? TW.ans() : null, driver: driver, picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: tk || (st.client && !st.isNew && /^\d{11,15}-[ep]$/.test(st.client.id || '') && ownK() === keyOf(v('phone')) ? st.client.id : keyOf(v('phone'))) } : null, vehicle: veh };
+      return { tw: TW ? TW.ans() : null, driver: driver, picked: picked, isNew: st.isNew, cid: st.client && !st.isNew ? st.client.id : '', client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: tk || (st.client && !st.isNew && /^\d{11,15}-[ep]$/.test(st.client.id || '') && ownK() === keyOf(v('phone')) ? st.client.id : keyOf(v('phone'))) } : null, vehicle: veh };
     }
     /* Vérifie et enregistre les nouvelles informations (client, véhicule) avant l'enregistrement principal. */
     function check(need) {
