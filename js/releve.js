@@ -11,8 +11,10 @@
    6) « Envoyer » à côté de chaque case (Cheikh, 31/12/2026 : « une touche pour chaque client, pour écrire son relevé et l'envoyer immédiatement », v1048) : ce relevé seul s'enregistre
       et son reçu part tout de suite, mêmes vérifications ; la ligne dit ensuite « enregistré · reçu envoyé » ; la grande touche du bas fait les autres, d'un coup ;
    7) un prix à part pour un client (Cheikh, même jour : « écrire un prix différent du prix du logiciel, par exemple pour un client qui utilise l'eau pour arroser son jardin ») : « Prix : 175 F / m³ ✎ »
-      sur sa ligne ouvre une case ; le prix écrit est gardé tout de suite sur sa fiche (`prix` du robinet) et sert aux prochains relevés ; vide = le prix normal.
-   js/prive.js donne les clients et les calculs (mêmes règles qu'avant) : SU_RELEVE.open({ robs, reg, last, calc, odd, make, save, send, sent, fr, day }). */
+      sur sa ligne ouvre une case ; le prix écrit est gardé tout de suite sur sa fiche (`prix` du robinet) et sert aux prochains relevés ; vide = le prix normal ;
+   8) client sans numéro : rien ne part plus sur le WhatsApp de Cheikh ; sa ligne a « Imprimer » (le relevé s'enregistre et l'impression s'ouvre), la liste des reçus aussi
+      (Cheikh, 31/12/2026 : « imprimer directement pour les clients qui n'ont pas de numéro », v1052).
+   js/prive.js donne les clients et les calculs (mêmes règles qu'avant) : SU_RELEVE.open({ robs, reg, last, calc, odd, make, save, send, sent, tel, print, fr, day }). */
 (function () {
   'use strict';
   var KEEP = 7 * 864e5, BUSY = {}, LINE = Promise.resolve();
@@ -29,7 +31,7 @@
   var pl = function (n, s) { return n + ' ' + s.replace(/\(s\)/g, n > 1 ? 's' : ''); };
 
   function open(o) {
-    var a = window.SU, esc = a.esc, R = o.reg, L = o.robs, U = esc(R.unit), K = 'su_releve_' + ((a.S && a.S.email) || ''), D = draft(K), vals = {}, back = 0, NOTE = {}, PEND = {}, DONE = {}, PX = {};
+    var a = window.SU, esc = a.esc, R = o.reg, L = o.robs, U = esc(R.unit), K = 'su_releve_' + ((a.S && a.S.email) || ''), D = draft(K), vals = {}, back = 0, NOTE = {}, PEND = {}, DONE = {}, PX = {}, NP = L.map(function (r) { return !o.tel({ rid: r.id, name: r.name }); }), LB = function (i) { return NP[i] ? 'Imprimer' : 'Envoyer'; };
     if (D) L.forEach(function (r) { if (!blank(D.v[r.id])) { vals[r.id] = String(D.v[r.id]); back++; } });
     if (!back) D = null;
     var mo = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'Africa/Dakar' }).format(new Date()); mo = mo.charAt(0).toUpperCase() + mo.slice(1);
@@ -40,9 +42,9 @@
       '<div class="small muted" id="lN" style="margin:6px 2px"></div>' +
       '<div class="list">' + L.map(function (r, i) {
         var l = o.last(r);
-        return '<div class="item" data-row="' + i + '" style="flex-wrap:wrap"><div class="grow"><b>' + esc(r.name) + '</b><div class="small muted">' + (l ? 'ancien relevé : <b>' + esc(String(l.v)) + ' ' + U + '</b>' + (l.d ? ' (' + o.fr(l.d) + ')' : '') : 'ancien relevé : <b>0 ' + U + '</b> (premier relevé)') + (r.phone || r.phone2 ? '' : ' · pas de numéro') + '</div><button type="button" class="small" data-p="' + i + '" style="border:0;background:none;padding:4px 0;text-align:left;color:var(--vert);text-decoration:underline;font-weight:600;cursor:pointer"></button><div class="small" id="lC' + i + '"></div></div>' +
+        return '<div class="item" data-row="' + i + '" style="flex-wrap:wrap"><div class="grow"><b>' + esc(r.name) + '</b><div class="small muted">' + (l ? 'ancien relevé : <b>' + esc(String(l.v)) + ' ' + U + '</b>' + (l.d ? ' (' + o.fr(l.d) + ')' : '') : 'ancien relevé : <b>0 ' + U + '</b> (premier relevé)') + (NP[i] ? ' · pas de numéro' : '') + '</div><button type="button" class="small" data-p="' + i + '" style="border:0;background:none;padding:4px 0;text-align:left;color:var(--vert);text-decoration:underline;font-weight:600;cursor:pointer"></button><div class="small" id="lC' + i + '"></div></div>' +
           '<label class="field" data-pf="' + i + '" style="display:none;flex:1 1 100%;margin-top:6px"><span>Prix du ' + U + ' pour ' + esc(r.name) + '</span><input class="input" data-px="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="' + esc(String(R.prix)) + ' (prix normal)" value="' + (+r.prix > 0 ? esc(String(r.prix)) : '') + '"></label>' +
-          '<div data-c="' + i + '" style="display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0;margin-top:6px"><input class="input" data-i="' + i + '" type="number" inputmode="decimal" enterkeyhint="next" min="0" step="any" placeholder="Nouveau" aria-label="Nouveau relevé de ' + esc(r.name) + '" value="' + esc(blank(vals[r.id]) ? '' : vals[r.id]) + '" style="flex:1 1 0;min-width:0;width:auto"><button type="button" class="btn" data-s="' + i + '" style="flex:0 0 auto">Envoyer</button></div></div>';
+          '<div data-c="' + i + '" style="display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0;margin-top:6px"><input class="input" data-i="' + i + '" type="number" inputmode="decimal" enterkeyhint="next" min="0" step="any" placeholder="Nouveau" aria-label="Nouveau relevé de ' + esc(r.name) + '" value="' + esc(blank(vals[r.id]) ? '' : vals[r.id]) + '" style="flex:1 1 0;min-width:0;width:auto"><button type="button" class="btn" data-s="' + i + '" style="flex:0 0 auto">' + LB(i) + '</button></div></div>';
       }).join('') + '</div>' +
       '<div class="note" id="lT"></div><label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="lS" checked> Envoyer le reçu par WhatsApp à chaque client</label>' +
       '<div id="lW"></div><button class="btn full" id="lGo">Tout enregistrer et envoyer les reçus</button></div>', function (el, close) {
@@ -78,7 +80,7 @@
             var c = check(r), h = !c ? '' : c.bad ? '<b style="color:var(--rouge)">' + esc(c.bad.charAt(0).toUpperCase() + c.bad.slice(1)) + '</b>' :
               'Consommation : <b>' + c.x.conso + ' ' + U + '</b> · Montant : <b>' + a.fmt(c.x.amount) + ' FCFA</b>' + c.w.map(function (t) { return ' <b style="color:var(--rouge)">⚠ ' + esc(t) + '</b>'; }).join('');
             if (c && !c.bad) { n++; tot += c.x.amount; } if (NOTE[i] !== h) { NOTE[i] = h; $('lC' + i).innerHTML = h; }
-            var b = sbtn(i); if (b) { b.disabled = !c || !!PEND[r.id]; if (b.dataset.sure && b.dataset.sure !== sigOf(r)) { b.dataset.sure = ''; b.textContent = 'Envoyer'; } }
+            var b = sbtn(i); if (b) { b.disabled = !c || !!PEND[r.id]; if (b.dataset.sure && b.dataset.sure !== sigOf(r)) { b.dataset.sure = ''; b.textContent = LB(i); } }
           });
           $('lN').innerHTML = '<b>' + n + '</b> sur ' + pl(L.length, 'compteur(s)') + ' écrit' + (n > 1 ? 's' : '') + (f ? ' · <b>' + f + '</b> déjà enregistré' + (f > 1 ? 's' : '') : '') + '. Ce que vous écrivez reste gardé dans cet appareil.'; $('lT').innerHTML = '<div>Total : <b>' + a.fmt(tot) + ' FCFA</b></div>';
         };
@@ -92,35 +94,36 @@
         $('lD').onchange = function () { keep(); btn(); upd(); }; $('lM').oninput = keep; $('lS').onchange = btn;
         if ($('lQ')) $('lQ').oninput = function () { var q = this.value.trim().toLowerCase(); [].forEach.call(el.querySelectorAll('[data-row]'), function (d) { d.style.display = !q || String(L[+d.dataset.row].name).toLowerCase().indexOf(q) >= 0 ? '' : 'none'; }); };
         if ($('lZ')) $('lZ').onclick = function () { if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'Touchez encore pour effacer'; return; } vals = {}; IN.forEach(function (z) { z.value = ''; }); draft(K, null); $('lB').parentNode.removeChild($('lB')); btn(); upd(); };
-        /* « Envoyer » d'un client : son relevé seul, tout de suite. */
+        /* « Envoyer » d'un client (« Imprimer » s'il n'a pas de numéro) : son relevé seul, tout de suite. */
         var one = function (i) {
           var r = L[i], b = sbtn(i), c = check(r), d = dk(); if (!c || PEND[r.id]) return; if (c.bad) { IN[i].focus(); return a.toast(r.name + ' : ' + c.bad); }
           var w = c.w.slice(); if (d > o.day()) w.unshift('la date du relevé (' + o.fr(d) + ') n\'est pas encore arrivée');
-          if (w.length && b.dataset.sure !== sigOf(r)) { b.dataset.sure = sigOf(r); b.textContent = 'C\'est juste, envoyer'; return a.toast('Vérifiez : ' + w[0]); }
+          if (w.length && b.dataset.sure !== sigOf(r)) { b.dataset.sure = sigOf(r); b.textContent = 'C\'est juste, ' + LB(i).toLowerCase(); return a.toast('Vérifiez : ' + w[0]); }
           var doc = o.make(r, c.v, d, $('lM').value.trim(), pr(r)), done = false, bill = !doc.first && +doc.amount > 0;
           PEND[r.id] = vals[r.id]; delete vals[r.id]; keep(); b.textContent = '⏳'; b.disabled = true; IN[i].disabled = true; IN[i].blur(); btn();
-          var row = function (t, again) {
+          var row = function (t, again, lab) { /* again : la touche à droite ; sans lab, un envoi raté (« Réessayer », en rouge) */
             var x = el.querySelector('[data-c="' + i + '"]'); if (!x) return;
-            x.innerHTML = '<div class="grow"><b>✔ ' + esc(String(doc.cur)) + ' ' + U + ' · ' + a.fmt(doc.amount) + ' FCFA</b><div class="small"' + (again ? ' style="color:var(--rouge)"' : '') + '>' + t + '</div></div>' + (again ? '<button type="button" class="btn" data-again="1" style="flex:0 0 auto">Réessayer</button>' : '');
-            if (again) x.querySelector('[data-again]').onclick = send;
+            x.innerHTML = '<div class="grow"><b>✔ ' + esc(String(doc.cur)) + ' ' + U + ' · ' + a.fmt(doc.amount) + ' FCFA</b><div class="small"' + (again && !lab ? ' style="color:var(--rouge)"' : '') + '>' + t + '</div></div>' + (again ? '<button type="button" class="btn' + (lab === 'Réimprimer' ? ' ghost' : '') + '" data-again="1" style="flex:0 0 auto">' + (lab || 'Réessayer') + '</button>' : '');
+            if (again) x.querySelector('[data-again]').onclick = again;
           };
+          var prt = function () { row('Enregistré · impression…'); o.print([doc]).then(function (ok) { row(ok ? 'Enregistré · reçu imprimé' : 'Enregistré · reçu à imprimer', prt, ok ? 'Réimprimer' : 'Imprimer'); }, function () { row('Enregistré · reçu à imprimer', prt, 'Imprimer'); }); };
           /* Les reçus partent l'un après l'autre, même si on touche vite plusieurs « Envoyer ». Fenêtre fermée : l'envoi continue. */
           var send = function () {
             BUSY[doc.id] = 1; row('Enregistré · envoi du reçu…');
             LINE = LINE.then(function () { return Promise.race([o.send(doc), new Promise(function (x, ko) { setTimeout(ko, 60000); })]); }).then(function (got) {
               delete BUSY[doc.id]; o.sent(doc); var qui = Array.isArray(got) && got.length ? ' à ' + esc(got.join(' et ')) : ''; row('Enregistré · reçu envoyé' + qui + ' ✅'); if (!document.body.contains(el)) a.toast('Reçu de ' + r.name + ' envoyé');
-            }, function () { delete BUSY[doc.id]; row('Enregistré, mais le reçu n\'est pas parti (réseau ou numéro WhatsApp)', true); if (!document.body.contains(el)) a.toast('Le reçu de ' + r.name + ' n\'est pas parti'); }).then(function () { if (o.end) o.end(); });
+            }, function () { delete BUSY[doc.id]; row('Enregistré, mais le reçu n\'est pas parti (réseau ou numéro WhatsApp)', send); if (!document.body.contains(el)) a.toast('Le reçu de ' + r.name + ' n\'est pas parti'); }).then(function () { if (o.end) o.end(); });
           };
           var fin = function (net) {
             if (done) return; done = true; delete PEND[r.id]; DONE[r.id] = 1; keep(); el.querySelector('[data-p="' + i + '"]').disabled = true; el.querySelector('[data-pf="' + i + '"]').style.display = 'none'; $('lC' + i).innerHTML = NOTE[i] = ''; upd();
             if (!bill) return row(doc.first ? 'Enregistré (premier relevé)' : 'Enregistré · rien consommé, pas de reçu à payer');
-            if (net) send(); else row('Gardé dans cet appareil, pas d\'Internet : le relevé partira tout seul. Le reçu, quand le réseau revient', true);
+            if (NP[i]) prt(); else if (net) send(); else row('Gardé dans cet appareil, pas d\'Internet : le relevé partira tout seul. Le reçu, quand le réseau revient', send);
           };
           o.save([doc]).then(function () { fin(true); }, function (e) {
             var late = done; done = true; delete PEND[r.id]; delete DONE[r.id]; el.querySelector('[data-p="' + i + '"]').disabled = false; vals[r.id] = String(doc.cur); keep(); if (late) return a.toast('Relevé de ' + r.name + ' refusé (' + ((e && e.code) || 'erreur') + ') : rouvrez « Faire le relevé », son chiffre est là');
-            IN[i].disabled = false; b.textContent = 'Envoyer'; upd(); a.toast('Refusé (' + ((e && e.code) || 'erreur') + ') : le chiffre est gardé');
+            IN[i].disabled = false; b.textContent = LB(i); upd(); a.toast('Refusé (' + ((e && e.code) || 'erreur') + ') : le chiffre est gardé');
           });
-          setTimeout(function () { fin(false); }, navigator.onLine === false ? 700 : 9000);
+          setTimeout(function () { fin(false); }, navigator.onLine === false ? 700 : NP[i] ? 2500 : 9000); /* imprimer n'attend pas le réseau */
         };
         [].forEach.call(el.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { one(+this.dataset.s); }; });
         btn(); upd();
@@ -151,24 +154,34 @@
       });
   }
 
-  /* Les reçus, l'un après l'autre. auto : tout de suite ; sinon la personne touche « Envoyer ». Fenêtre fermée : les envois continuent. */
+  /* Les reçus, l'un après l'autre. auto : tout de suite ; sinon la personne touche « Envoyer ». Fenêtre fermée : les envois continuent.
+     S = les reçus à envoyer ; P = ceux des clients sans numéro, à imprimer (un par un, ou tous d'un coup : un ticket par page). */
   function sendAll(o, docs, auto) {
-    var a = window.SU, esc = a.esc, T = docs.map(function (d) { return { d: d, st: '' }; }), run = false, lock = null;
+    var a = window.SU, esc = a.esc, T = docs.map(function (d) { return { d: d, st: '', np: !o.tel(d) }; }), run = false, lock = null, S = T.filter(function (t) { return !t.np; }), P = T.filter(function (t) { return t.np; });
     var TX = { '': 'en attente', go: 'envoi…', ok: 'envoyé ✅', ko: 'pas envoyé' };
-    a.sheet('<h2>Reçus d\'eau sur WhatsApp</h2><div class="note" id="vS"></div><button class="btn full" id="vG"></button><div class="list" id="vL" style="margin-top:8px"></div>', function (el) {
-      var $ = function (i) { return el.querySelector('#' + i); }, count = function (s) { return T.filter(function (t) { return t.st === s; }).length; };
+    a.sheet('<h2>' + (!P.length ? 'Reçus d\'eau sur WhatsApp' : S.length ? 'Reçus d\'eau' : 'Reçus à imprimer') + '</h2><div class="note" id="vS"></div><button class="btn full" id="vG"></button><button class="btn full" id="vP" style="margin-top:8px"></button><div class="list" id="vL" style="margin-top:8px"></div>', function (el) {
+      var $ = function (i) { return el.querySelector('#' + i); }, count = function (s) { return S.filter(function (t) { return t.st === s; }).length; };
       var paint = function () {
-        var ok = count('ok'), ko = count('ko'), rest = T.length - ok;
-        $('vS').innerHTML = '<div><b>' + ok + '</b> sur ' + pl(T.length, 'reçu(s) envoyé(s)') + (run ? '. Laissez le téléphone allumé jusqu\'à la fin.' : ko ? '. ' + pl(ko, 'reçu(s)') + ' pas parti' + (ko > 1 ? 's' : '') + ' : réseau ou numéro WhatsApp.' : rest ? '.' : '. Tout est parti.') + '</div>';
+        var ok = count('ok'), ko = count('ko'), rest = S.length - ok, ap = P.filter(function (t) { return !t.pr; }).length;
+        $('vS').innerHTML = '<div>' + (S.length ? '<b>' + ok + '</b> sur ' + pl(S.length, 'reçu(s) envoyé(s)') + (run ? '. Laissez le téléphone allumé jusqu\'à la fin.' : ko ? '. ' + pl(ko, 'reçu(s)') + ' pas parti' + (ko > 1 ? 's' : '') + ' : réseau ou numéro WhatsApp.' : rest ? '.' : '. Tout est parti.') : '') +
+          (P.length ? (S.length ? '<br>' : '') + (ap ? '<b>' + ap + '</b> reçu' + (ap > 1 ? 's' : '') + ' à imprimer (client' + (ap > 1 ? 's' : '') + ' sans numéro).' : 'Clients sans numéro : tout est imprimé.') : '') + '</div>';
         $('vG').style.display = run || !rest ? 'none' : ''; $('vG').textContent = (ko ? 'Réessayer : ' : 'Envoyer ') + pl(rest, 'reçu(s)');
-        $('vL').innerHTML = T.map(function (t) { return '<div class="item"><div class="grow"><b>' + esc(t.d.name) + '</b><div class="small muted">' + a.fmt(t.d.amount) + ' FCFA</div></div><b class="small"' + (t.st === 'ko' ? ' style="color:var(--rouge)"' : '') + '>' + TX[t.st] + '</b></div>'; }).join('');
+        $('vP').style.display = ap > 1 ? '' : 'none'; $('vP').textContent = 'Imprimer les ' + ap + ' reçus';
+        $('vL').innerHTML = T.map(function (t, i) { return '<div class="item"><div class="grow"><b>' + esc(t.d.name) + '</b><div class="small muted">' + a.fmt(t.d.amount) + ' FCFA' + (t.pr ? ' · imprimé' : '') + '</div></div>' +
+          (t.np ? '<button type="button" class="btn sm' + (t.pr ? ' ghost' : '') + '" data-pr="' + i + '">' + (t.pr ? 'Réimprimer' : 'Imprimer') + '</button>' : '<b class="small"' + (t.st === 'ko' ? ' style="color:var(--rouge)"' : '') + '>' + TX[t.st] + '</b>') + '</div>'; }).join('');
+        [].forEach.call(el.querySelectorAll('[data-pr]'), function (b) { b.onclick = function () { prt([T[+b.dataset.pr]], b); }; });
       };
+      var prt = function (l, b) {
+        b.disabled = true; var fini = function (ok) { b.disabled = false; if (ok === true) l.forEach(function (t) { t.pr = 1; }); else if (ok !== false) a.toast('Impression impossible pour le moment, réessayez'); paint(); };
+        o.print(l.map(function (t) { return t.d; })).then(fini, function () { fini(); });
+      };
+      $('vP').onclick = function () { prt(P.filter(function (t) { return !t.pr; }), this); };
       var start = function () {
-        if (run) return; run = true; T.forEach(function (t) { if (t.st === 'ko') t.st = ''; if (t.st !== 'ok') BUSY[t.d.id] = 1; });
+        if (run || !S.length) return; run = true; S.forEach(function (t) { if (t.st === 'ko') t.st = ''; if (t.st !== 'ok') BUSY[t.d.id] = 1; });
         try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (run) lock = l; else l.release(); }, function () {}); } catch (e) {}
         var next = function () {
-          var t = T.filter(function (z) { return !z.st; })[0];
-          if (!t) { run = false; if (lock) { try { lock.release(); } catch (e) {} lock = null; } T.forEach(function (z) { delete BUSY[z.d.id]; }); paint(); if (!document.body.contains(el)) a.toast(count('ok') + ' sur ' + pl(T.length, 'reçu(s) envoyé(s)')); if (o.end) o.end(); return; }
+          var t = S.filter(function (z) { return !z.st; })[0];
+          if (!t) { run = false; if (lock) { try { lock.release(); } catch (e) {} lock = null; } S.forEach(function (z) { delete BUSY[z.d.id]; }); paint(); if (!document.body.contains(el)) a.toast(count('ok') + ' sur ' + pl(S.length, 'reçu(s) envoyé(s)')); if (o.end) o.end(); return; }
           t.st = 'go'; paint();
           /* pas de réponse en une minute : compté « pas envoyé ». L'heure de l'envoi s'écrit sans attendre : sans réseau, la suite ne reste pas bloquée. */
           Promise.race([o.send(t.d), new Promise(function (x, ko) { setTimeout(ko, 60000); })]).then(function () { t.st = 'ok'; o.sent(t.d); }).catch(function () { if (t.st !== 'ok') t.st = 'ko'; }).then(function () { delete BUSY[t.d.id]; next(); });

@@ -7530,7 +7530,8 @@ function eauBossSys(D) {
     '- modifier_eau, retirer_eau : corriger ou retirer un paiement, un reçu ou une ligne de la caisse déjà notés.\n' +
     '- envoyer_eau : lui envoyer un reçu ou le ticket d\'un paiement en PDF (a=moi, pour l\'imprimer ou le transférer), ou le renvoyer au client (a=client).\n' +
     '- ticket_wifi : vendre des tickets Wi-Fi (espèces, Wave, Orange Money, gratuit, ou à crédit = la créance est notée avec le nom du client et le jour où il paiera), noter qu\'un crédit vendu dans le logiciel est payé, et donner un ticket jamais connecté à un autre client (autre_client) ; chercher_ticket_wifi : trouver un ticket dans la console. Les vendeurs vendent aussi leurs tickets en écrivant à ce numéro.\n' +
-    '- Les messages des clients de l\'eau arrivent ici : pour répondre à un client, il fait « Répondre » sur son message, par écrit ou en vocal (sa voix part telle quelle), ou il ouvre « Messages des clients » dans le logiciel. Quand tu marches, tu réponds toi-même à leurs messages écrits, avec leur compte ; un vocal ou une photo d\'un client lui est recopié ici, c\'est lui qui répond. Quand Cheikh te parle en vocal, tu lui réponds en vocal.\n' +
+    '- Tous les messages des clients de l\'eau (écrits, vocaux, photos) lui sont recopiés ici : pour répondre à un client, il fait « Répondre » sur son message, par écrit ou en vocal (sa voix part telle quelle), ou il ouvre « Messages des clients » dans le logiciel. Quand tu marches, tu réponds toi-même à leurs messages écrits, avec leur compte, et la copie lui montre ta réponse ; à un vocal ou une photo d\'un client, c\'est lui qui répond.\n' +
+    '- Un client sans numéro WhatsApp : son reçu ne vient plus sur le WhatsApp de Cheikh, il s\'imprime dans le logiciel (Robinets d\'eau › « Imprimer les reçus des clients sans numéro », ou « Imprimer » sur la ligne du client dans « Faire le relevé »). S\'il te demande un reçu, envoyer_eau a=moi marche toujours. Quand Cheikh te parle en vocal, tu lui réponds en vocal.\n' +
     'COMMENT FAIRE :\n' +
     '1) Chaque action passe par son outil, qui prépare une fiche ; c\'est son « oui » qui enregistre. Ne dis jamais que c\'est fait. Plusieurs actions dans son message = tous les outils dans la même réponse.\n' +
     '2) Quand un outil prépare une fiche, n\'écris rien d\'autre : la fiche suffit (sauf une question vraiment nécessaire).\n' +
@@ -7606,7 +7607,7 @@ async function eauBossPrep(env, name, I, B, e, s) {
     return { label: 'Paiement de l\'eau', T: { kind: 'eauact', op: 'pay', payload: { rid: r.id, amount: v, mode, d, by, tell },
       preview: '💰 ' + r.name + ' a payé ' + fmtF(v) + ' F en ' + mode + ', le ' + eauD(d) + (by !== r.name ? '\nPayé par : ' + by : '') + '\nIl devait : ' + fmtF(a.reste_a_payer) + ' F' + (a.avance ? ' (avance déjà donnée : ' + fmtF(a.avance) + ' F)' : '') +
         '\nAprès ce paiement : ' + (rest > 0 ? 'il restera ' + fmtF(rest) + ' F à payer.' : adv ? 'tout est payé, avance de ' + fmtF(adv) + ' F pour le prochain reçu.' : 'tout est payé.') +
-        (dup ? '\n⚠️ Le même montant est déjà noté pour lui ce jour-là : si c\'est le même, répondez « non ».' : '') + (tell ? '\n' + (eauDests(r).length ? 'Le ticket « PAIEMENT REÇU » partira sur son WhatsApp.' : 'Pas de numéro : le ticket « PAIEMENT REÇU » viendra sur votre WhatsApp.') : '') } };
+        (dup ? '\n⚠️ Le même montant est déjà noté pour lui ce jour-là : si c\'est le même, répondez « non ».' : '') + (tell ? '\n' + (eauDests(r).length ? 'Le ticket « PAIEMENT REÇU » partira sur son WhatsApp.' : 'Pas de numéro : le ticket « PAIEMENT REÇU » s\'imprime dans le logiciel (Robinets d\'eau).') : '') } };
   }
   if (name === 'releve_eau') {
     const idx = +String(I.index == null ? '' : I.index).replace(',', '.'); if (I.index == null || I.index === '' || !(idx >= 0)) return { msg: 'Quel chiffre montre le compteur ?' };
@@ -7629,7 +7630,7 @@ async function eauBossPrep(env, name, I, B, e, s) {
       if (I.numero_robinet) set.num = clean(I.numero_robinet, 30); if (I.lieu) set.place = clean(I.lieu, 80); if (I.index_depart != null && I.index_depart !== '' && +I.index_depart >= 0) set.idx0 = +I.index_depart; if (pxOk) set.prix = pxOk;
       const dup = B.robs.find(x => (set.num && x.num === set.num) || eauNorm(x.name) === eauNorm(nom));
       return { label: 'Nouveau client de l\'eau', T: { kind: 'eauact', op: 'rob', payload: { act, set, rang: +I.rang || 0 },
-        preview: '🆕 ' + nom + (set.phone ? '\n📱 WhatsApp : ' + set.phone : '\n📵 Pas de numéro WhatsApp : ses reçus viendront chez vous.') + (set.phone2 ? '\n📱 2e numéro : ' + set.phone2 + (set.name2 ? ' (' + set.name2 + ')' : '') : '') + (set.num ? '\nRobinet n° ' + set.num : '') + (set.place ? '\nLieu : ' + set.place : '') +
+        preview: '🆕 ' + nom + (set.phone ? '\n📱 WhatsApp : ' + set.phone : '\n📵 Pas de numéro WhatsApp : ses reçus s\'impriment dans le logiciel (Robinets d\'eau).') + (set.phone2 ? '\n📱 2e numéro : ' + set.phone2 + (set.name2 ? ' (' + set.name2 + ')' : '') : '') + (set.num ? '\nRobinet n° ' + set.num : '') + (set.place ? '\nLieu : ' + set.place : '') +
           (set.idx0 != null ? '\nIndex de départ : ' + set.idx0 : '') + (set.prix ? '\nSon prix : ' + fmtF(set.prix) + ' F par ' + B.R.unit + ' (prix normal : ' + fmtF(B.R.prix) + ' F)' : '') + (I.rang ? rgTxt(I.rang) : '\nRang dans la liste : en bas (' + (B.robs.length + 1) + ')') + (dup ? '\n⚠️ « ' + dup.name + ' » existe déjà : répondez « oui » seulement si c\'est bien un autre client.' : '') } };
     }
     const r = rob(true); if (!r) return { msg: 'Je ne trouve pas ce client : dites-moi son nom exact.' };
@@ -7691,8 +7692,8 @@ async function eauBossPrep(env, name, I, B, e, s) {
       const pdf = rc ? eauPdf(x, R) : eauPayPdf(R, r, +x.amount || 0, x.mode, x.d, x.by, eauRestAt(L, r, x));
       const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true, { title: ttl, fn: (rc ? 'recu-eau-' : 'paiement-eau-') + (x.d || '') + '.pdf' }).catch(() => false);
       return { info: ok ? (rc ? 'Le reçu' : 'Le ticket') + ' de ' + (r.name || x.name) + ' est juste au-dessus (PDF) : vous pouvez l\'imprimer ou le transférer.' : 'Le PDF n\'a pas pu partir. Réessayez dans un instant.' }; }
-    const to = eauDests(r);
-    return { label: rc ? 'Renvoyer le reçu' : 'Envoyer le ticket du paiement', T: { kind: 'eauact', op: 'send', payload: { id: x.id }, preview: '📤 ' + eauLine(x, L) + '\nÀ envoyer à : ' + (to.length ? to.map(t => t[1] + ' (' + eauTel(t[0]) + ')').join(' et ') : 'pas de numéro, donc chez vous') } };
+    const to = eauDests(r); if (!to.length) return { msg: r.name + ' n\'a pas de numéro WhatsApp : imprimez ' + (rc ? 'son reçu' : 'son ticket') + ' dans le logiciel (Robinets d\'eau), ou donnez-moi son numéro.' };
+    return { label: rc ? 'Renvoyer le reçu' : 'Envoyer le ticket du paiement', T: { kind: 'eauact', op: 'send', payload: { id: x.id }, preview: '📤 ' + eauLine(x, L) + '\nÀ envoyer à : ' + to.map(t => t[1] + ' (' + eauTel(t[0]) + ')').join(' et ') } };
   }
   if (name === 'ticket_wifi') return wfPrep(B.wf && B.wf.ai, I, null);
   if (name === 'chercher_ticket_wifi') {
@@ -7787,8 +7788,9 @@ async function eauAi(env, e) {
     await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: s1.id, to: n, text: out, t: Math.floor(Date.now() / 1000), fail: s1.why || undefined, by: 'assistant' }] }), { httpMetadata: { contentType: 'application/json' } });
     if (s1.ok) { c.count = (c.count || 0) + 1; c.msgs.push({ r: 'assistant', t: Date.now(), text: out }); c.msgs = c.msgs.slice(-14); }
     await aiSave(env, K, c);
-    /* Cheikh doit le voir (ou la réponse n'est pas partie) : le message lui est recopié comme avant, avec ce que l'assistant a répondu. */
-    if (I.passer_a_cheikh || !s1.ok) await eauBridge(env, [Object.assign({}, e, { text: txt + '\n\n🤖 ' + (s1.ok ? 'L\'assistant lui a répondu : « ' + out.split('\n')[0].slice(0, 300) + ' »' : 'L\'assistant n\'a pas pu lui répondre') + (I.raison ? ' (' + String(I.raison).slice(0, 120) + ')' : '') })]);
+    /* Cheikh reçoit TOUS les messages des clients sur son WhatsApp, avec ce que l'assistant a répondu (Cheikh, 31/12/2026 : « je dois recevoir la réponse des clients sur mon numéro,
+       vocaux comme textes, et pouvoir leur répondre depuis WhatsApp », v1052 ; avant, seulement ceux que l'assistant lui passait). */
+    await eauBridge(env, [Object.assign({}, e, { text: txt + '\n\n🤖 ' + (s1.ok ? 'L\'assistant lui a répondu : « ' + String(I.texte || '').trim().replace(/\s*\n\s*/g, ' ').slice(0, 400) + ' »' : 'L\'assistant n\'a pas pu lui répondre') + (I.raison ? ' (' + String(I.raison).slice(0, 120) + ')' : '') + (I.passer_a_cheikh || !s1.ok ? '\n👉 Il attend votre réponse.' : '') })]);
   } catch (x) { try { await eauBridge(env, [e]); } catch (y) {} }
 }
 /* Relevé des robinets depuis le numéro de l'eau (demande du propriétaire, 19/12/2026 : « à partir de WhatsApp sur 76 260 07 92 qu'on doit faire le relevé ») :
@@ -7868,7 +7870,7 @@ async function eauRelPrep(env, EAU, txt, m, pends) {
   PR.T.rob = { owner: 'prive', t: 'eau', k: 'robinet', name, phone: r0.phone, phone2: '', name2: '', num: '', place: '', idx0: 0, wa: true };
   /* Un nom presque pareil est déjà dans la liste (« Oumar » / « Omar ») : dit, pour ne pas faire deux fois le même client (v1047). */
   const h = EAU.robs.find(x => eauPres(x.name, name)), pres = h ? '⚠️ Vous avez déjà « ' + h.name + ' ». Si c\'est lui, répondez « non », puis écrivez « relevé ' + h.name + ' ' + g.idx + ' ».\n' : '';
-  PR.T.preview = pres + '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' +(r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + g.idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
+  PR.T.preview = pres + '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' +(r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + g.idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro, et vous imprimerez son reçu.\n') + PR.T.preview;
   return { T: PR.T, idx: g.idx, label: 'Nouveau client et relevé de ' + name, drop: z => z === old || !!(z && z.kind === 'eaurel' && z.rob && eauNorm(z.rob.name) === eauNorm(name)) };
 }
 /* Message de Cheikh au numéro de l'eau qui n'est pas une réponse à un client : true = traité. */
@@ -8402,12 +8404,12 @@ function eauTicket(title, sub1, sub2, rows) {
   let y = 21.5; D.font('bold', 11.5, K); D.text(sub1, 36, y, { align: 'center' }); y += 5;
   D.font('normal', 10, K); subL.forEach(t => { D.text(t, 36, y, { align: 'center' }); y += 4.8; });
   wave(y); y += 8;
-  L.forEach(r => {
+  L.forEach((r, ri) => {
     if (r.big) { D.rrect(2.5, y - 6, 67, r.h - 3, 1.8, null, K, 1); D.font('bold', r.ls, K); D.text(r.l, 5, y); D.font('bold', r.lv, K);
       if (r.fit) D.text(r.v[0], 67, y, { align: 'right' }); else r.v.forEach((t, i) => D.text(t, 67, y + 6 * (i + 1), { align: 'right' })); }
     else { D.font('normal', r.ls, K); D.text(r.l, 3.5, y); D.font('bold', r.lv, K);
       if (r.fit) D.text(r.v[0], 68.5, y, { align: 'right' }); else r.v.forEach((t, i) => D.text(t, 68.5, y + 5.6 * (i + 1), { align: 'right' }));
-      dash(y + r.h - 5.2); }
+      if (!(L[ri + 1] || {}).big) dash(y + r.h - 5.2); } /* pas de trait juste au-dessus du cadre du montant (v1052) */
     y += r.h; });
   y -= 2; wave(y); y += 7.5; D.font('bold', 13, K); D.text('Jërëjëf !', 36, y, { align: 'center' });
   const pdf = D.output(); pdf.T = { title, sub1, sub2, rows }; return pdf; /* T : les mêmes lignes, pour la photo (eauPhoto) */
@@ -8484,9 +8486,10 @@ function eauPrep(E, r0, idx, how, sure, start) {
   const avg = L.filter(z => +z.conso > 0).slice(0, 6).map(z => +z.conso), m = avg.length ? avg.reduce((s, v) => s + v, 0) / avg.length : 0, odd = !x.first && (avg.length ? x.conso > Math.max(3 * m, m + 30) : x.conso > 100);
   const preview = '💧 ' + r0.name + (r0.num ? ' (robinet ' + r0.num + ')' : '') + '\n' + (x.first ? 'Premier relevé : ' + idx + ' ' + R.unit + ' (' + how + ') : non facturé.' :
     'Ancien relevé : ' + last.v + ' ' + R.unit + (last.d ? ' (' + eauD(last.d) + ')' : '') + (neuf ? ' (premier relevé, compteur neuf : départ 0. Sinon écrivez « relevé ' + r0.name + ' ' + idx + ' depuis <ancien chiffre> »)' : '') + '\nNouveau relevé : ' + idx + ' ' + R.unit + ' (' + how + ')' + (sure ? '' : ' ⚠️ lecture pas sûre, vérifiez') + '\nConsommation : ' + x.conso + ' ' + R.unit + '\nTarif : ' + fmtF(px) + ' FCFA / ' + R.unit + (sien ? ' (prix à part)' : '') + '\nMontant à payer : ' + fmtF(x.amount) + ' FCFA, avant le ' + eauD(x.due) +
-    (odd ? '\n⚠️ Beaucoup plus que d\'habitude : vérifiez le compteur.' : '') + '\n' + (r0.phone ? 'Le reçu partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : le reçu partira sur votre WhatsApp.'));
+    (odd ? '\n⚠️ Beaucoup plus que d\'habitude : vérifiez le compteur.' : '') + '\n' + (r0.phone ? 'Le reçu partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : son reçu s\'imprime dans le logiciel (Robinets d\'eau).'));
   return { T: { kind: 'eaurel', preview, payload: x, reg: R } };
 }
+const EAU_IMPR = ' Pas de numéro WhatsApp pour ce client : imprimez-le dans le logiciel (Robinets d\'eau).';
 async function eauDo(env, P) {
   try {
     const x = Object.assign({}, P.payload), R = P.reg || {}, tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = P.wid = P.wid || ('wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); /* P.wid : réessayé après une panne, c'est la même ligne, jamais une 2e */
@@ -8495,10 +8498,11 @@ async function eauDo(env, P) {
     /* Le relevé s'écrit d'abord, le reçu part ensuite (avant, l'inverse : une écriture ratée laissait un reçu chez le client et rien dans le logiciel). */
     await fsCommitTx(tok, null, (P.rob ? [{ update: { name: root + '/prive/' + x.rid, fields: toFs(Object.assign({}, P.rob, { at: Date.now() })).mapValue.fields } }] : []).concat([{ update: { name: root + '/prive/' + id, fields: toFs(x).mapValue.fields } }]));
     let note = '';
-    /* Le reçu part à chaque numéro du client (jusqu'à 2, chacun avec son nom : le père et le fils…) ; sans numéro, il part chez Cheikh (demande du propriétaire, 10/12/2026). */
+    /* Le reçu part à chaque numéro du client (jusqu'à 2, chacun avec son nom : le père et le fils…) ; sans numéro, il s'imprime depuis le logiciel
+       (Cheikh, 31/12/2026 : « je ne veux plus recevoir les relevés sur mon numéro », v1052 ; avant, il partait chez lui). */
     if (!x.first && !(+x.amount > 0)) note = ' Rien consommé : pas de reçu à payer envoyé.';
     else if (!x.first) { const nz =v => String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), T = [[nz(x.phone), x.name], [nz(x.phone2), x.name2 || x.name]].filter(t => /^\d{10,15}$/.test(t[0])), pdf = eauPdf(x, R), got = [];
-      if (!T.length) { const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true).catch(() => false); note = ok ? ' Pas de numéro pour ce client : le reçu est parti sur votre WhatsApp.' : ' Pas de numéro pour ce client, et le reçu n\'a pas pu partir chez vous : il est dans le logiciel.'; }
+      if (!T.length) note = EAU_IMPR;
       else { for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1]).catch(() => false)) got.push(t[1]); } if (got.length) x.sent = Date.now();
         note = got.length ? ' Le reçu est parti sur le WhatsApp de ' + got.join(' et ') + '.' : ' Le reçu n\'a pas pu partir sur WhatsApp : envoyez-le depuis le logiciel (Mon espace privé).'; } }
     if (x.sent) await fsCommitTx(tok, null, [fsUpd(root, 'prive/' + id, { sent: x.sent })]).catch(() => {});
@@ -8515,7 +8519,7 @@ const eauNz = v => String(v || '').replace(/\D/g, '').replace(/^00/, '').replace
 const eauNumOf = r => { if (+r.rang > 0) return +r.rang; const n = parseInt(String(r.num || ''), 10); return isNaN(n) ? 1e9 : n; };
 const eauOrd = l => l.slice().sort((x, y) => (eauNumOf(x) - eauNumOf(y)) || ((+x.at || 0) - (+y.at || 0)) || String(x.name).localeCompare(String(y.name)));
 const eauReg = L => { const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', fixe: 0, nom: EAU_NOM }, L.find(x => x.k === 'reglage') || {}); if (!R.nom || /^Service de distribution d/.test(R.nom)) R.nom = EAU_NOM; return R; };
-/* À qui envoyer : les numéros du client (jusqu'à 2, chacun avec son nom) ; vide = chez Cheikh (comme dests() de js/prive.js). */
+/* À qui envoyer : les numéros du client (jusqu'à 2, chacun avec son nom) ; vide = personne, à imprimer (comme dests() de js/prive.js). */
 function eauDests(r) { const T = [[eauNz(r.phone), r.name], [eauNz(r.phone2), r.name2 || r.name]].filter(t => /^\d{10,15}$/.test(t[0])); if (T.length > 1 && T[0][0] === T[1][0]) T.pop(); return T; }
 /* Ticket « PAIEMENT REÇU » (comme payPdf() de js/prive.js). */
 function eauPayPdf(R, r, v, mode, d, by, rest) {
@@ -8528,10 +8532,10 @@ function eauRestAt(L, r, y) {
   const P = L.filter(z => z.k === 'in' && (z.rid === r.id || (z.rel && ids[z.rel]))), done = P.filter(z => k(z) <= k(y)).reduce((t, z) => t + (+z.amount || 0), 0) + (P.some(z => z.id === y.id) ? 0 : +y.amount || 0);
   const bills = rels.filter(z => !z.first && (z.d || '') <= (y.d || '')).reduce((t, z) => t + (z.paidBefore ? 0 : Math.round(+z.amount || 0)), 0); return Math.max(0, bills - done);
 }
-/* Envoie un PDF à tous les numéros du client (sans numéro : chez Cheikh). mk(forMe, nom) = le titre du message (vide = celui du reçu). */
+/* Envoie un PDF à tous les numéros du client (sans numéro : rien ne part, il s'imprime). mk(forMe, nom) = le titre du message (vide = celui du reçu). */
 async function eauToAll(env, r, pdf, x, R, mk, fn) {
   const T = eauDests(r), got = [];
-  if (!T.length) { const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true, { title: mk ? mk(true, 'Cheikh') : '', fn }).catch(() => false); return { n: 0, note: ok ? ' Pas de numéro pour ce client : c\'est parti sur votre WhatsApp.' : ' Pas de numéro pour ce client, et l\'envoi chez vous n\'a pas marché.' }; }
+  if (!T.length) return { n: 0, note: EAU_IMPR };
   for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1], false, { title: mk ? mk(false, t[1]) : '', fn }).catch(() => false)) got.push(t[1]); }
   return { n: got.length, note: got.length ? ' Parti sur le WhatsApp de ' + got.join(' et ') + '.' : ' L\'envoi sur WhatsApp n\'a pas marché : renvoyez-le depuis le logiciel (Mon espace privé).' };
 }
@@ -8580,7 +8584,7 @@ async function eauActDo(env, T) {
       const id = nid(), d = { owner: EAU_OWNER, t: 'eau', k: 'in', title: 'Eau · ' + r.name, amount: P.amount, mode: P.mode, d: P.d, at: now, rid: r.id, by: P.by || r.name, wa: true };
       await fsCommitTx(tok, null, [mk(id, d)]);
       const a = eauAcctOf(L.concat([Object.assign({ id }, d)]), r, ''), rest = a.reste_a_payer; let note = '';
-      if (P.tell) { try { note = (await eauToAll(env, r, eauPayPdf(R, r, P.amount, P.mode, P.d, d.by, rest), d, R, eauPayTitle(r, d, rest), 'paiement-eau-' + P.d + '.pdf')).note.replace('Parti', 'Le ticket est parti').replace('c\'est parti', 'le ticket est parti'); } catch (e) { note = ' Le ticket n\'a pas pu partir : imprimez-le depuis le logiciel.'; } }
+      if (P.tell) { try { note = (await eauToAll(env, r, eauPayPdf(R, r, P.amount, P.mode, P.d, d.by, rest), d, R, eauPayTitle(r, d, rest), 'paiement-eau-' + P.d + '.pdf')).note.replace('Parti', 'Le ticket est parti').replace('imprimez-le', 'imprimez son ticket'); } catch (e) { note = ' Le ticket n\'a pas pu partir : imprimez-le depuis le logiciel.'; } }
       return 'Fait : paiement de ' + fmtF(P.amount) + ' F de ' + r.name + ' noté (' + P.mode + ', ' + eauD(P.d) + '). ' + (rest > 0 ? 'Il lui reste ' + fmtF(rest) + ' F à payer.' : a.avance ? 'Tout est payé, avance de ' + fmtF(a.avance) + ' F.' : 'Tout est payé.') + note;
     }
     if (T.op === 'mv') {

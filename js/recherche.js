@@ -304,8 +304,10 @@
   }
   var TKI = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>';
   var PI = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>';
-  function bindDocBar(el, mk, fname, msg, phone, onCancel, onPay) {
-    var a = A(), D2 = window.SU_DOCS, blob = null;
+  /* x (facultatif, reçus d'eau, v1052) : { photo: true } = « Partager » et « WhatsApp » donnent le document en photo ; wa = l'envoi au client par le logiciel
+     (sinon on choisit la personne dans WhatsApp) ; printed = appelé quand l'impression s'est ouverte. */
+  function bindDocBar(el, mk, fname, msg, phone, onCancel, onPay, x) {
+    var a = A(), D2 = window.SU_DOCS, blob = null; fname = window.SU_PRINT.name(fname); x = x || {};
     var get = function () { return blob ? Promise.resolve(blob) : mk().then(function (b) { blob = b; return b; }); };
     el.querySelectorAll('[data-docx]').forEach(function (b) { b.onclick = function () { if (onCancel) onCancel(); else a.toast('Annulation impossible ici'); }; });
     el.querySelectorAll('[data-docp]').forEach(function (b) { b.onclick = function () { if (onPay) onPay(); }; });
@@ -316,16 +318,18 @@
         if (w === 'pdf') viewPdf(pdf, fname, msg, phone);
         else if (w === 'dl' && b.dataset.pair && pairTo()) { b.innerHTML = 'Envoi…'; return pairSend(pdf, fname, msg).catch(function () {}); }
         else if (w === 'dl') { D2.saveBlob(pdf, fname); a.toast('PDF enregistré dans le téléphone'); }
-        else if (w === 'print') printPdf(pdf, fname);
+        else if (w === 'print') return printPdf(pdf, fname).then(function (ok) { if (ok && x.printed) x.printed(); });
+        else if (w === 'wa' && x.wa) return x.wa();
+        else if (x.photo) { x.pic = x.pic || window.SU_PRINT.photo(pdf); return x.pic.then(function (b2) { if (w === 'wa') a.toast('Choisissez WhatsApp, puis la personne'); return window.SU_PRINT.share(b2, fname.replace(/\.pdf$/i, '.png'), 'image/png'); }, function (e) { x.pic = null; throw e; }); }
         else if (w === 'wa' && !phone) { /* un rapport : pas de client, on choisit soi-même à qui l'envoyer */
           var f0 = new File([pdf], fname, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f0] })) return navigator.share({ files: [f0], title: fname.replace(/\.pdf$/, ''), text: msg }).catch(function () {});
           D2.saveBlob(pdf, fname); a.toast('PDF enregistré : joignez-le dans WhatsApp'); window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener'); }
         else if (w === 'wa') return D2.share(pdf, fname, msg, phone);
-        else { var file = new File([pdf], fname, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: fname.replace(/\.pdf$/, '') }).catch(function () {}); D2.saveBlob(pdf, fname); a.toast('Ce téléphone ne sait pas partager : PDF enregistré'); }
+        else return window.SU_PRINT.share(pdf, fname, 'application/pdf');
       }).then(end, function () { end(); a.toast('PDF impossible pour le moment, réessayez'); });
     }; });
   }
-  /* Imprimer : sur ordinateur, la fenêtre d'impression s'ouvre ; sur téléphone, le PDF s'ouvre (menu ⋮ › Imprimer). */
+  /* Imprimer : la fenêtre d'impression s'ouvre, sur ordinateur comme sur un téléphone Android (js/imprimer.js, v1052) ; sur iPhone, le PDF s'ouvre. */
   /* Visionneuse : n'importe quel document (facture, devis, relevé, rapport, fiche, bilan) s'affiche dans le logiciel, page par page,
      aussi sur Android (qui n'affiche pas les PDF tout seul). Les pages sont dessinées par pdf.js (js/vendor), chargé seulement la première fois. */
   var PDFJS = null, PDFV = '3.11.174';
@@ -336,10 +340,10 @@
     return PDFJS;
   }
   /* host (facultatif) : un élément de la page. Le document s'ouvre alors dedans (ex. dans Messages), avec une flèche discrète pour revenir. */
-  function viewPdf(blobOrMaker, fname, msg, phone, host) {
-    var a = A(), esc = a.esc, title = String(fname || 'Document').replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ');
+  function viewPdf(blobOrMaker, fname, msg, phone, host, x) {
+    var a = A(), esc = a.esc, title = (x && x.title) || String(fname || 'Document').replace(/\.pdf$/i, '').replace(/[-_]+/g, ' '); fname = window.SU_PRINT.name(fname);
     var get = typeof blobOrMaker === 'function' ? blobOrMaker : function () { return Promise.resolve(blobOrMaker); };
-    var body = '<div id="pvBar">' + docBar(['dl', 'print', 'wa', 'share']) + '</div>' +
+    var body = '<div id="pvBar">' + docBar(['dl', 'print', 'wa', 'share']) + '</div>' + (x && x.note ? '<div class="small muted" style="margin:2px 2px 6px">' + esc(x.note) + '</div>' : '') +
       '<div class="pv-zoom"><button type="button" class="btn sm ghost" data-z="-1" aria-label="Plus petit">−</button><span id="pvZ">100 %</span><button type="button" class="btn sm ghost" data-z="1" aria-label="Plus grand">+</button><span class="grow"></span><span class="small muted" id="pvN"></span></div>' +
       '<div class="pv-pages" id="pvP"><div class="empty">Ouverture du document…</div></div>';
     var mount = function (el) {
@@ -392,7 +396,7 @@
           document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
         });
         box.addEventListener('dblclick', function (e) { setZ(zoom > 1.01 ? 1 : 2.5, e.clientX, e.clientY); });
-        bindDocBar(el.querySelector('#pvBar'), function () { return blob ? Promise.resolve(blob) : get(); }, fname, msg, phone);
+        bindDocBar(el.querySelector('#pvBar'), function () { return blob ? Promise.resolve(blob) : get(); }, fname, msg, phone, null, null, x);
         Promise.all([get(), loadPdfJs()]).then(function (r) {
           blob = r[0]; return blob.arrayBuffer().then(function (buf) { return r[1].getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise; });
         }).then(function (doc) {
@@ -406,6 +410,8 @@
               return pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
             });
           })(i);
+          /* La photo à partager se prépare tout de suite : le téléphone n'accepte de partager que juste après le toucher. */
+          if (x && x.photo && !x.pic) chain = chain.then(function () { x.pic = window.SU_PRINT.photo(blob); x.pic.catch(function () { x.pic = null; }); });
           return chain;
         }).catch(function (e) {
           if (e === 0 || !document.body.contains(box)) return;
@@ -428,8 +434,10 @@
     }
     a.sheet('<h2>' + esc(title) + '</h2>' + body, function (el) { var sh = el.closest('.sheet'); if (sh) sh.classList.add('pv-sheet'); mount(el); });
   }
-  function printPdf(pdf, fname) {
-    var u = URL.createObjectURL(pdf), phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+  /* Rend une promesse : true quand l'impression s'est ouverte. */
+  function printPdf(pdf, fname) { fname = window.SU_PRINT.name(fname); return window.SU_PRINT.print(pdf, function () { printOld(pdf, fname); }); }
+  function printOld(pdf, fname) {
+    var u = URL.createObjectURL(pdf), phone =/Android|iPhone|iPad/i.test(navigator.userAgent);
     if (phone) { var w = window.open(u, '_blank'); if (!w) window.SU_DOCS.saveBlob(pdf, fname); A().toast('Le PDF s\'ouvre : menu ⋮ puis Imprimer'); setTimeout(function () { URL.revokeObjectURL(u); }, 60e3); return; }
     var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; f.src = u; document.body.appendChild(f);
     f.onload = function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(u, '_blank'); } setTimeout(function () { f.remove(); URL.revokeObjectURL(u); }, 60e3); };
@@ -754,5 +762,5 @@
     b._df = api; return api;
   }
 
-  window.SU_FIND = { printTicket: printTicket, ticketBtn: ticketBtn, canCancel: canCancel, cancelInv: cancelInv, printPdf: printPdf, pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
+  window.SU_FIND = { loadPdfJs: loadPdfJs, printTicket: printTicket, ticketBtn: ticketBtn, canCancel: canCancel, cancelInv: cancelInv, printPdf: printPdf, pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();
