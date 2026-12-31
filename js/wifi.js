@@ -556,7 +556,7 @@
       }).sort(function (p, r) { return payAt(r) - payAt(p); });
     };
     var wavTxt = function (L) { return L.length + ' ticket' + (L.length > 1 ? 's' : '') + ' · ' + F0(sumV(L)); };
-    var wavBtn = function () { var L = I.boss ? wavQ() : []; return L.length ? '<button type="button" class="wfn-bal owed" data-wq="1" style="margin:0 0 12px"><span>Wave à vérifier<small>' + L.length + ' ticket(s) · à comparer avec votre Wave Business</small></span><b>' + num(sumV(L)) + ' FCFA</b></button>' : ''; };
+    var wavBtn = function () { var L = I.boss ? wavQ() : []; return L.length ? '<button type="button" class="wfn-bal owed" data-wq="1" style="margin:0 0 12px"><span>Wave à vérifier<small>' + L.length + ' ticket(s) · à comparer avec votre Wave Business</small></span><b style="white-space:nowrap">' + num(sumV(L)) + ' FCFA</b></button>' : ''; };
     var wavSheet = function (e, done) {
       a.sheet('<h2>Wave à vérifier</h2><div style="margin:0 0 8px">Ouvrez votre Wave Business. L\'argent de chaque ticket est-il arrivé ?</div><div class="wfv" id="wqB"></div>', function (sh) {
         var box = sh.querySelector('#wqB'), send = function (ids, ok, b) { b.disabled = true;
