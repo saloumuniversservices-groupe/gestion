@@ -6,12 +6,12 @@
 const fs = require('fs'), os = require('os'), path = require('path'), { pathToFileURL } = require('url');
 let src = fs.readFileSync(process.argv[2], 'utf8');
 /* Chaque outil qui sort du relais est remplacé par le sien dans globalThis.X (faux). */
-['saToken', 'fsQuery', 'fsQueryIn', 'fsGet', 'fsCommitTx', 'fsTx', 'fsGetTx', 'aiCall', 'aiMedia', 'aiReply', 'aiSend', 'aiConv', 'aiSave', 'aiDown', 'teamWho', 'recuCats', 'autoFromBoss', 'aiTaskNew', 'aiBossAgent', 'aiTasks'].forEach(n => {
+['saToken', 'fsQuery', 'fsQueryIn', 'fsGet', 'fsCommitTx', 'fsTx', 'fsGetTx', 'aiCall', 'aiMedia', 'aiReply', 'aiSend', 'aiConv', 'aiSave', 'aiDown', 'teamWho', 'recuCats', 'autoFromBoss', 'aiTaskNew', 'aiBossAgent', 'aiTasks', 'verify'].forEach(n => {
   const re = new RegExp('(^|\\n)((?:async )?function )' + n + '\\(');
   if (re.test(src)) src = src.replace(re, '$1$2' + n + '__vrai(') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n';
   else { const r2 = new RegExp('(^|\\n)const ' + n + ' = '); if (!r2.test(src)) throw new Error('outil introuvable dans le relais : ' + n); src = src.replace(r2, '$1const ' + n + '__vrai = ') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n'; }
 });
-src += '\nexport const __T = { aiTeamIn, aiBossIn, fsVal, toFs, lotWord, capFill, capLink, bossOrder, bossOrder2, EAU_BY, eauOrdre, aiBossAgent1, eauBridge, recuVente, recuVenteDit, ouiNon, elLang, sansPensee, eauPhotoTpl };\n';
+src += '\nexport const __T = { aiTeamIn, aiBossIn, fsVal, toFs, lotWord, capFill, capLink, bossOrder, bossOrder2, EAU_BY, eauOrdre, aiBossAgent1, eauBridge, recuVente, recuVenteDit, ouiNon, elLang, sansPensee, eauPhotoTpl, waRoutes, EAU_OWNER };\n';
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'relais-')), 'relais.mjs'); fs.writeFileSync(tmp, src);
 /* La photo du reçu d'eau (v1048) est dessinée par un 2e fichier, à côté du relais. */
 fs.writeFileSync(path.join(path.dirname(tmp), 'package.json'), '{"type":"module"}'); fs.copyFileSync(path.join(path.dirname(process.argv[2]), 'photo-recu.js'), path.join(path.dirname(tmp), 'photo-recu.js'));
@@ -26,7 +26,7 @@ let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko+
   const zero = () => { Object.keys(DB).forEach(k => delete DB[k]); Object.keys(CONV).forEach(k => delete CONV[k]); said.length = boss.length = agent.length = 0; lent = 0; agit = null; dis = ''; lentA = 0; asks.length = chats.length = 0; DB.prive = {}; DB.cultures = { l1: lot('l1', '2026-12-09', 44), l2: lot('l2', '2026-12-17', 58) }; DB.payments = {}; DB.expenses = {}; DB.sales = {}; DB.journal = {}; };
   const J = x => JSON.parse(JSON.stringify(x)), at = p => { const i = p.indexOf('/documents/'), [c, d] = (i >= 0 ? p.slice(i + 11) : p).split('/'); return [c, d]; };
   const X = globalThis.X = {
-    saToken: async () => 'jeton', aiDown: async () => false, recuCats: async () => [], autoFromBoss: async () => false,
+    verify: async t => ({ email: t }), saToken: async () => 'jeton', aiDown: async () => false, recuCats: async () => [], autoFromBoss: async () => false,
     fsQuery: async (tok, c, f, w) => Object.entries(DB[c] || {}).filter(([, d]) => !w || d[w[0]] === w[1]).map(([id, d]) => Object.assign(J(d), { id })),
     fsQueryIn: async (tok, c, f, k, l) => Object.entries(DB[c] || {}).filter(([, d]) => l.indexOf(d[k]) >= 0).map(([id, d]) => Object.assign(J(d), { id })),
     fsGet: async p => { const [c, d] = at(p), x = (DB[c] || {})[decodeURIComponent(d || '')]; return x ? R.toFs(x).mapValue.fields : null; },
@@ -323,5 +323,37 @@ let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko+
     await ev('oui'); vu('… puis « oui »', DB.prive.r1.prix === 250 && DB.prive.r1.name === 'Omar Essai' && !DB.prive.r2.prix, JSON.stringify(DB.prive.r1) + der());
     ordre = 0; await ev('Omar revient au prix normal'); await ev('oui'); vu('prix à part : retour au prix normal', !(+DB.prive.r1.prix > 0), JSON.stringify(DB.prive.r1) + der());
     globalThis.fetch = f0; X.aiCall = a0; }
+  /* 31. Les vocaux du numéro de l'eau (Cheikh, 31/12/2026 : « est-ce qu'on peut répondre par vocal », v1049). */
+  { const R2 = {}, M = [], F = [], recus = []; let rep = '', outil = null, dit31 = '', lg = 'fr', sonKo = false; zero(); DB.prive = { r1: { t: 'eau', k: 'robinet', name: 'Omar Essai', num: '2', phone: '221700000020' }, v1: { t: 'eau', k: 'releve', rid: 'r1', cur: 200, conso: 20, d: '2026-11-30', at: 1000, amount: 3500, paidBefore: true } };
+    const f0 = globalThis.fetch, a0 = X.aiCall, m0 = X.aiMedia, js = (o, s) => new Response(JSON.stringify(o), { status: s || 200 }), ogg = n => new Uint8Array(900).fill(n).map((v, i) => i < 4 ? 'OggS'.charCodeAt(i) : v);
+    globalThis.fetch = async (u, o) => { u = String(u);
+      if (/^https:\/\/fichiers\.test\//.test(u)) return new Response(ogg(u.charCodeAt(u.length - 1)), { status: 200 });
+      if (/^https:\/\/api\.elevenlabs\.io\//.test(u)) return /\/models$/.test(u) ? js([{ model_id: 'eleven_v4', languages: [] }]) : /\/voices$/.test(u) ? js({ voices: [{ voice_id: 'v' }] }) : (F.push({ dit: JSON.parse(o.body).text, l: JSON.parse(o.body).language_code }), new Response(new Uint8Array(3000).fill(7), { status: 200 }));
+      if (!/^https:\/\/graph\.facebook\.com\//.test(u)) return f0(u, o);
+      if (/\/VOC[\w-]*$/.test(u)) return js({ url: 'https://fichiers.test/' + u.split('/').pop(), mime_type: 'audio/ogg; codecs=opus' });
+      if (/\/media$/.test(u)) { if (sonKo) return js({ error: { message: 'son refusé' } }, 400); const f = o.body.get('file'); F.push({ type: f.type, b: new Uint8Array(await f.arrayBuffer()) }); return js({ id: 'md' + F.length }); }
+      const b = JSON.parse(o.body); if (b.type) M.push(Object.assign(b, { wid: 'w' + (++nid) })); return js({ messages: [{ id: 'w' + nid }] }); };
+    X.aiCall = async (e, b) => { recus.push(JSON.stringify(b.messages)); return { ok: true, j: { content: [outil || { type: 'tool_use', name: 'reponse', input: { texte: rep } }] } }; }; X.aiMedia = async () => ({ heard: dit31, lang: lg, alt: '', blocks: [] });
+    const ee = { CAP_PAUSE: 15, WA_TOKEN: 'x', ANTHROPIC_KEY: 'x', GCP_SA: 'x', ELEVEN_KEY: 'x', MEDIA: { get: async k => { const x = R2[k]; if (x === undefined) return null; const t = typeof x.v === 'string' ? x.v : Buffer.from(x.v).toString('latin1'); return { httpMetadata: x.m, json: async () => JSON.parse(t), text: async () => t, arrayBuffer: async () => new Uint8Array(Buffer.from(x.v)).buffer }; }, put: async (k, v, o) => { R2[k] = { v, m: o && o.httpMetadata }; }, delete: async k => { delete R2[k]; }, list: async () => ({ objects: [], truncated: false }) } };
+    const ev = x => R.eauBridge(ee, [Object.assign({ id: 'e' + (++nid), from: R.EAU_BY, t: 1 }, x)]), txts = () => M.filter(m => m.type === 'text').map(m => m.text.body), sons = () => M.filter(m => m.type === 'audio'), clr = () => { M.length = F.length = recus.length = 0; }, log = () => Object.keys(R2).filter(k => /^eau-log\//.test(k)).map(k => JSON.parse(R2[k].v).ev[0]);
+    rep = 'Bonjour Cheikh.'; await ev({ type: 'text', text: 'Bonjour' }); vu('vocal : un message écrit reçoit une réponse écrite', txts().pop() === 'Bonjour Cheikh.' && !sons().length, JSON.stringify(M));
+    clr(); await ev({ from: '221700000020', name: 'Omar', type: 'audio', media: 'VOCa', mime: 'audio/ogg; codecs=opus' });
+    vu('vocal d\'un client : recopié chez Cheikh, sous son nom', /Omar Essai/.test(txts()[0]) && /Message vocal, juste en dessous/.test(txts()[0]) && sons().length === 1 && sons()[0].to === R.EAU_BY && sons()[0].audio.voice === true && F[0].type === 'audio/ogg' && F[0].b.length === 900 && F[0].b[9] === 97, JSON.stringify(M));
+    vu('… et gardé dans le coffre privé', !!R2['ai/eau-media/VOCa'] && R2['ai/eau-media/VOCa'].m.contentType === 'audio/ogg', Object.keys(R2).join());
+    const surLui = sons()[0].wid; clr(); await ev({ type: 'audio', media: 'VOCb', mime: 'audio/ogg; codecs=opus', ctx: surLui });
+    vu('Cheikh répond en vocal (« Répondre » sur le vocal) : sa voix part au client', sons().length === 1 && sons()[0].to === '221700000020' && F[0].b[9] === 98 && M.some(m => m.type === 'reaction') && !recus.length, JSON.stringify(M));
+    vu('… noté dans la discussion, avec le vocal à écouter', log().some(e => e.k === 'out' && e.type === 'audio' && e.media === 'VOCb' && e.by === 'pont' && !e.fail) && /\[Cheikh\] \(message vocal\)/.test(JSON.stringify(CONV['eau-221700000020'])), JSON.stringify(log()));
+    clr(); sonKo = true; await ev({ type: 'audio', media: 'VOCb', ctx: surLui }); sonKo = false; vu('vocal refusé : Cheikh le sait', /Pas envoyé à .*son refusé/.test(txts().pop() || ''), JSON.stringify(M));
+    clr(); dit31 = 'combien me doit Omar'; rep = 'Omar ne doit rien, tout est payé.'; await ev({ type: 'audio', media: 'VOCc' });
+    vu('Cheikh parle à l\'assistant : il répond en vocal, sans texte', sons().length === 1 && sons()[0].to === R.EAU_BY && F[0].dit === rep && !txts().length && /combien me doit Omar/.test(recus[0]) && /ÉCOUTÉE EN VOCAL/.test(recus[0]), JSON.stringify([M, F.map(f => f.dit), recus.length]));
+    clr(); lg = 'wo'; dit31 = 'Omar fey na junni'; outil = { type: 'tool_use', name: 'paiement_eau', input: { client: 'Omar Essai', montant: 5000, moyen: 'Espèces' } }; await ev({ type: 'audio', media: 'VOCd' });
+    vu('un ordre en vocal : une phrase dite, et la fiche écrite', sons().length === 1 && /fiche/.test(F[0].dit) && F[0].l === 'wo' && /5.000 F/.test(txts()[0] || '') && /oui/.test(txts()[0] || ''), JSON.stringify([M, F.map(f => f.dit)]));
+    clr(); outil = null; lg = 'fr'; dit31 = ''; await ev({ type: 'audio', media: 'VOCe' }); vu('vocal pas entendu : il le dit', /pas pu écouter/.test(txts()[0] || '') && !recus.length, JSON.stringify(M));
+    /* Les deux adresses de « Messages des clients » : seulement le compte de Cheikh. */
+    const route = (p, m, em, body) => R.waRoutes(new Request('https://relais.test' + p, { method: m, headers: Object.assign({ Authorization: 'Bearer ' + em }, body ? { 'Content-Type': 'audio/ogg' } : {}), body }), ee, new URL('https://relais.test' + p), 'https://gestion.test', null);
+    clr(); const q0 = await route('/wa/eau/voice?to=221700000020', 'POST', R.EAU_OWNER, ogg(99)), j0 = await q0.json(); vu('micro du logiciel : le vocal part au client', q0.status === 200 && j0.ok && /^out-/.test(j0.media) && sons().length === 1 && sons()[0].to === '221700000020' && log().some(e => e.media === j0.media && !e.by), JSON.stringify([q0.status, j0, M]));
+    const q1 = await route('/wa/eau/media/' + j0.media, 'GET', R.EAU_OWNER), q2 = await route('/wa/eau/media/VOCa', 'GET', R.EAU_OWNER); vu('… on peut l\'écouter, comme celui du client', q1.status === 200 && (await q1.arrayBuffer()).byteLength === 900 && q2.status === 200 && q2.headers.get('Content-Type') === 'audio/ogg', q1.status + ' ' + q2.status);
+    const q3 = await route('/wa/eau/media/VOCa', 'GET', 'autre@exemple.test'), q4 = await route('/wa/eau/voice?to=221700000020', 'POST', 'autre@exemple.test', ogg(1)), q5 = await route('/wa/eau/voice?to=221700000020', 'POST', R.EAU_OWNER, new Uint8Array(900)); vu('… un autre compte est refusé, et ce qui n\'est pas un vocal aussi', q3.status === 403 && q4.status === 403 && q5.status === 415, [q3.status, q4.status, q5.status].join());
+    globalThis.fetch = f0; X.aiCall = a0; X.aiMedia = m0; }
   console.log('\n' + ok + ' bons, ' + ko + ' faux'); process.exit(ko ? 1 : 0);
 })().catch(e => { console.log('ERREUR ' + (e && e.stack || e)); process.exit(1); });

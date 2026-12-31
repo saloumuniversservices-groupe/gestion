@@ -231,6 +231,7 @@ async function waHook(req, env, url, ctx) {
     for (const e of evEau) if (e.from !== EAU_BY && !wfEau(e.text) && await wfVendOf(env, e.from).catch(() => null)) e.vend = 1;
     const keep = evEau.filter(e => e.from !== EAU_BY && !e.vend);
     if (keep.length) await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: keep }), { httpMetadata: { contentType: 'application/json' } });
+    if (ctx) keep.filter(e => e.media && (e.type === 'audio' || e.type === 'image')).forEach(e => ctx.waitUntil(eauMedia(env, e.media).catch(() => {}))); /* gardé tout de suite : WhatsApp l'efface après quelques jours (v1049) */
     if (ctx) ctx.waitUntil(Promise.all([keep.length ? eauTell(env, keep) : null, eauRoute(env, evEau)]).catch(() => {})); }
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
   return new Response('ok');
@@ -1365,6 +1366,23 @@ async function waRoutes(req, env, url, origin, ctx) {
     const nm = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60) || (em === EAU_OWNER ? 'Cheikh Tidjane Mbow' : 'Propriétaire');
     const r = await aiTaskDo2(env, { kind: 'venteannul', who: { email: em, name: nm, tel: '' }, payload: { id, why } }).catch(e => 'Erreur : ' + String(e && e.message || e).slice(0, 120));
     return out({ ok: /^Fait/.test(r), msg: r }, 200, origin);
+  }
+  /* Vocaux et photos des clients de l'eau, et réponse au micro depuis « Messages des clients » (v1049) : seulement le compte de Cheikh, comme le reste de ce numéro. */
+  if ((req.method === 'GET' && url.pathname.startsWith('/wa/eau/media/')) || (req.method === 'POST' && url.pathname === '/wa/eau/voice')) {
+    if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin); if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
+    if (req.method === 'GET') {
+      const f = await eauMedia(env, url.pathname.slice(14)).catch(() => null); if (!f || !EAU_SON.test(f.mime)) return out({ error: 'introuvable' }, 404, origin);
+      return new Response(f.buf, { headers: Object.assign({ 'Content-Type': f.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600' }, cors(origin)) });
+    }
+    const to = String(url.searchParams.get('to') || '').replace(/\D/g, ''); if (!/^\d{10,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
+    if ((req.headers.get('Content-Type') || '').split(';')[0] !== 'audio/ogg') return out({ error: 'type' }, 415, origin);
+    const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 400) return out({ error: 'message vide' }, 400, origin); if (buf.length > 3e6) return out({ error: 'trop long' }, 413, origin);
+    if (new TextDecoder().decode(buf.subarray(0, 4)) !== 'OggS') return out({ error: 'type' }, 415, origin);
+    const name = 'out-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); await env.MEDIA.put('ai/eau-media/' + name, buf, { httpMetadata: { contentType: 'audio/ogg' } });
+    const r = await eauSon(env, to, buf, 'audio/ogg');
+    await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: '', type: 'audio', media: name, t: Math.floor(Date.now() / 1000), fail: r.why || undefined }] }), { httpMetadata: { contentType: 'application/json' } });
+    if (r.ok) { try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] (message vocal)' }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
+    return out(r.ok ? { ok: true, media: name } : { error: r.why }, r.ok ? 200 : 502, origin);
   }
   if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply' || url.pathname === '/wa/eau/register' || url.pathname === '/wa/eau/pont') {
     if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
@@ -7291,8 +7309,40 @@ const eauTxt = (env, to, text) => eauPost(env, { to, type: 'text', text: { body:
 const eauTel = p => { const s = String(p || ''); return /^221\d{9}$/.test(s) ? s.slice(3).replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4') : '+' + s; };
 async function eauWho(env, from) { try { const D = await eauData(env), n = String(from).slice(-9), d9 = x => String(x || '').replace(/\D/g, '').slice(-9);
   const r = D.robs.find(x => d9(x.phone) === n || d9(x.phone2) === n); if (r) return d9(r.phone2) === n && r.name2 ? r.name2 + ' (' + r.name + ')' : (r.name || ''); } catch (e) {} return ''; }
-async function eauFwd(env, s, p) { const r = await eauTxt(env, EAU_BY, '💧 ' + (p.who || p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre.');
-  if (r.ok && r.id) { s.map[r.id] = p.from; s.last = p.from; s.lastAt = Date.now(); } return r.ok; }
+/* Les vocaux (et les photos) du numéro de l'eau (Cheikh, 31/12/2026 : « est-ce qu'on peut répondre par vocal », v1049). Avant : le vocal d'un client n'arrivait nulle part
+   (« [message vocal : à voir dans le logiciel] », et le logiciel ne l'ouvrait pas non plus), et seul un message écrit passait au client. Maintenant :
+   1) chaque vocal ou photo reçu est gardé dès son arrivée dans le coffre privé (`ai/eau-media/`, jamais avec Messages ; WhatsApp ne le garde que quelques jours) et s'ouvre dans « Messages des clients »
+      (/wa/eau/media/<id>, seulement le compte de Cheikh) ;
+   2) il est recopié sur le WhatsApp de Cheikh, juste sous la ligne qui dit de qui il vient ; « Répondre » marche sur l'un comme sur l'autre ;
+   3) sa réponse en vocal part au client (eauSon), comme sa réponse écrite ; et le micro de « Messages des clients » (/wa/eau/voice) ;
+   4) quand il parle à l'assistant en vocal, l'assistant répond en vocal (eauDire : vocal pour vocal, texte pour texte ; une fiche à confirmer reste écrite). */
+const EAU_SON = /^(audio\/|image\/(jpeg|png|webp)$)/;
+async function eauMedia(env, id) {
+  if (!/^[A-Za-z0-9_-]{4,80}$/.test(String(id || ''))) return null; const K = 'ai/eau-media/' + id, o = await env.MEDIA.get(K);
+  if (o) return { buf: new Uint8Array(await o.arrayBuffer()), mime: String((o.httpMetadata && o.httpMetadata.contentType) || '').split(';')[0] };
+  if (/^out-/.test(id)) return null; const f = await aiFetchMedia(env, id); if (!f || !f.buf.length || !EAU_SON.test(f.mime)) return null;
+  await env.MEDIA.put(K, f.buf, { httpMetadata: { contentType: f.mime } }); return f;
+}
+/* Un son (vocal) ou une photo envoyé depuis le numéro de l'eau. */
+async function eauSon(env, to, buf, mime) {
+  const mt = String(mime || 'audio/ogg').split(';')[0], pic = /^image\//.test(mt), ogg = /ogg|opus/.test(mt), fd = new FormData();
+  fd.append('messaging_product', 'whatsapp'); fd.append('type', mt); fd.append('file', new Blob([buf], { type: mt }), pic ? 'photo.' + mt.slice(6).replace('jpeg', 'jpg') : ogg ? 'vocal.ogg' : 'reponse.mp3');
+  const up = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }), j = await up.json().catch(() => ({}));
+  if (!j.id) return { ok: false, id: '', why: clean((j.error && (j.error.error_user_msg || j.error.message)) || 'fichier refusé par WhatsApp', 200) };
+  return eauPost(env, Object.assign({ to }, pic ? { type: 'image', image: { id: j.id } } : { type: 'audio', audio: ogg ? { id: j.id, voice: true } : { id: j.id } }));
+}
+/* La réponse de l'assistant à un vocal de Cheikh. fiche : une courte phrase dite, puis la fiche écrite (il doit la lire avant son « oui »). Pas de voix possible : tout part écrit. */
+async function eauDire(env, text, lang, fiche) {
+  const say = fiche ? (lang === 'wo' ? 'Defar naa fiche bi. Xoolal ko, bu baaxee wax ma waaw.' : 'J\'ai préparé la fiche. Regardez-la, et si tout est juste, dites oui.') : text, lg = elLang(say) || lang;
+  let r = null; try { const mp3 = await elSay(env, say, lg); if (mp3 && mp3.byteLength > 1000) r = await eauSon(env, EAU_BY, new Uint8Array(mp3), 'audio/mpeg'); } catch (e) {}
+  return r && r.ok && !fiche ? r : eauTxt(env, EAU_BY, text);
+}
+async function eauFwd(env, s, p) {
+  const f = p.media ? await eauMedia(env, p.media).catch(() => null) : null, voc = p.type === 'audio';
+  const r = await eauTxt(env, EAU_BY, '💧 ' + (p.who || p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + (f ? (voc ? '🎤 Message vocal, juste en dessous.' : (p.cap ? p.cap + '\n' : '') + '📷 Photo, juste en dessous.') : p.text) + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre, par écrit ou en vocal.');
+  if (r.ok && r.id) { s.map[r.id] = p.from; s.last = p.from; s.lastAt = Date.now(); }
+  if (r.ok && f) { const a = await eauSon(env, EAU_BY, f.buf, f.mime || p.mime).catch(() => ({ ok: false })); if (a.ok && a.id) s.map[a.id] = p.from; if (!a.ok) await eauTxt(env, EAU_BY, (voc ? 'Le vocal' : 'La photo') + ' n\'a pas pu être recopié' + (voc ? '' : 'e') + ' ici : ouvrez « Messages des clients » dans le logiciel (Mon espace privé).'); }
+  return r.ok; }
 /* Un message à la fois (v1047) : plusieurs photos de compteurs envoyées à la suite étaient traitées en même temps et chacune effaçait la fiche de l'autre.
    La photo se lit avant (toutes en même temps), puis chaque message attend son tour (tourPrend). */
 async function eauBridge(env, evs) {
@@ -7321,22 +7371,25 @@ async function eauBridge1(env, evs) {
       if (s.pend.length) { const P = s.pend.splice(0); for (const p of P) await eauFwd(env, s, p); }
       const to = e.ctx ? s.map[e.ctx] : '';
       /* Un vocal de Cheikh (pas une réponse à un client) : écouté, puis traité comme s'il l'avait écrit (v944). */
-      if (!to && e.type === 'audio' && e.media) { try { const BM = await aiMedia(env, { media: e.media, mime: e.mime }); if (BM.heard) { e.text = String(BM.heard).trim(); e.media = ''; e.type = 'text'; } } catch (x) {} }
+      if (!to && e.type === 'audio') { try { const BM = await aiMedia(env, { media: e.media, mime: e.mime }); if (BM.heard) { e.text = String(BM.heard).trim(); e.media = ''; e.type = 'text'; e.voc = BM.lang || 'fr'; e.alt = BM.alt || ''; } } catch (x) {}
+        if (!e.voc) { await eauTxt(env, EAU_BY, 'Je n\'ai pas pu écouter votre vocal. Renvoyez-le, ou écrivez-moi.'); continue; } }
       /* Pas une réponse à un client : relevé d'un robinet (« relevé Omar Ndiaye 280 », photo du compteur avec le nom), « oui » / « non » (19/12/2026). */
       if (!to) { let h = false; try { h = await eauCmd(env, s, e); } catch (x) { await eauTxt(env, EAU_BY, 'Pas fait (' + String(x && x.message || x).slice(0, 80) + '). Réessayez.'); h = true; }
         /* Une question, un bonjour… : l'assistant lui répond avec les comptes de l'eau (v943) ; à l'arrêt, l'aide d'avant. */
         if (!h && (e.text || e.media) && !(e.text && await eauBossAi(env, e, s))) await eauTxt(env, EAU_BY, EAU_HELP); continue; }
-      if (e.type !== 'text' || !e.text) { await eauTxt(env, EAU_BY, 'Pour l\'instant, seuls les messages écrits passent au client.'); continue; }
-      const r = await eauTxt(env, to, e.text);
-      await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: e.text, t: Math.floor(Date.now() / 1000), fail: r.why || undefined, by: 'pont' }] }), { httpMetadata: { contentType: 'application/json' } });
+      const voc = e.type === 'audio'; /* sa réponse en vocal part au client telle quelle (v1049) */
+      if (!voc && (e.type !== 'text' || !e.text)) { await eauTxt(env, EAU_BY, 'Pour l\'instant, seuls les messages écrits et les vocaux passent au client.'); continue; }
+      const f = voc ? await eauMedia(env, e.media).catch(() => null) : null, r = !voc ? await eauTxt(env, to, e.text) : f ? await eauSon(env, to, f.buf, f.mime || e.mime).catch(() => ({ ok: false, id: '', why: 'le vocal n\'est pas parti, réessayez' })) : { ok: false, id: '', why: 'votre vocal n\'a pas pu être lu, renvoyez-le' };
+      await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: voc ? '' : e.text, type: voc ? 'audio' : undefined, media: f ? e.media : undefined, t: Math.floor(Date.now() / 1000), fail: r.why || undefined, by: 'pont' }] }), { httpMetadata: { contentType: 'application/json' } });
       if (r.ok) { await eauPost(env, { to: EAU_BY, type: 'reaction', reaction: { message_id: e.id, emoji: '✅' } });
         /* Cheikh parle lui-même à ce client : l'assistant ne lui coupe pas la parole pendant 30 minutes (comme sur le numéro de l'entreprise). */
-        try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] ' + e.text }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
+        try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] ' + (voc ? '(message vocal)' : e.text) }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
       else await eauTxt(env, EAU_BY, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why);
       continue;
     }
     const p = { from: e.from, name: e.name, who: await eauWho(env, e.from), text: e.text || ('[' + (KIND[e.type] || e.type || 'message') + ' : à voir dans le logiciel]'), t: e.t }; ch = true;
-    if (s.win && Date.now() - s.win < 23.5 * 3600e3 && await eauFwd(env, s, p)) continue;
+    if (e.media && (e.type === 'audio' || e.type === 'image')) Object.assign(p, { media: e.media, type: e.type, mime: e.mime || '', cap: e.text || '' }); /* recopié avec (eauFwd, v1049) */
+    if (s.win&& Date.now() - s.win < 23.5 * 3600e3 && await eauFwd(env, s, p)) continue;
     s.pend.push(p);
     if (!s.tplAt || Date.now() - s.tplAt > 3 * 3600e3) {
       const r = await eauPost(env, { to: EAU_BY, type: 'template', template: { name: 'message_eau', language: { code: 'fr' }, components: [{ type: 'body', parameters: ['Cheikh', String(s.pend.length)].map(t => ({ type: 'text', text: t })) }] } });
@@ -7450,7 +7503,7 @@ function eauBossSys(D) {
     '- modifier_eau, retirer_eau : corriger ou retirer un paiement, un reçu ou une ligne de la caisse déjà notés.\n' +
     '- envoyer_eau : lui envoyer un reçu ou le ticket d\'un paiement en PDF (a=moi, pour l\'imprimer ou le transférer), ou le renvoyer au client (a=client).\n' +
     '- ticket_wifi : vendre des tickets Wi-Fi (espèces, Wave, Orange Money, gratuit, ou à crédit = la créance est notée avec le nom du client et le jour où il paiera), noter qu\'un crédit vendu dans le logiciel est payé, et donner un ticket jamais connecté à un autre client (autre_client) ; chercher_ticket_wifi : trouver un ticket dans la console. Les vendeurs vendent aussi leurs tickets en écrivant à ce numéro.\n' +
-    '- Les messages des clients de l\'eau arrivent ici : pour répondre à un client, il fait « Répondre » sur son message. Quand tu marches, tu réponds toi-même aux clients avec leur compte.\n' +
+    '- Les messages des clients de l\'eau arrivent ici : pour répondre à un client, il fait « Répondre » sur son message, par écrit ou en vocal (sa voix part telle quelle), ou il ouvre « Messages des clients » dans le logiciel. Quand tu marches, tu réponds toi-même à leurs messages écrits, avec leur compte ; un vocal ou une photo d\'un client lui est recopié ici, c\'est lui qui répond. Quand Cheikh te parle en vocal, tu lui réponds en vocal.\n' +
     'COMMENT FAIRE :\n' +
     '1) Chaque action passe par son outil, qui prépare une fiche ; c\'est son « oui » qui enregistre. Ne dis jamais que c\'est fait. Plusieurs actions dans son message = tous les outils dans la même réponse.\n' +
     '2) Quand un outil prépare une fiche, n\'écris rien d\'autre : la fiche suffit (sauf une question vraiment nécessaire).\n' +
@@ -7640,7 +7693,7 @@ async function eauBossAi(env, e, s) {
     waTyping(env, EAU_PID, e.id);
     s = s || await eauPontGet(env); s.rc = s.rc || {}; const RC = s.rc; RC.pends = (RC.pends || []).filter(x => x && Date.now() - (x.at || 0) <= 864e5);
     const B = await eauBossData(env), hist = aiHist(c.msgs.slice(0, -1)), H = c.msgs.slice(0, -1), la = H[H.length - 1], op = !!(la && la.r === 'assistant' && now - la.t < ASK_MS && ASK_RX.test(la.text)); /* sa question attend encore (v966) */
-    const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + (op ? '(Ta dernière question attend encore : son message y répond sans doute. Reprends sa demande avec tout ce qu\'il a déjà dit et va jusqu\'au bout, sans rien redemander. Un « oui » répond à ta question, pas à une fiche qui attend.)\n' : '') + 'Nouveau message de Cheikh : ' + txt + (e.media ? '\n(Une photo ou un fichier est joint à ce message.)' : '') +
+    const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + (op ? '(Ta dernière question attend encore : son message y répond sans doute. Reprends sa demande avec tout ce qu\'il a déjà dit et va jusqu\'au bout, sans rien redemander. Un « oui » répond à ta question, pas à une fiche qui attend.)\n' : '') + 'Nouveau message de Cheikh' + (e.voc ? ' (un vocal, transcrit)' : '') + ' : ' + txt + (e.voc ? (e.alt ? HEAR_NOTE(e.alt) : '') + '\n' + VOICE_NOTE.slice(3) : '') + (e.media ?'\n(Une photo ou un fichier est joint à ce message.)' : '') +
       (RC.pends.length ? '\n(Fiches qui attendent déjà son « oui » : ' + RC.pends.map(x => 'n° ' + x.no + ' ' + String(x.preview || '').split('\n')[0].slice(0, 80)).join(' ; ') + ')' : '');
     const r = await aiCall(env, { max_tokens: 1500, system: eauBossSys(B.ai), messages: [{ role: 'user', content: ask }], tools: EAU_BOSS_TOOLS }, aiHeavy((op ? H.slice(-2).map(x => x.text).join(' ').slice(0, 270) + ' ' : '') + txt) ? {} : { small: true });
     if (!r || !r.ok) return false;
@@ -7661,7 +7714,7 @@ async function eauBossAi(env, e, s) {
     }
     if (infos.length) out = (out ? out + '\n\n' : '') + infos.join('\n\n');
     out = String(out || '').trim().slice(0, 3800); if (!out) return false;
-    const s1 = await eauTxt(env, EAU_BY, out); if (!s1.ok) return false;
+    const s1 = e.voc && (Ts.length || !infos.length) ? await eauDire(env, out, e.voc, Ts.length > 0) : await eauTxt(env, EAU_BY, out); if (!s1.ok) return false; /* vocal pour vocal (v1049) ; un ticket trouvé, une liste : écrit */
     RC.askAt = !Ts.length && ASK_RX.test(out) && !(RC.pends.length && /«\s*(oui|waaw|non)|fiche|attend/i.test(out)) ? Date.now() : 0; /* gardé avec les fiches (eauBridge) */
     c.msgs.push({ r: 'assistant', t: Date.now(), text: out.slice(0, 700) }); c.msgs = c.msgs.slice(-12); await aiSave(env, K, c);
     return true;

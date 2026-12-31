@@ -8,6 +8,31 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
+  /* Le micro (partagé avec js/eaumsg.js, v1049) : la case d'écriture devient « Annuler, 0:05, Parlez…, Envoyer » ; 2 minutes au plus. Le son est mis au format que WhatsApp demande.
+     o.send(son) rend la réponse du relais ; o.ok(j) = parti ; o.end(parti) = fini, dans tous les cas (la page se redessine). */
+  function vocal(box, o) {
+    var a = A(), fini = false, end = function (ok) { if (fini) return; fini = true; o.end(!!ok); };
+    var lib = window.Recorder ? Promise.resolve() : new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/opus-recorder.min.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+    lib.then(function () {
+      if (!window.Recorder || !window.Recorder.isRecordingSupported()) { a.toast('Ce navigateur ne permet pas d\'enregistrer la voix'); return end(); }
+      var rec = new window.Recorder({ encoderPath: 'js/vendor/encoderWorker.min.js', numberOfChannels: 1, encoderSampleRate: 24000, encoderBitRate: 24000, encoderApplication: 2048, streamPages: false }), t0 = 0, iv = 0, go = false;
+      var stop = function (ok) { clearInterval(iv); try { rec.close(); } catch (e) {} end(ok); };
+      rec.ondataavailable = function (buf) {
+        if (!go) return stop();
+        var st = box.isConnected ? box.querySelector('#wvT') : null; if (st) st.textContent = 'Envoi…';
+        o.send(new Blob([buf], { type: 'audio/ogg' })).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); }).then(function (j) { o.ok(j); stop(true); })
+          .catch(function (e) { stop(); a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit de répondre' : e && +e.code === 131047 ? 'Plus de 24 heures : WhatsApp refuse d\'envoyer ce message.' : 'Vocal non envoyé : ' + ((e && e.error) || 'erreur')); });
+      };
+      rec.start().then(function () {
+        t0 = Date.now();
+        box.innerHTML = '<button class="btn ghost" id="wvNo">Annuler</button><div class="wa-rec"><i></i><b id="wvT">0:00</b><span class="small muted">Parlez…</span></div><button class="wa-send" id="wvGo" aria-label="Envoyer le message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button>';
+        var fin = function (ok) { if (ok && Date.now() - t0 < 1000) { a.toast('Message trop court'); ok = false; } go = ok; clearInterval(iv); try { rec.stop(); } catch (e) { stop(); } };
+        box.querySelector('#wvNo').onclick = function () { fin(false); }; box.querySelector('#wvGo').onclick = function () { this.disabled = true; fin(true); };
+        iv = setInterval(function () { var s = Math.floor((Date.now() - t0) / 1000), n = box.isConnected ? box.querySelector('#wvT') : null; if (!n) return fin(false); n.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); if (s >= 120) fin(true); }, 500);
+      }).catch(function () { end(); a.toast('Le micro est refusé. Autorisez le micro pour ce site, puis réessayez.'); });
+    }).catch(function () { end(); a.toast('Impossible de préparer le micro. Vérifiez la connexion.'); });
+  }
+  window.SU_VOCAL = vocal;
   /* Le gérant, et seulement les personnes qu'il a autorisées une par une dans l'équipe. Sans cette autorisation, le personnel n'a pas le droit
      d'écrire aux clients de l'entreprise ni de lire leurs messages. */
   /* Assistant WhatsApp (IA) : le gérant l'allume, l'éteint, et choisit à qui il répond (essai : quelques numéros ; ou tous les clients). */
@@ -265,6 +290,7 @@
       var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el || !alive()) return;
       root.classList.toggle('open', !!cur && !closing);
       if (!cur) { if (el.dataset.k || el.dataset.sig || !el.querySelector('.wa-none')) { el.innerHTML = WA_NONE; delete el.dataset.k; delete el.dataset.sig; } return; }
+      if (REC && REC === cur && el.dataset.k === cur) return;
       var old = el.querySelector('#waTx'), wasTyping = !!old && document.activeElement === old; if (old) drafts[cur] = old.value;
       var oldF = el.querySelector('#waFq'), wasFind = !!oldF && document.activeElement === oldF; if (el.dataset.k && el.dataset.k !== cur) find = { on: false, q: '' };
       var T = chatOf(cur), n = nameOf(cur, T.name), known = !!names[cur], open = T.lastIn && Date.now() - T.lastIn < 24 * 3600e3, due = dues[cur] || 0, last = '', prev = null;
@@ -402,34 +428,19 @@
       };
     };
     /* Message vocal : on appuie sur le micro, on parle (2 minutes au plus), puis Envoyer ou Annuler. Le son est mis au format que WhatsApp demande. */
-    var REC = null;
+    var REC = ''; /* la discussion où l'on parle : rien ne s'y redessine pendant ce temps (avant : un message qui arrivait coupait l'enregistrement) */
     var voice = function (k, box) {
       var W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
-      if (REC) return;
-      var lib = window.Recorder ? Promise.resolve() : new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/opus-recorder.min.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
-      lib.then(function () {
-        if (!window.Recorder || !window.Recorder.isRecordingSupported()) { a.toast('Ce navigateur ne permet pas d\'enregistrer la voix'); return; }
-        var rec = new window.Recorder({ encoderPath: 'js/vendor/encoderWorker.min.js', numberOfChannels: 1, encoderSampleRate: 24000, encoderBitRate: 24000, encoderApplication: 2048, streamPages: false }), t0 = 0, iv = 0, send = false;
-        var stop = function () { clearInterval(iv); REC = null; try { rec.close(); } catch (e) {} if (cur === k) drawChat(true); };
-        rec.ondataavailable = function (buf) {
-          if (!send) return stop();
-          var st = box.isConnected ? box.querySelector('#wvT') : null; if (st) st.textContent = 'Envoi…';
-          C.waRaw('/wa/voice?phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + encodeURIComponent(k), { method: 'POST', headers: { 'Content-Type': 'audio/ogg' }, body: new Blob([buf], { type: 'audio/ogg' }) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); }).then(function (j) {
-            a.log('relance', a.myName() + ' a envoyé un message vocal WhatsApp à ' + nameOf(k, C.prettyPhone(k)));
-            var t = chatOf(k); if (data && data.chats.indexOf(t) < 0) data.chats.unshift(t);
-            t.lines.push({ me: true, text: '', type: 'audio', media: j.media, by: a.S.email, t: Date.now(), status: 'sent' }); t.last = Date.now(); t.fail = false;
-            stop(); drawList(); if (cur === k) drawChat(); setTimeout(function () { load(true); }, 4000);
-          }).catch(function (e) { stop(); a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit de répondre' : e && +e.code === 131047 ? 'Plus de 24 heures : WhatsApp refuse d\'envoyer ce message.' : 'Vocal non envoyé : ' + ((e && e.error) || 'erreur')); });
-        };
-        REC = rec;
-        rec.start().then(function () {
-          t0 = Date.now();
-          box.innerHTML = '<button class="btn ghost" id="wvNo">Annuler</button><div class="wa-rec"><i></i><b id="wvT">0:00</b><span class="small muted">Parlez…</span></div><button class="wa-send" id="wvGo" aria-label="Envoyer le message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button>';
-          var fin = function (ok) { if (ok && Date.now() - t0 < 1000) { a.toast('Message trop court'); ok = false; } send = ok; clearInterval(iv); try { rec.stop(); } catch (e) { stop(); } };
-          box.querySelector('#wvNo').onclick = function () { fin(false); }; box.querySelector('#wvGo').onclick = function () { this.disabled = true; fin(true); };
-          iv = setInterval(function () { var s = Math.floor((Date.now() - t0) / 1000), n = box.isConnected ? box.querySelector('#wvT') : null; if (!n) return fin(false); n.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); if (s >= 120) fin(true); }, 500);
-        }).catch(function () { REC = null; a.toast('Le micro est refusé. Autorisez le micro pour ce site, puis réessayez.'); });
-      }).catch(function () { a.toast('Impossible de préparer le micro. Vérifiez la connexion.'); });
+      if (REC) return; REC = k;
+      vocal(box, {
+        send: function (son) { return C.waRaw('/wa/voice?phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + encodeURIComponent(k), { method: 'POST', headers: { 'Content-Type': 'audio/ogg' }, body: son }); },
+        ok: function (j) {
+          a.log('relance', a.myName() + ' a envoyé un message vocal WhatsApp à ' + nameOf(k, C.prettyPhone(k)));
+          var t = chatOf(k); if (data && data.chats.indexOf(t) < 0) data.chats.unshift(t);
+          t.lines.push({ me: true, text: '', type: 'audio', media: j.media, by: a.S.email, t: Date.now(), status: 'sent' }); t.last = Date.now(); t.fail = false;
+        },
+        end: function (sent) { REC = ''; var e0 = document.getElementById('waC'); if (e0) delete e0.dataset.sig; /* la case d'écriture revient (avant : « Annuler » laissait la barre du micro) */ if (sent) { drawList(); if (cur === k) drawChat(); setTimeout(function () { load(true); }, 4000); } else if (cur === k) drawChat(true); }
+      });
     };
     /* Sur téléphone, la touche Retour du téléphone ferme la discussion et revient à la liste (au lieu de quitter la page). */
     var pushed = false, myRoot = document.getElementById('waRoot'), onPop = function () { if (!myRoot || !myRoot.isConnected) { window.removeEventListener('popstate', onPop); return; } if (pushed && history.state && history.state.waChat) return; if (pushed) { pushed = false; if (cur) lastKey = cur; var r0 = document.getElementById('waRoot'), fin = function () { closing = 0; var dc = document.getElementById('waDoc'); if (dc && dc._pvClose) dc._pvClose(); cur = ''; drawChat(); drawList(); }; if (r0 && MOB() && r0.classList.contains('open')) { r0.classList.remove('open'); clearTimeout(closing); closing = setTimeout(fin, 230); } else fin(); } };
