@@ -122,7 +122,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '1049'; window.SU_V = APP_V;
+  var APP_V = '1050'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -134,7 +134,7 @@
     else { var rk = 'su_rl' + u; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + u + '&r=' + Date.now() + location.hash); } }
   }
   function upCalm() {
-    if (!upTo) return;
+    if (!upTo || (window.SU_VOX && window.SU_VOX.busy())) return; /* jamais pendant qu'on enregistre ou qu'on envoie un vocal (v1050) */
     var ae = document.activeElement, busy = document.querySelector('.sheet-bg') || (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) || document.getElementById('suLock');
     if (document.visibilityState === 'hidden' || Date.now() - upT0 < 10000 || (!busy && Date.now() - upTouch > 20000)) upGo();
   }

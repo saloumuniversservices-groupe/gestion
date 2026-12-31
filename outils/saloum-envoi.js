@@ -209,10 +209,12 @@ async function waHook(req, env, url, ctx) {
     if (!sig && env.META_STRICT === '1') return new Response('ok');
   }
   let j; try { j = JSON.parse(body); } catch (e) { return new Response('ok'); }
-  const ev = [], evEau = [];
+  const ev = [], evEau = [], evSt = [];
   (j.entry || []).forEach(e => (e.changes || []).forEach(c => {
     const v = c.value || {}, eauIn = !!(v.metadata && String(v.metadata.phone_number_id || '') === EAU_PID);
-    (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
+    /* Les états (livré, lu, écouté) des messages du numéro de l'eau restent avec l'eau (v1050) : avant, ils allaient dans Messages (« Message de l'entreprise ») et l'eau n'en savait rien. */
+    if (eauIn) (v.statuses || []).forEach(x => evSt.push({ k: 'status', id: String(x.id || ''), to: String(x.recipient_id || ''), status: String(x.status || ''), t: +x.timestamp || 0, err: x.status === 'failed' ? clean(((x.errors || [])[0] || {}).title || ((x.errors || [])[0] || {}).message || 'refusé par WhatsApp', 160) : undefined }));
+    else (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
     (v.messages || []).forEach(m => {
       /* Numéro de l'eau (76 260 07 92) : jamais dans Messages (demande du propriétaire, 12/12/2026 : « seulement dans Mon espace privé »). Depuis le 19/12/2026
          (« comme l'autre numéro, si l'assistant marche, il doit prendre le relais ») : l'assistant répond aux clients de l'eau (eauAi), et le pont vers le WhatsApp
@@ -226,6 +228,7 @@ async function waHook(req, env, url, ctx) {
     });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
+  await Promise.all(evSt.filter(e => EAU_ETAT[e.status] && e.to !== EAU_BY).map(e => eauEtatPut(env, e).catch(() => {})));
   /* Les messages de Cheikh lui-même (pont avec son WhatsApp personnel) ne sont pas une discussion de client : seulement le pont les lit. */
   if (evEau.length) { /* un vendeur de tickets Wi-Fi qui vend (v1044) n'est pas un client de l'eau : ni notification à Cheikh, ni « Messages des clients » */
     for (const e of evEau) if (e.from !== EAU_BY && !wfEau(e.text) && await wfVendOf(env, e.from).catch(() => null)) e.vend = 1;
@@ -963,19 +966,22 @@ async function waRoutes(req, env, url, origin, ctx) {
     if (!(await mayWrite(env, who.email, to))) return out({ error: 'numéro inconnu : réservé au gérant' }, 403, origin);
     const buf = await req.arrayBuffer(); if (buf.byteLength < 400) return out({ error: 'message vide' }, 400, origin); if (buf.byteLength > 3e6) return out({ error: 'trop long' }, 413, origin);
     if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== 'OggS') return out({ error: 'type' }, 415, origin);
+    const R1 = await vocUne(env, ctx, url.searchParams.get('cid'), async () => {
     const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/ogg'); fd.append('file', new Blob([buf], { type: 'audio/ogg' }), 'vocal.ogg');
     const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
-    const uj = await up.json().catch(() => ({})); if (!uj.id) return out({ error: (uj.error && (uj.error.error_user_msg || uj.error.message)) || 'envoi du son refusé', code: uj.error && uj.error.code }, 502, origin);
+    const uj = await up.json().catch(() => ({})); if (!uj.id) return { s: 502, b: { error: (uj.error && (uj.error.error_user_msg || uj.error.message)) || 'envoi du son refusé', code: uj.error && uj.error.code } };
     const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
       method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'audio', audio: { id: uj.id, voice: true } })
     });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
+    if (!r.ok) return { s: 502, b: { error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code } };
     const id = (d.messages && d.messages[0] && d.messages[0].id) || '', name = 'out-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     await env.MEDIA.put('wa-media/' + (await hookKey(env)) + '/' + name, buf, { httpMetadata: { contentType: 'audio/ogg' } });
     await waNote(env, { k: 'out', id, to, text: '', type: 'audio', media: name, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) });
-    return out({ ok: true, id, media: name }, 200, origin);
+    return { s: 200, b: { ok: true, id, media: name } };
+    });
+    return out(R1.b, R1.s, origin);
   }
   if (req.method === 'POST' && url.pathname === '/wa/reply') {
     const ro = await waRole(who.email, tok); if (!ro.reply) return out({ error: 'refusé' }, 403, origin);
@@ -1378,11 +1384,14 @@ async function waRoutes(req, env, url, origin, ctx) {
     if ((req.headers.get('Content-Type') || '').split(';')[0] !== 'audio/ogg') return out({ error: 'type' }, 415, origin);
     const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 400) return out({ error: 'message vide' }, 400, origin); if (buf.length > 3e6) return out({ error: 'trop long' }, 413, origin);
     if (new TextDecoder().decode(buf.subarray(0, 4)) !== 'OggS') return out({ error: 'type' }, 415, origin);
+    const cid = url.searchParams.get('cid'), R1 = await vocUne(env, ctx, cid, async () => {
+    const r = await eauSon(env, to, buf, 'audio/ogg'); if (!r.ok && cid) return { s: 502, b: { error: r.why } }; /* refusé : la page garde le vocal et propose « Réessayer » */
     const name = 'out-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); await env.MEDIA.put('ai/eau-media/' + name, buf, { httpMetadata: { contentType: 'audio/ogg' } });
-    const r = await eauSon(env, to, buf, 'audio/ogg');
     await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: '', type: 'audio', media: name, t: Math.floor(Date.now() / 1000), fail: r.why || undefined }] }), { httpMetadata: { contentType: 'application/json' } });
     if (r.ok) { try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] (message vocal)' }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
-    return out(r.ok ? { ok: true, media: name } : { error: r.why }, r.ok ? 200 : 502, origin);
+    return { s: r.ok ? 200 : 502, b: r.ok ? { ok: true, media: name } : { error: r.why } };
+    });
+    return out(R1.b, R1.s, origin);
   }
   if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply' || url.pathname === '/wa/eau/register' || url.pathname === '/wa/eau/pont') {
     if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
@@ -1410,8 +1419,9 @@ async function waRoutes(req, env, url, origin, ctx) {
       return out({ ok: true }, 200, origin);
     }
     if (url.pathname === '/wa/eau/log') { const since = Date.now() - 60 * 864e5, L = (await r2All(env, 'eau-log/')).filter(o => +String(o.key.split('/')[1]).split('-')[0] > since).slice(-1500), ev = [];
-      for (const o of L) { const x = await env.MEDIA.get(o.key); if (x) { try { const d = await x.json(); (d.ev || []).forEach(e => ev.push(e)); } catch (e) {} } }
-      return out({ ok: true, ev: ev.sort((a, b) => (a.t || 0) - (b.t || 0)) }, 200, origin); }
+      const etats = eauEtats(env, since); /* 25 fichiers à la fois (avant : l'un après l'autre, plus lent chaque semaine) ; et l'état de chaque message envoyé (v1050) */
+      for (let i = 0; i < L.length; i += 25) (await Promise.all(L.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.json() : null).catch(() => null)))).forEach(d => ((d && d.ev) || []).forEach(e => ev.push(e)));
+      return out({ ok: true, ev: ev.concat(await etats).sort((a, b) => (a.t || 0) - (b.t || 0)) }, 200, origin); }
     const b = await req.json().catch(() => ({})), to = String(b.to || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), text = String(b.text || '').trim().slice(0, 3000);
     if (!/^\d{10,15}$/.test(to) || !text) return out({ error: 'numéro ou texte' }, 400, origin);
     const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }) });
@@ -7317,6 +7327,23 @@ async function eauWho(env, from) { try { const D = await eauData(env), n = Strin
    3) sa réponse en vocal part au client (eauSon), comme sa réponse écrite ; et le micro de « Messages des clients » (/wa/eau/voice) ;
    4) quand il parle à l'assistant en vocal, l'assistant répond en vocal (eauDire : vocal pour vocal, texte pour texte ; une fiche à confirmer reste écrite). */
 const EAU_SON = /^(audio\/|image\/(jpeg|png|webp)$)/;
+/* L'état de chaque message envoyé depuis le numéro de l'eau (✓✓ livré, ✓✓ bleu lu, micro bleu écouté, v1050) : un tout petit fichier par état, tout est dans son nom
+   (`ai/eau-st/<heure>-<état>-<message>`), donc deux états qui arrivent ensemble ne s'effacent pas ; la liste seule suffit pour les lire. */
+const EAU_ETAT = { delivered: 'd', read: 'r', played: 'p', failed: 'f' };
+const eauEtatPut = (env, e) => env.MEDIA.put('ai/eau-st/' + Date.now() + '-' + EAU_ETAT[e.status] + '-' + encodeURIComponent(e.id), e.err || '1', { httpMetadata: { contentType: 'text/plain' } });
+async function eauEtats(env, since) {
+  const N = { d: 'delivered', r: 'read', p: 'played', f: 'failed' }, L = (await r2All(env, 'ai/eau-st/').catch(() => [])).map(o => ({ key: o.key, m: /^(\d+)-([drpf])-(.+)$/.exec(String(o.key).split('/')[2] || '') })).filter(x => x.m && +x.m[1] > since);
+  return Promise.all(L.map(async x => { const e = { k: 'status', id: decodeURIComponent(x.m[3]), status: N[x.m[2]], t: Math.floor(+x.m[1] / 1000) }; if (x.m[2] === 'f') { const o = await env.MEDIA.get(x.key).catch(() => null); if (o) e.err = clean(await o.text(), 160); } return e; }));
+}
+/* Un vocal envoyé par le logiciel porte son numéro (`cid`) : renvoyé parce que le réseau a coupé avant la réponse, il ne part jamais deux fois (v1050). Déjà parti : la même réponse ;
+   encore en cours : 409, le logiciel réessaie ; refusé : oublié, « Réessayer » marche. Le travail va jusqu'au bout même si le téléphone perd le réseau (ctx.waitUntil). */
+async function vocUne(env, ctx, cid, f) {
+  if (!/^[\w-]{8,60}$/.test(String(cid || ''))) return f();
+  const K = 'ai/voc/' + cid, o = await env.MEDIA.get(K), J = o ? JSON.parse(await o.text()) : null; if (J && J.b) return { s: 200, b: J.b }; if (J && Date.now() - J.at < 90e3) return { s: 409, b: { error: 'envoi en cours' } };
+  const put = x => env.MEDIA.put(K, JSON.stringify(x), { httpMetadata: { contentType: 'application/json' } }); await put({ at: Date.now() });
+  const p = (async () => { let r; try { r = await f(); } catch (e) { await env.MEDIA.delete(K); throw e; } if (r.s === 200) await put({ at: Date.now(), b: r.b }); else await env.MEDIA.delete(K); return r; })();
+  if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(() => {})); return p;
+}
 async function eauMedia(env, id) {
   if (!/^[A-Za-z0-9_-]{4,80}$/.test(String(id || ''))) return null; const K = 'ai/eau-media/' + id, o = await env.MEDIA.get(K);
   if (o) return { buf: new Uint8Array(await o.arrayBuffer()), mime: String((o.httpMetadata && o.httpMetadata.contentType) || '').split(';')[0] };

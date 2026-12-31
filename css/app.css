@@ -1050,14 +1050,8 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #d6322c,inset 0 
 
 .wa-md{display:flex;align-items:center;gap:8px;border:1px solid #b9d3ad;background:#fff;color:var(--vert);border-radius:20px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;margin:2px 0 4px}
 .wa-md:disabled{opacity:.7}
-.wa-au{display:block;width:min(260px,62vw);height:42px;margin:2px 0 4px}
 .wa-im{display:block;max-width:min(280px,64vw);max-height:320px;border-radius:10px;margin:2px 0 4px;cursor:zoom-in}
-.wa-send.alt{background:#fff;color:var(--vert);border:1px solid #b9d3ad}
-.wa-rec{flex:1;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--trait);border-radius:22px;padding:0 16px;min-height:46px}
-.wa-rec i{width:12px;height:12px;border-radius:50%;background:#c62f22;animation:waBlink 1s infinite}
-.wa-rec b{font-variant-numeric:tabular-nums;font-size:16px}
 @keyframes waBlink{50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.wa-rec i{animation:none}}
 
 .wa-unk{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fbefd9;color:#6b4204;border-bottom:1px solid #efd9a8;padding:9px 12px;font-size:14px;flex:none}
 
@@ -3163,3 +3157,56 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 .wfn .wfn-mx .u-in{background:rgba(16,38,30,.75);border-color:rgba(255,255,255,.35);border-radius:14px}
 .wfn .wfn-mx .u-in>.input{color:#fff;padding:11px 14px}.wfn .wfn-mx .u-in>.input::placeholder{color:#cfe3d8;opacity:1}
 .wfn .wfn-mx .u-in>select{background:rgba(255,255,255,.16);border-left-color:rgba(255,255,255,.35);color:#fff}.wfn .wfn-mx .u-in>select option{color:#111}
+/* Les messages vocaux, comme dans WhatsApp (v1050, js/vocaux.js) : la bulle avec ses ondes, la barre d'écoute, et le micro qu'on garde appuyé. */
+.wv{position:relative;display:flex;align-items:center;gap:8px;width:min(284px,70vw);padding:4px 0 15px;-webkit-user-select:none;user-select:none}
+.wv.in .wv-a{order:3}
+.wv [role=button]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.wv-a{position:relative;flex:none;width:46px;height:46px}
+.wv-a .wa-av,.wv-a img{width:46px;height:46px;border-radius:50%;object-fit:cover;display:flex}.wv-a img{background:#fff}.wv-a .wa-av{font-size:16px}
+.wv-a>i{position:absolute;bottom:-4px;color:#7b867a;line-height:0;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+.wv.out .wv-a>i{right:-7px}.wv.in .wv-a>i{left:-7px;color:#1fa84a}.wv.lu .wv-a>i{color:#1877c9}
+.wv-a .wv-sp{display:none;position:absolute;inset:9px 0;align-items:center;justify-content:center;border-radius:14px;background:rgba(40,60,35,.62);color:#fff;font-size:14px}
+.wv.mid .wv-a .wa-av,.wv.mid .wv-a img,.wv.mid .wv-a>i{visibility:hidden}.wv.mid .wv-a .wv-sp{display:flex}
+.wv-b{position:relative;flex:none;width:34px;height:40px;display:flex;align-items:center;justify-content:center;color:#5d6b58}
+.wv-b svg+svg,.on>.wv-b svg:first-child{display:none}.on>.wv-b svg+svg{display:block}
+.wv.ld .wv-b svg{display:none}.wv.ld .wv-b>i{width:22px;height:22px;border:3px solid rgba(60,90,50,.25);border-top-color:#3f7a35;border-radius:50%;animation:wvTour .8s linear infinite}
+.wv-w{position:relative;flex:1;min-width:0;height:34px;display:block;cursor:pointer;touch-action:pan-y;--p:0}
+.wv-w>span{position:absolute;inset:3px 0;display:block}
+.wv-w svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wv-w path{fill:none;stroke:#b3bfac;stroke-width:2.7px;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.wv.out .wv-w path{stroke:#9db892}
+.wv-w svg+svg{clip-path:inset(-4px calc(100% - var(--p)*1%) -4px -4px)}.wv-w svg+svg path,.wv.out .wv-w svg+svg path{stroke:#4f6349}
+.wv-w>i{position:absolute;left:calc(var(--p)*1%);top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:#6b7a66;box-shadow:0 0 1px rgba(0,0,0,.4)}
+.wv.in .wv-w>i{background:#1fa84a}.wv.lu .wv-w>i{background:#1877c9}
+.wv-d{position:absolute;bottom:0;left:42px;font-size:12px;color:#5f695b;font-variant-numeric:tabular-nums}.wv.out .wv-d{left:96px}
+.wv.no{opacity:.6}
+.wa-b .wv+.wa-h{margin-top:-15px;position:relative;pointer-events:none}.wa-b.in .wv+.wa-h{padding-right:54px}
+.wa-tk.wt{letter-spacing:0;display:inline-flex;vertical-align:-2px}
+.wv-f{display:flex;gap:18px;margin:4px 0 2px}.wv-f span{color:#1a5c22;font-size:15px;font-weight:700;cursor:pointer;padding:5px 0}.wv-f span+span{color:#a8261d}
+.wv-li{display:inline-block;vertical-align:-4px;line-height:0;margin-right:2px;color:#7b867a}.wv-li.nv{color:#1fa84a}.wv-li.lu{color:#1877c9}
+.wv-bar{position:relative;display:flex;align-items:center;gap:10px;padding:5px 12px;background:#fff;box-shadow:0 1px 0 var(--trait);flex:none;font-size:14px;z-index:1}.wv-bar[hidden]{display:none}
+.wv-bar b{min-width:0;flex:1}.wv-bar .wv-b{height:34px;width:30px;color:var(--vert)}.wv-bar [role=button]{cursor:pointer}.wv-bar .wv-bt{font-variant-numeric:tabular-nums;color:#5f695b}
+.wv-bar .wv-sp{padding:4px 9px;border-radius:12px;background:#e7f1e1;font-weight:700}.wv-bar .wv-x{padding:6px;line-height:0;color:#5f695b}.wv-bar>i{position:absolute;left:0;bottom:0;height:2px;background:var(--vert)}
+/* La case d'écriture : une seule touche ronde, micro ou envoyer. */
+.wa-in{position:relative}
+.wa-in .wa-send{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .12s}
+.wa-in .wa-send:not(.mic) svg:first-child,.wa-in .wa-send.mic svg+svg{display:none}
+.wa-in.rec>textarea{display:none}
+.wa-in.rec:not(.lock){--dx:0px;--dy:0px}
+.wa-in.rec:not(.lock)>.wa-send{transform:translate(var(--dx),var(--dy)) scale(1.65);z-index:3;transition:none}
+.wv-r{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;background:#fff;border-radius:24px;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.wv-rm{color:#c62f22;line-height:0;animation:waBlink 1.1s infinite}
+.wv-rt{font-size:17px;font-weight:500;font-variant-numeric:tabular-nums}
+.wv-rs{flex:1;min-width:0;text-align:center;color:#5f695b;font-size:15px;white-space:nowrap;padding-right:22px;transform:translateX(calc(var(--dx)*.6))}.wa-in.cl .wv-rs{color:#c62f22}
+.wv-rs span{display:inline-block;font-size:20px;line-height:1;animation:wvGlisse 1.2s ease-in-out infinite}
+.wv-lk{position:absolute;right:13px;bottom:92px;width:42px;padding:12px 0 8px;border-radius:21px;background:#fff;color:#5f695b;box-shadow:0 2px 8px rgba(0,0,0,.18);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:2}
+.wv-lk svg+svg{animation:wvMonte 1.2s ease-in-out infinite}
+.wa-in.lock{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:6px 8px;background:#fff;border-radius:20px 20px 0 0;box-shadow:0 -1px 5px rgba(0,0,0,.12);padding-top:8px}
+.wa-in.lock .wv-r{display:contents}
+.wv-r1{grid-column:1/-1;display:flex;align-items:center;gap:12px;min-height:46px;padding:0 6px}
+.wv-r1 .wv{width:100%;padding-bottom:14px}.wv-r1 .wv.out .wv-d{left:42px}
+.wv-live{flex:1;min-width:0;height:30px;display:flex;align-items:center;justify-content:flex-end;gap:2px;overflow:hidden}.wv-live i{flex:none;width:3px;border-radius:2px;background:#7d8f75}
+.wv-rb{justify-self:center;width:46px;height:46px;border:0;border-radius:50%;background:none;color:#5f695b;display:flex;align-items:center;justify-content:center;cursor:pointer}.wv-rb.rg{color:#c62f22}
+.wa-in.lock>.wa-send{justify-self:end}
+@keyframes wvTour{to{transform:rotate(360deg)}}@keyframes wvGlisse{50%{transform:translateX(-5px)}}@keyframes wvMonte{50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.wv-rm,.wv-rs span,.wv-lk svg+svg{animation:none}}
