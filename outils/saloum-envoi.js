@@ -7432,7 +7432,8 @@ function eauBossSys(D) {
     '3) S\'il manque une information indispensable (montant, client, forfait…), pose une seule question courte avec « reponse », sans outil.\n' +
     '4) Prends les id dans les DONNÉES (clients[].id, clients[].releves[].id, clients[].paiements[].id, mouvements_recents[].id, robinets_retires[].id, wifi.logiciel.credits_a_encaisser[].id). Un client qui paie l\'eau = paiement_eau, jamais mouvement_eau. Date vide = aujourd\'hui.\n' +
     '5) Wi-Fi : forfaits et prix dans DONNÉES.wifi.forfaits (prix du forfait si Cheikh n\'en donne pas). Les créances de la console (wifi.console.creances) : « Il a payé » ou « Il ne paiera pas » se font dans l\'application Wi-Fi Natif (touchez le crédit) ; celles vendues ici ou dans le logiciel (wifi.logiciel.credits_a_encaisser) avec ticket_wifi action credit_paye. ' +
-    'Pour les questions sur le Wi-Fi (connectés, ventes, créances, dépenses, solde, tickets pas encore vendus), réponds avec DONNÉES.wifi (console = calculs de la console et de l\'application ; logiciel = ventes faites dans le logiciel ou ici).\n' +
+    'Pour les questions sur le Wi-Fi (connectés, ventes, créances, dépenses, solde, tickets pas encore vendus), réponds avec DONNÉES.wifi (console = calculs de la console et de l\'application ; logiciel = ventes faites dans le logiciel ou ici ; logiciel.vendeurs = chaque vendeur, ses ventes par moyen, espèces et Wave à part, et doit_remettre, en moins = Cheikh lui doit). ' +
+    'L\'argent Wave des tickets arrive directement sur le compte Wave Business de Cheikh : un vendeur ne le remet pas, sa commission compte quand même dessus.\n' +
     'RÈGLES : utilise seulement les DONNÉES ; n\'invente jamais un montant, un index, une date ni un ticket. Les autres affaires du groupe (Saloum Automobile, Saloum Agro) ne se font pas sur ce numéro : dis-lui simplement de les faire au numéro de l\'entreprise (76 628 96 24), où tu es aussi, ou dans le logiciel. ' +
     'Pour une salutation, réponds brièvement et dis en une phrase ce que tu peux faire.\n\nDONNÉES :\n' + JSON.stringify(D);
 }
@@ -11743,7 +11744,7 @@ const wfAgo = t => { if (!t) return 'jamais'; const m = Math.round((Date.now() -
 async function wfBossInfo(env) {
   const s = await wfLoad(env), Lg = await wfLedger(env, s), D = wfNames(await wfRaw(env), Lg), d = wfCompute(D, s.st);
   const td = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), ym = td.slice(0, 7), dd = v => String(v || '').replace('T', ' ').slice(0, 10);
-  const sumS = L => ({ tickets: L.length, montant: L.reduce((t, x) => t + (+x.price || 0), 0) }), LV = Lg.v || [];
+  const sumS = L => ({ tickets: L.length, montant: L.reduce((t, x) => t + (+x.price || 0), 0) }), sumP = L => Object.assign(sumS(L), { par_moyen: wfPar(L) }), LV = Lg.v || [], mois = x => String(x.d || '').slice(0, 7) === ym;
   const today = d.sales.filter(x => dd(x.started) === td), month = d.sales.filter(x => dd(x.started).slice(0, 7) === ym);
   const ai = {
     routeur_vu: wfAgo(s.seen), console_lue: D && D.at ? wfAgo(D.at) : 'jamais',
@@ -11755,7 +11756,9 @@ async function wfBossInfo(env) {
       creances_total: d.debt, creances: d.unpaid.slice(0, 40).map(c => ({ ticket: d.tk(c), client: c.client || '', montant: d.am(c), echeance: wfSd(c.dueDate || ''), en_retard: !!(String(c.dueDate || '').slice(0, 10) && td > String(c.dueDate).slice(0, 10)) })),
       creances_perdues: d.lost.slice(0, 20).map(l => ({ ticket: d.tk(l), client: l.client || '', montant: d.am(l), le: wfSd(l.date || '') })), du_aux_clients: d.owedTotal,
       dernieres_depenses: d.exp.slice().sort((a, b) => String(a.date || '') < String(b.date || '') ? 1 : -1).slice(0, 8).map(e => ({ quoi: e.description || 'Dépense', montant: d.am(e), le: wfSd(e.date || '') })) },
-    logiciel: Object.assign({ ventes_aujourd_hui: sumS(LV.filter(x => x.d === td)), ventes_ce_mois: sumS(LV.filter(x => String(x.d || '').slice(0, 7) === ym)) }, wfLogi(LV, D, s)) };
+    logiciel: Object.assign({ ventes_aujourd_hui: sumP(LV.filter(x => x.d === td)), ventes_ce_mois: sumP(LV.filter(mois)),
+      /* chaque vendeur : espèces et Wave à part, et ce qu'il doit remettre (en moins : ce qu'on lui doit) (v1045) */
+      vendeurs: s.sellers.map(e => { const L = LV.filter(x => x.by === e), A = wfAcct(Lg, s, e); return { vendeur: (s.names || {})[e] || (L.length && !/@/.test(L[L.length - 1].byName || '') ? L[L.length - 1].byName : '') || 'vendeur', aujourd_hui: sumP(L.filter(x => x.d === td)), ce_mois: sumP(L.filter(mois)), doit_remettre: A.net, commission_pour_cent: A.rate }; }) }, wfLogi(LV, D, s)) };
   return { ai, d, s, Lg };
 }
 /* Des ventes du logiciel : les crédits à encaisser, et les tickets vendus jamais connectés (ceux qu'on peut donner à un autre client, v1044). */
@@ -11764,12 +11767,20 @@ function wfLogi(LV, D, s) {
   return { credits_a_encaisser: LV.filter(x => x.mode === 'Crédit' && !x.paidAt).slice(-40).map(x => ({ id: x.id, ticket: x.u, client: x.client, forfait: x.prof, prix: x.price, vendu_le: wfSd(x.d), a_payer_le: wfSd(x.due) })),
     jamais_connectes: LV.slice(-400).filter(x => !wfUsed(D, s.st, x.u, s.q.find(y => y.id === x.id))).slice(-40).reverse().map(x => ({ id: x.id, ticket: x.u, client: x.client, forfait: x.prof, prix: x.price, moyen: x.mode + (x.mode === 'Crédit' && x.paidAt ? ' (payé)' : ''), vendu_le: wfSd(x.d), vendeur: nm(x) })) };
 }
-/* L'argent d'un vendeur : même calcul que vAcct() et vNet() de js/wifi.js (les deux changent ensemble). */
+/* Comment une vente a été payée ('' = pas encore, ou gratuit) et quand ; les ventes rangées par moyen (« espèces 4 000 F, Wave 1 500 F »). Comme payOf(), payAt() et parts() de js/wifi.js (v1045). */
+const wfPay = v => v.mode === 'Crédit' ? (v.paidAt ? v.paidMode || 'Espèces' : '') : v.mode === 'Gratuit' ? '' : v.mode || 'Espèces', wfPayAt = v => v.mode === 'Crédit' ? (+v.paidAt || Date.parse(v.paidAt) || v.at) : v.at;
+const wfPar = L => { const o = {}; ['espèces', 'Wave', 'Orange Money', 'à crédit'].forEach(m => { o[m] = 0; }); L.forEach(v => { if (!(+v.price > 0)) return; const p = wfPay(v), m = p === 'Espèces' ? 'espèces' : p || (v.mode === 'Crédit' ? 'à crédit' : 'gratuit'); o[m] = (o[m] || 0) + +v.price; }); Object.keys(o).forEach(m => { if (!o[m]) delete o[m]; }); return o; };
+const wfParDit = o => Object.keys(o || {}).map(m => m + ' ' + fmtF(o[m]) + ' F').join(', ');
+/* L'argent d'un vendeur : même calcul que vWav(), vAcct() et vNet() de js/wifi.js (ils changent ensemble). L'argent Wave arrive directement sur le compte Wave du responsable (Cheikh, 31/12/2026 :
+   « c'est Wave Business et mon propre lien ») : le vendeur ne le remet pas, sa commission compte quand même dessus (v1045). Les versements notés avant (sans « wv ») gardent leur calcul. */
 function wfAcct(Lg, s, e) {
-  const V = (Lg.v || []).filter(x => x.by === e && +x.price > 0), W = (Lg.vers || []).filter(x => x.e === e && x.st === 'ok'), rate = +((s.rates || {})[e]) || 0, mo = {}; let enc = 0, gain = 0;
-  V.forEach(x => { if ((x.mode !== 'Crédit' && x.mode !== 'Gratuit') || (x.mode === 'Crédit' && x.paidAt && (x.paidBy || x.by) === e)) enc += +x.price; const m = String(x.d || '').slice(0, 7); mo[m] = (mo[m] || 0) + +x.price; });
+  const V = (Lg.v || []).filter(x => x.by === e && +x.price > 0), W = (Lg.vers || []).filter(x => x.e === e && x.st === 'ok'), rate = +((s.rates || {})[e]) || 0, mo = {}; let enc = 0, wave = 0, gain = 0;
+  const has = x => !!wfPay(x) && (x.mode !== 'Crédit' || (x.paidBy || x.by) === e), cut = x => Math.min(+x.at || 0, Date.parse(x.d + 'T23:59:59Z') || Infinity), A = W.filter(x => !x.wv); let t0 = 0, b = 0, old = 0;
+  A.forEach(x => { if (x.k === 'argent' && +x.amount > 0) { t0 = Math.max(t0, cut(x)); b -= +x.amount; } }); A.forEach(x => { if (x.k === 'commission' && x.keep && cut(x) <= t0) b -= +x.amount || 0; });
+  V.forEach(x => { if (has(x) && wfPayAt(x) <= t0) { b += +x.price; if (wfPay(x) === 'Wave') old += +x.price; } }); old = Math.min(old, Math.max(0, b)); enc -= old; wave += old; /* un ancien reste qui vient de ventes Wave n'est plus demandé */
+  V.forEach(x => { if (has(x)) { if (wfPay(x) === 'Wave' && wfPayAt(x) > t0) wave += +x.price; else enc += +x.price; } const m = String(x.d || '').slice(0, 7); mo[m] = (mo[m] || 0) + +x.price; });
   Object.values(mo).forEach(v => { gain += Math.round(v * rate / 100); }); const sum = f => W.filter(f).reduce((t, x) => t + (+x.amount || 0), 0), remis = sum(x => x.k === 'argent'), kept = sum(x => x.k === 'commission' && x.keep), paid = sum(x => x.k === 'commission');
-  return { rate, enc, remis, gain, paid, mois: Math.round((mo[new Date().toISOString().slice(0, 7)] || 0) * rate / 100), net: enc - remis - kept - (gain - paid) };
+  return { rate, enc, wave, remis, gain, paid, mois: Math.round((mo[new Date().toISOString().slice(0, 7)] || 0) * rate / 100), net: enc - remis - kept - (gain - paid) };
 }
 /* ---- Tous les vendeurs de tickets vendent aussi par WhatsApp, au 76 260 07 92 (le propriétaire, 31/12/2026 : « tous les vendeurs doivent pouvoir vendre via WhatsApp », « sur 76 260 07 92 », v1044).
    Un vendeur choisi dans Tickets Wi-Fi › « Vendeurs » est reconnu par son numéro WhatsApp ; ce qu'il vend est à son nom, au prix du forfait, avec sa commission, comme dans le logiciel (wfSellDo).
@@ -11814,12 +11825,12 @@ const wfAide = F => 'Pour vendre un ticket Wi-Fi, écrivez par exemple :\n• ve
   (F.length ? '\n\nForfaits : ' + F.map(p => p.name + ' ' + fmtF(p.price) + ' F').join(', ') + '.' : '');
 /* Ses ventes, son compte : seulement les siens. */
 async function wfVendInfo(env, V) {
-  const s = V.s, Lg = await wfLedger(env, s), D = await wfRaw(env), mine = (Lg.v || []).filter(x => x.by === V.me), td = new Date().toISOString().slice(0, 10), S = L => ({ tickets: L.length, montant: L.reduce((t, x) => t + (+x.price || 0), 0) }), A = wfAcct(Lg, s, V.me), F = wfForce((s.st && s.st.profiles) || []);
+  const s = V.s, Lg = await wfLedger(env, s), D = await wfRaw(env), mine = (Lg.v || []).filter(x => x.by === V.me), td = new Date().toISOString().slice(0, 10), S = L => ({ tickets: L.length, montant: L.reduce((t, x) => t + (+x.price || 0), 0), par_moyen: wfPar(L) }), A = wfAcct(Lg, s, V.me), F = wfForce((s.st && s.st.profiles) || []);
   return { A, F, today: S(mine.filter(x => x.d === td)), month: S(mine.filter(x => String(x.d || '').slice(0, 7) === td.slice(0, 7))),
     ai: { routeur_vu: wfAgo(s.seen), forfaits: F.map(p => ({ nom: p.name, prix: p.price, duree: p.validity })), console: {}, logiciel: wfLogi(mine, D, s) } };
 }
-const wfVendDit = X => 'Vos ventes de tickets Wi-Fi\nAujourd\'hui : ' + X.today.tickets + ' ticket(s), ' + fmtF(X.today.montant) + ' F\nCe mois : ' + X.month.tickets + ' ticket(s), ' + fmtF(X.month.montant) + ' F' + (X.A.rate ? '\nVotre commission du mois (' + X.A.rate + ' %) : ' + fmtF(X.A.mois) + ' F' : '') +
-  '\n' + (X.A.net > 0 ? 'Vous devez remettre : ' + fmtF(X.A.net) + ' F' + (X.A.rate ? ' (commission déjà retirée)' : '') : X.A.net < 0 ? 'On vous doit : ' + fmtF(-X.A.net) + ' F' : 'Tout est réglé.') + (X.ai.logiciel.credits_a_encaisser.length ? '\nCrédits à encaisser : ' + X.ai.logiciel.credits_a_encaisser.map(x => x.client + ' ' + fmtF(x.prix) + ' F').join(', ') : '');
+const wfVendDit = X => 'Vos ventes de tickets Wi-Fi' + [['Aujourd\'hui', X.today], ['Ce mois', X.month]].map(([n, S]) => '\n' + n + ' : ' + S.tickets + ' ticket(s), ' + fmtF(S.montant) + ' F' + (S.montant ? ' (' + wfParDit(S.par_moyen) + ')' : '')).join('') + (X.A.rate ? '\nVotre commission du mois (' + X.A.rate + ' %) : ' + fmtF(X.A.mois) + ' F' : '') +
+  '\n' + (X.A.net > 0 ? 'Vous devez remettre : ' + fmtF(X.A.net) + ' F' + (X.A.rate ? ' (commission déjà retirée)' : '') : X.A.net < 0 ? 'On vous doit : ' + fmtF(-X.A.net) + ' F' : 'Tout est réglé.') + (X.month.par_moyen.Wave ? '\nL\'argent Wave est déjà chez le responsable : vous n\'avez pas à le remettre.' : '') + (X.ai.logiciel.credits_a_encaisser.length ? '\nCrédits à encaisser : ' + X.ai.logiciel.credits_a_encaisser.map(x => x.client + ' ' + fmtF(x.prix) + ' F').join(', ') : '');
 const WFV_TOOLS = [
   { name: 'reponse', description: 'Ta réponse écrite au vendeur : question, information. Inutile quand une fiche suffit.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'court, en français simple (ou en wolof s\'il parle wolof)' } }, required: ['texte'] } },
   { name: 'ticket_wifi', description: 'Prépare la fiche : vendre des tickets (forfait, nom du client obligatoire, moyen ; espèces par défaut), noter qu\'un de ses crédits est payé (credit_paye), ou donner un ticket jamais connecté à un autre client quand le premier a changé d\'avis (autre_client : ticket ou ancien_client, et client = le nouveau).', input_schema: { type: 'object', properties: {
@@ -11859,7 +11870,7 @@ async function wfVend(env, e) {
     if (env.ANTHROPIC_KEY && !(await aiDown(env))) {
       waTyping(env, EAU_PID, e.id); const hist = aiHist(c.msgs), D = { vendeur: V.name, aujourd_hui: new Date().toISOString().slice(0, 10), forfaits: X.ai.forfaits, ses_ventes_aujourd_hui: X.today, ses_ventes_ce_mois: X.month, son_compte: { commission_pour_cent: X.A.rate, commission_ce_mois: X.A.mois, a_remettre: X.A.net }, ses_credits_a_encaisser: X.ai.logiciel.credits_a_encaisser, ses_tickets_jamais_connectes: X.ai.logiciel.jamais_connectes };
       const r = await aiCall(env, { max_tokens: 700, tools: WFV_TOOLS, system: 'Tu es ' + AI_NAME + ', l\'assistant du Wi-Fi Ngayen Daour. ' + V.name + ', vendeur de tickets Wi-Fi, t\'écrit sur WhatsApp. Réponds court (1 à 3 phrases), en français simple, ou en wolof simple s\'il parle wolof. Tu l\'aides à VENDRE DES TICKETS avec l\'outil ticket_wifi : il prépare une fiche, et c\'est son « oui » qui l\'enregistre ; ne dis jamais que c\'est fait. Fiche préparée : n\'écris rien d\'autre. Plusieurs ventes dans un message : appelle l\'outil pour chacune, dans la même réponse. ' +
-        'S\'il manque le forfait ou le nom du client, demande-le en une phrase. Le prix est toujours celui du forfait. Le client a changé d\'avis et un autre prend le ticket : autre_client, jamais une nouvelle vente ; seulement un ticket de ses_tickets_jamais_connectes (un ticket déjà connecté ne change plus de client). Pour remettre l\'argent ou voir un ticket : dans le logiciel, Tickets Wi-Fi. Autre chose que les tickets (Saloum Agro, atelier) : au numéro de l\'entreprise, 76 628 96 24. N\'invente rien, utilise seulement les DONNÉES ; tu n\'as pas les ventes des autres vendeurs ni la console.\n\nDONNÉES :\n' + JSON.stringify(D),
+        'S\'il manque le forfait ou le nom du client, demande-le en une phrase. Le prix est toujours celui du forfait. Le client a changé d\'avis et un autre prend le ticket : autre_client, jamais une nouvelle vente ; seulement un ticket de ses_tickets_jamais_connectes (un ticket déjà connecté ne change plus de client). par_moyen = ses ventes en espèces, par Wave… : l\'argent Wave arrive directement chez le responsable, le vendeur remet seulement le reste (a_remettre, commission déjà retirée ; en moins = on lui doit). Pour remettre l\'argent ou voir un ticket : dans le logiciel, Tickets Wi-Fi. Autre chose que les tickets (Saloum Agro, atelier) : au numéro de l\'entreprise, 76 628 96 24. N\'invente rien, utilise seulement les DONNÉES ; tu n\'as pas les ventes des autres vendeurs ni la console.\n\nDONNÉES :\n' + JSON.stringify(D),
         messages: [{ role: 'user', content: (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + (R.pends.length ? '(Fiches qui attendent son « oui » : ' + R.pends.map(x => 'n° ' + x.no + ' ' + String(x.preview || '').split('\n')[0].slice(0, 80)).join(' ; ') + ')\n' : '') + 'Nouveau message : ' + txt }] }, { small: true });
       const C = (r && r.ok && r.j && r.j.content) || [], O = []; let say = C.filter(x => x.type === 'tool_use' && x.name === 'reponse').map(x => String((x.input || {}).texte || '').trim()).filter(Boolean).join('\n') || C.filter(x => x.type === 'text').map(x => String(x.text || '').trim()).filter(Boolean).join('\n');
       for (const u of C.filter(x => x.type === 'tool_use' && x.name === 'ticket_wifi').slice(0, 5)) { const P = wfPrep(X.ai, u.input || {}, V); O.push(P.T ? push(P) : P.msg); }
@@ -11938,7 +11949,7 @@ async function wfRoutes(req, env, url, origin) {
       if (!s.sellers.includes(e)) return out({ error: 'Vendeur inconnu' }, 400, origin);
       if (!boss && k !== 'argent') return out({ error: 'Seul le responsable note la commission payée.' }, 403, origin);
       if (amount <= 0 && !(k === 'argent' && keep > 0)) return out({ error: 'Écrivez le montant.' }, 400, origin);
-      const base = { e, mode: wfClean(b.mode || 'Espèces').slice(0, 20), d: dOk(b.d), note: wfClean(b.note).slice(0, 120), at: now, by: me, st: boss ? 'ok' : 'attente' }, add = [];
+      const base = { e, mode: wfClean(b.mode || 'Espèces').slice(0, 20), d: dOk(b.d), note: wfClean(b.note).slice(0, 120), at: now, by: me, st: boss ? 'ok' : 'attente', wv: 1 }, add = []; /* wv : noté depuis que l'argent Wave n'est plus demandé au vendeur (v1045) */
       if (amount > 0) add.push({ id: nid(), k, amount, ...base });
       if (k === 'argent' && keep > 0) add.push({ id: nid() + 'c', k: 'commission', amount: keep, keep: true, ...base, note: 'Gardée sur l\'argent des tickets' });
       Lg.vers.push(...add); await put();
