@@ -1,7 +1,8 @@
 /* Relais, reçu d'eau et ticket de paiement en PHOTO (Cheikh, 31/12/2026, captures WhatsApp : « ça doit s'afficher comme une photo, pas PDF, comme le Wi-Fi », v1048).
    Le relais n'a pas d'écran pour dessiner : ce fichier dessine lui-même les lettres et les traits, puis fabrique l'image (PNG, 8 bits RGB, le format que WhatsApp accepte).
    photoRecu({ title, sub1, sub2, rows }) : les mêmes lignes que le ticket imprimé (ticket() de js/prive.js, eauTicket() du relais) → l'image, en octets.
-   Moins haute que le ticket : dans la discussion, WhatsApp coupe le haut et le bas d'une photo trop haute ; tout se lit sans l'ouvrir. Le PDF reste pour l'imprimante.
+   Exactement le reçu de 80 mm de l'imprimante (Cheikh, même jour, avec sa capture : « ça doit être comme ce format », v1051 ; avant, une photo moins haute). Dans la discussion, WhatsApp montre
+   le milieu d'une photo haute (du client au montant) ; on la touche pour tout voir. Le PDF reste pour l'imprimante.
    Envoyé avec le relais par .github/workflows/relais.yml ; s'il manque, le relais envoie le PDF comme avant. Lettres : Liberation Sans (licence SIL OFL 1.1), une partie seulement. */
 const CH = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÀÂÄÇÈÉÊËÎÏÑÔÖÙÛÜŒàáâäçèéêëîïñóôöùûüœŋŊ«»°³·×–’…€";
 const LET = {
@@ -22,6 +23,7 @@ function font(st) {
 }
 const net = t => String(t == null ? '' : t).replace(/[\u00a0\u202f\s]+/g, ' ').replace(/[‘]/g, '’').replace(/—/g, '–').trim();
 const lettre = (T, ch) => T[ch] || T[ch.normalize('NFD')[0]] || T['?'];
+const larg = (t, st, sz) => { const T = font(st); let w = 0; for (const ch of net(t)) w += lettre(T, ch).w; return w * sz / 1024; };
 
 /* Une page blanche en gris ; tout est rempli par contours, avec des bords lisses. Les mesures sont celles d'une page de 1200 ; l'image fait 1080 (E). */
 function page(PW, PH) {
@@ -48,10 +50,9 @@ function page(PW, PH) {
     for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w - 1; x++) { s += A[y * w + x]; const c = Math.min(1, Math.abs(s)); if (c > 0.004 && x0 + x < W) { const i = (y0 + y) * W + x0 + x; G[i] = Math.round(G[i] + (g - G[i]) * c); } } }
   }
   const D = {
-    width(t, st, sz) { const T = font(st); let w = 0; for (const ch of net(t)) w += lettre(T, ch).w; return w * sz / 1024; },
     /* Écrit ; al : l gauche, r droite, c milieu. */
     text(t, x, y, st, sz, al, g) {
-      t = net(t); const T = font(st), k = sz / 1024; if (al !== 'l') { const w = D.width(t, st, sz); x -= al === 'r' ? w : w / 2; }
+      t = net(t); const T = font(st), k = sz / 1024; if (al !== 'l') { const w = larg(t, st, sz); x -= al === 'r' ? w : w / 2; }
       for (const ch of t) { const q = lettre(T, ch), P = p => [x + p[0] * k, y - p[1] * k];
         if (q.c.length) fill(q.c.map(c => { const o = [P(c[0])]; let a = o[0]; c.slice(1).forEach(s => { if (typeof s[0] === 'number') { a = P(s); o.push(a); return; } const m = P(s[0]), b = P(s[1]), n = Math.max(2, Math.min(8, Math.ceil(Math.sqrt(Math.abs(a[0] - 2 * m[0] + b[0]) + Math.abs(a[1] - 2 * m[1] + b[1])) * 1.4))); for (let i = 1; i <= n; i++) { const u = i / n, v = 1 - u; o.push([v * v * a[0] + 2 * u * v * m[0] + u * u * b[0], v * v * a[1] + 2 * u * v * m[1] + u * u * b[1]]); } a = b; }); return o; }), g || 0);
         x += q.w * k; }
@@ -76,22 +77,31 @@ async function png(G, W, H) {
   const h = new Uint8Array(13), hv = new DataView(h.buffer); hv.setUint32(0, W); hv.setUint32(4, H); h[8] = 8; h[9] = 2; put('IHDR', h); put('IDAT', z); put('IEND', new Uint8Array(0)); return out;
 }
 
-/* Le reçu. rows : [nom, valeur] ; la ligne « MONTANT… » est encadrée ; la date limite et le jour de chaque mois vont en bas, sur une seule ligne. */
+/* Le reçu : le même dessin que le reçu de 80 mm imprimé (ticket() du logiciel), aux mêmes mesures, en millimètres et en points : ils changent ensemble.
+   Une petite marge blanche autour (B), pour que le cadre reste entier dans la discussion. rows : [nom, valeur] ; la ligne « MONTANT… » est encadrée. */
 export function photoRecu(t) {
-  const W = 1200, M = 62, A = [].concat(t.rows || []).map(r => [net(r[0]), net(r[1])]), of = rx => { const i = A.findIndex(r => rx.test(r[0])); return i < 0 ? null : A.splice(i, 1)[0]; };
-  const big = of(/^MONTANT|^PAY[ÉE] /), jour = of(/^Délai/), lim = of(/^Date limite/), fin = of(/^Reste à payer|^Compte$/);
-  const bas = lim ? 'À payer avant le ' + lim[1] + (jour ? ' (' + jour[1] + ')' : '') : fin ? (/^Compte$/.test(fin[0]) ? fin[1] : fin[0] + ' : ' + fin[1]) : '', st = 84;
-  const H = 372 + A.length * st + (big ? 158 : 0) + (bas ? 76 : 0) + 92, D = page(W, H); let y;
-  const serre = (s, f, sz, w) => { while (sz > 24 && D.width(s, f, sz) > w) sz -= 2; return sz; }; /* un nom très long s'écrit plus petit, jamais coupé */
-  const vague = y => { for (let x = M; x < W - M - 4; x += 49) { const r = Math.min(x + 49, W - M); D.line(x, y, x + 24.5, y - 17, 8); D.line(x + 24.5, y - 17, r, y, 8); } };
-  D.box(14, 14, W - 28, H - 28, 44, 11); D.box(44, 44, W - 88, 124, 26);
-  D.text(t.title, W / 2, 132, 'b', serre(net(t.title), 'b', 76, W - 160), 'c', 255); D.text(t.sub1, W / 2, 230, 'b', serre(net(t.sub1), 'b', 52, W - 2 * M), 'c');
-  if (t.sub2) D.text(t.sub2, W / 2, 284, 'n', serre(net(t.sub2), 'n', 42, W - 2 * M), 'c');
-  vague(328); y = 398;
-  A.forEach((r, i) => { const lw = D.width(r[0], 'n', 45); D.text(r[0], M, y, 'n', 45, 'l'); D.text(r[1], W - M, y, 'b', serre(r[1], 'b', 53, W - 2 * M - lw - 30), 'r');
-    if (i < A.length - 1 || !big) for (let x = M; x < W - M; x += 36) D.line(x, y + 27, Math.min(W - M, x + 21), y + 27, 5); y += st; });
-  if (big) { D.box(44, y - 44, W - 88, 126, 24, 11); const lw = D.width(big[0], 'b', 55); D.text(big[0], M + 22, y + 39, 'b', 55, 'l'); D.text(big[1], W - M - 22, y + 39, 'b', serre(big[1], 'b', 72, W - 2 * M - 74 - lw), 'r'); y += 158; }
-  if (bas) { D.text(bas, W / 2, y - 4, 'b', serre(bas, 'b', 46, W - 2 * M), 'c'); y += 76; }
-  D.text('Jërëjëf !', W / 2, y + 4, 'b', 54, 'c');
+  const B = 1.5, K = 1200 / (72 + 2 * B), mm = v => (v + B) * K, pt = v => v * 0.352778 * K;
+  const serre = (s, f, p, w) => { while (p > 5 && larg(s, f, pt(p)) > w * K) p -= 0.25; return p; }; /* un mot très long s'écrit plus petit, jamais coupé */
+  const coupe = (s, f, p, w) => { const o = []; net(s).split(' ').forEach(m => { const n = o.length ? o[o.length - 1] + ' ' + m : m; if (o.length && larg(n, f, pt(p)) <= w * K) o[o.length - 1] = n; else o.push(m); }); return o; };
+  const sub = t.sub2 ? coupe(t.sub2, 'n', 10, 64) : [];
+  const L = [].concat(t.rows || []).map(r => {
+    const l = net(r[0]), v = net(r[1]), big = /^MONTANT|^PAY/.test(l), ls = big ? 12.5 : 10.5, lv = big ? 12.5 : 11.5, w = big ? 61 : 65;
+    const fit = larg(l, big ? 'b' : 'n', pt(ls)) + larg(v, 'b', pt(lv)) <= (w - 4) * K, vl = fit ? [v] : coupe(v, 'b', lv, w);
+    return { l, v: vl, big, fit, ls, lv, w, h: big ? (fit ? 13 : 13 + 6 * vl.length) : (fit ? 8 : 8 + 5.6 * vl.length) };
+  });
+  const H = 31 + sub.length * 4.8 + L.reduce((s, r) => s + r.h, 0) + 16, D = page(1200, Math.round((H + 2 * B) * K));
+  const T = (s, x, y, f, p, al, w, g) => D.text(s, mm(x), mm(y), f, pt(w ? serre(s, f, p, w) : p), al, g), line = (xa, ya, xb, yb, lw) => D.line(mm(xa), mm(ya), mm(xb), mm(yb), lw * K);
+  const wave = y => { for (let x = 4; x < 68; x += 4) { line(x, y, x + 2, y - 1.4, 0.7); line(x + 2, y - 1.4, x + 4, y, 0.7); } };
+  const dash = y => { for (let x = 3.5; x < 68.5; x += 3) line(x, y, Math.min(68.5, x + 1.8), y, 0.45); };
+  D.box(mm(0.65), mm(1.15), 70.7 * K, (H - 2.3) * K, 3.35 * K, 0.7 * K); D.box(mm(3), mm(4), 66 * K, 11 * K, 2 * K);
+  let y = 21.5; T(t.title, 36, 11.8, 'b', 15, 'c', 62, 255); T(t.sub1, 36, y, 'b', 11.5, 'c', 64); y += 5; sub.forEach(s => { T(s, 36, y, 'n', 10, 'c', 64); y += 4.8; }); wave(y); y += 8;
+  L.forEach((r, i) => {
+    if (r.big) D.box(mm(2), mm(y - 6.5), 68 * K, (r.h - 2) * K, 2.3 * K, K);
+    T(r.l, r.big ? 5 : 3.5, y, r.big ? 'b' : 'n', r.ls, 'l', r.w); const x = r.big ? 67 : 68.5;
+    if (r.fit) T(r.v[0], x, y, 'b', r.lv, 'r'); else r.v.forEach((s, n) => T(s, x, y + (r.big ? 6 : 5.6) * (n + 1), 'b', r.lv, 'r', r.w));
+    if (!r.big && !(L[i + 1] || {}).big) dash(y + r.h - 5.2); /* le trait juste avant le cadre du montant se mélangeait avec lui */
+    y += r.h;
+  });
+  y -= 2; wave(y); T('Jërëjëf !', 36, y + 7.5, 'b', 13, 'c');
   return D.png();
 }
