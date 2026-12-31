@@ -3210,6 +3210,17 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 .wa-in.lock>.wa-send{justify-self:end}
 @keyframes wvTour{to{transform:rotate(360deg)}}@keyframes wvGlisse{50%{transform:translateX(-5px)}}@keyframes wvMonte{50%{transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){.wv-rm,.wv-rs span,.wv-lk svg+svg{animation:none}}
+/* « Reçu » dans la case du message, et la liste des reçus à envoyer (v1053, js/eaumsg.js). */
+.wa-rc{align-self:flex-end;width:88px;height:36px;margin:0 6px 5px -102px;z-index:1;border:0;border-radius:18px;background:#e7f1e1;color:var(--vert);font:inherit;font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;flex:none}
+.wa-in.rc>.input{padding-right:104px}.wa-in.rc.ecrit>.input{padding-right:56px}
+.wa-in.rc.ecrit>.wa-rc{width:40px;margin-left:-54px}.wa-in.rc.ecrit>.wa-rc span,.wa-in.rec>.wa-rc{display:none}
+.wa-rp{flex:none;margin:0 10px 8px;background:#fff;border-radius:16px;box-shadow:0 2px 14px rgba(0,0,0,.2);overflow:hidden;display:flex;flex-direction:column;max-height:46%}
+.wa-rh{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--trait)}.wa-rh b{flex:1;min-width:0}
+.wa-rl{overflow-y:auto;overscroll-behavior:contain}
+.wa-ri{display:flex;align-items:center;gap:10px;padding:10px 12px}.wa-ri+.wa-ri{border-top:1px solid var(--trait)}
+.wa-ri .grow{min-width:0}.wa-ri .grow>b{display:block;font-size:15.5px}.wa-ri .grow>span{display:block;font-size:14px;color:#4f5a4b}
+.wa-ri .btn{flex:none;min-width:92px}
+.wa-rk{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:9px;min-height:42px;border:0;border-radius:21px;background:var(--vert);color:#fff;font:inherit;font-size:15.5px;font-weight:700;cursor:pointer}
 /* Imprimer depuis le téléphone (v1052, js/imprimer.js) : sur le papier, seulement le document ; à l'écran, rien ne change. */
 #suPrint{display:none}
 @media print{

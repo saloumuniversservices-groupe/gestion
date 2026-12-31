@@ -144,8 +144,25 @@
       /* Même apparence et mêmes gestes que la rubrique Messages (demande du 30/12/2026, v1043) : js/eaumsg.js dessine, ici on donne les clients et leur compte. */
       window.SU_EAUMSG.open({
         people: function () { var L = []; robs().forEach(function (r) { [r.phone, r.phone2].forEach(function (p) { var k = p && nz(p); if (k) L.push({ k: k, n: nm(k) || r.name, due: acct(r).rest, id: r.id }); }); }); return L; },
-        fiche: function (id) { var r = robOf(id); if (r) robSheet(r); }
+        fiche: function (id) { var r = robOf(id); if (r) robSheet(r); },
+        recus: recusDe, envoyer: recuVers
       });
+    }
+    /* Partager un reçu sans sortir de la discussion (Cheikh, 31/12/2026, capture d'une discussion : « à partir d'ici je dois pouvoir partager le reçu sans sortir d'ici », v1053) :
+       les reçus et les paiements de ce numéro, le plus récent en haut (js/eaumsg.js les montre), puis l'envoi à ce seul numéro.
+       libre = ce client a écrit depuis moins de 24 heures : la photo part tout de suite, sans attendre l'accord de Meta. */
+    function recusDe(k) {
+      var R = robs().filter(function (r) { return [r.phone, r.phone2].some(function (p) { return p && nz(p) === k; }); }), L = [];
+      R.forEach(function (r) { var qui = R.length > 1 ? r.name : '';
+        rels(r).forEach(function (x) { if (!x.first && +x.amount > 0) L.push({ id: x.id, t: 'Reçu du ' + fr(x.d), m: x.amount, s: relSt(x).t.replace(/^Reçu (.)/, '$1'), deja: !!x.sent, qui: qui, o: (x.d || '') + (x.at || 0) }); });
+        pays(r).forEach(function (y) { L.push({ id: y.id, t: 'Paiement du ' + fr(y.d), m: y.amount, s: y.mode || '', qui: qui, o: (y.d || '') + (y.at || 0) }); }); });
+      return L.sort(function (x, y) { return y.o > x.o ? 1 : -1; });
+    }
+    function recuVers(k, id, libre) {
+      var x = all.filter(function (z) { return z.id === id; })[0], p = !!x && x.k === 'in', r = x && robOf(x.rid || (all.filter(function (z) { return z.id === x.rel; })[0] || {}).rid); if (!r) return Promise.reject({ error: 'reçu introuvable' });
+      var v = Math.round(+x.amount || 0), by = x.by || r.name, rest = p ? payRest(r, x) : 0, nm = nz(r.phone) !== k && r.name2 ? r.name2 : r.name, tk = p ? payT(r, v, x.mode || '', x.d || day(), by, rest) : billT(x);
+      return tkPdf(tk).then(function (blob) { return waSend(k, nm, p ? payTtl(v, by, nm, rest) : billTtl(x), (p ? 'paiement-eau-' : 'recu-eau-') + (x.d || ''), blob, tk, '&disc=1' + (libre ? '&libre=1' : '')); }).then(function (q) { return q.json(); })
+        .then(function (j) { if (!p) col().doc(x.id).update({ sent: Date.now() }).catch(function () {}); return { media: j.media || '', text: j.text || '' }; });
     }
     function robList() {
       var tot = function () { var T = { f: 0, p: 0 }; robs().forEach(function (r) { var c = acct(r); T.f += c.f; T.p += c.p; }); return robs().length + ' robinets · facturé ' + a.fmt(T.f) + ' F · payé ' + a.fmt(T.p) + ' F · <b>reste ' + a.fmt(T.f - T.p) + ' F</b>'; };
@@ -292,18 +309,21 @@
     /* Numéro WhatsApp de l'eau (demande du propriétaire, 12/12/2026 : « relier le 76 260 07 92 avec les robinets ») : les reçus partent de `wa.eauPhoneId`
        (réglages) ; s'il n'est pas encore prêt ou si Meta refuse, ils partent du numéro de l'entreprise comme avant. */
     /* photo = les lignes du ticket : le relais l'envoie en PHOTO, comme le ticket Wi-Fi (Cheikh, 31/12/2026, v1048) ; s'il ne peut pas encore, il envoie le PDF (blob). */
-    var waSend = function (to, nm, title, file, blob, photo) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId && !W.eauPhoneId) return Promise.reject({ error: 'WhatsApp' });
-      var post = function (pid, ph) { var q = 'phoneId=' + encodeURIComponent(pid) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file) + (ph ? '&photo=' + encodeURIComponent(JSON.stringify(ph)) : '');
+    var waSend = function (to, nm, title, file, blob, photo, plus) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId && !W.eauPhoneId) return Promise.reject({ error: 'WhatsApp' });
+      var post = function (pid, ph) { var q = 'phoneId=' + encodeURIComponent(pid) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file) + (ph ? '&photo=' + encodeURIComponent(JSON.stringify(ph)) : '') + (plus || '');
         return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob }).then(function (r) { if (!r.ok) throw { error: 'refusé', http: r.status }; return r; }); };
       /* Le relais a répondu par une erreur : une 2e fois sans la photo. Pas de réponse du tout : pas de 2e envoi ici (le client l'a peut-être déjà reçu). */
       var one = function (pid) { return photo ? post(pid, photo).catch(function (e) { if (!e || !e.http) throw e; return post(pid); }) : post(pid); };
+      if (plus) return one(W.eauPhoneId || W.phoneId); /* depuis la discussion : seulement le numéro de l'eau */
       if (!W.eauPhoneId || W.eauPhoneId === W.phoneId) return one(W.phoneId);
       return one(W.eauPhoneId).catch(function (e) { if (!W.phoneId) throw e; return one(W.phoneId); }); };
+    /* Ce que dit le message du reçu ; un reçu déjà payé ne dit plus « à payer avant le … » (v1053). */
+    function billTtl(x) { return 'reçu d\'eau du ' + fr(x.d) + ' : ' + a.fmt(x.amount) + ' FCFA' + (relSt(x).rest > 0 || x.hist ? ' à payer avant le ' + fr(x.due) : ', tout est payé'); }
     /* Envoie le reçu à tous les numéros ; rend la liste des noms qui l'ont reçu. */
     function sendBill(x) {
       if (!dests(x).length) return Promise.reject({ error: 'numero' });
       var tk = billT(x); return tkPdf(tk).then(function (blob) { var got = [];
-        return Promise.all(dests(x).map(function (t) { var title = 'reçu d\'eau du ' + fr(x.d) + ' : ' + a.fmt(x.amount) + ' FCFA à payer avant le ' + fr(x.due);
+        return Promise.all(dests(x).map(function (t) { var title = billTtl(x);
           return waSend(t[0], t[1], title, 'recu-eau-' + (x.d || ''), blob, tk).then(function () { got.push(t[1]); }).catch(function () {}); })).then(function () { if (!got.length) throw { error: 'refusé' }; return got; }); });
     }
     /* Avis de paiement (ticket noir et blanc comme le reçu) : quand l'un paie, tous les numéros du client sont prévenus (demande du propriétaire, 10/12/2026). */
@@ -318,20 +338,23 @@
     function printTicket(blob, name) { return window.SU_FIND.printPdf(blob, (name || 'ticket') + '.pdf'); }
     /* Ticket d'un paiement déjà noté : ce qui restait juste après ce paiement. */
     function payPrint(r, y) {
+      payPdf(r, +y.amount || 0, y.mode || '', y.d || day(), y.by || r.name, payRest(r, y)).then(function (bl) { printTicket(bl, 'paiement-eau-' + (y.d || '')); });
+    }
+    function payRest(r, y) {
       var c = acct(r), k = function (z) { return (z.d || '') + String(z.at || 0); }, done = c.pays.filter(function (z) { return k(z) <= k(y); }).reduce(function (t, z) { return t + (+z.amount || 0); }, 0);
       if (!c.pays.some(function (z) { return z.at === y.at && +z.amount === +y.amount; })) done += +y.amount || 0;
       var bills = rels(r).filter(function (x) { return !x.first && (x.d || '') <= (y.d || ''); }).reduce(function (t, x) { return t + (x.paidBefore ? 0 : Math.round(+x.amount || 0)); }, 0);
-      payPdf(r, +y.amount || 0, y.mode || '', y.d || day(), y.by || r.name, Math.max(0, bills - done)).then(function (bl) { printTicket(bl, 'paiement-eau-' + (y.d || '')); });
+      return Math.max(0, bills - done);
     }
     function askPrint(r, d) {
       a.sheet('<h2>Paiement noté</h2><p class="muted">' + esc(r.name) + ' · ' + a.fmt(d.amount) + ' F</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="apP">Imprimer le ticket</button><button class="btn ghost" id="apN">Plus tard</button></div>',
         function (el, close) { el.querySelector('#apN').onclick = close; el.querySelector('#apP').onclick = function () { close(); payPrint(r, d); }; });
     }
+    function payTtl(v, by, nm, rest) { return 'paiement reçu : ' + a.fmt(v) + ' FCFA' + (by && by !== nm ? ' (payé par ' + by + ')' : '') + (rest > 0 ? ', reste ' + a.fmt(rest) + ' FCFA' : ', tout est payé'); }
     function payTell(r, v, mode, d, by) {
       var rest = acct(r).rest, x = { rid: r.id, name: r.name }, tk = payT(r, v, mode, d, by, rest);
       return tkPdf(tk).then(function (blob) { return Promise.all(dests(x).map(function (t) {
-        var title = 'paiement reçu : ' + a.fmt(v) + ' FCFA' + (by && by !== t[1] ? ' (payé par ' + by + ')' : '') + (rest > 0 ? ', reste ' + a.fmt(rest) + ' FCFA' : ', tout est payé');
-        return waSend(t[0], t[1], title, 'paiement-eau-' + d, blob, tk).catch(function () {}); })); });
+        return waSend(t[0], t[1], payTtl(v, by, t[1], rest),'paiement-eau-' + d, blob, tk).catch(function () {}); })); });
     }
     function relOpen(x) {
       var html = function () { return '<h2>Reçu d\'eau · ' + esc(x.name) + '</h2><div class="small muted">Relevé du ' + fr(x.d) + (x.period ? ' · ' + esc(x.period) : '') + (x.wa ? ' · reçu par WhatsApp' : '') + '</div>' +

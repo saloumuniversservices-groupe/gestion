@@ -1529,8 +1529,10 @@ async function waRoutes(req, env, url, origin, ctx) {
       if (mNo) { try { const ss = await fsQueryCmp(await saToken(env), 'sales', ['act'], 'no', 'EQUAL', mNo[1].toUpperCase() + mNo[2] + '-' + mNo[3]); if (ss[0] && ss[0].act === 'agro') b.contact = AGRO_CONTACT; } catch (e) {} } }
     /* Reçu d'eau et ticket de paiement (Mon espace privé) : en PHOTO dans la discussion, comme le ticket Wi-Fi (v1048) ; pas encore possible = le PDF, comme avant.
        Le numéro à appeler est celui de Cheikh (avant : Mandiaye et Abdoulaye, quand la case « Numéro à appeler » de l'eau était vide). */
+    /* disc = envoyé depuis la discussion du client (« Reçu », v1053) : l'assistant le sait et ne coupe pas la parole à Cheikh pendant 30 minutes, comme pour une réponse écrite. libre = ce client a écrit depuis moins de 24 heures. */
+    const moi = b.priv === '1' && who.email.toLowerCase() === EAU_OWNER, parle = async () => { if (!moi || b.disc !== '1') return; try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] (envoyé au client : ' + title + ')' }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} };
     if (b.priv === '1') { b.contact = b.contact || EAU_CONTACT;
-      if (kind === 'doc' && b.photo && who.email.toLowerCase() === EAU_OWNER) { let T = null; try { T = JSON.parse(String(b.photo).slice(0, 4000)); } catch (e) {} if (T && await eauPhoto(env, phoneId, to, name, title, T, b.contact).catch(() => false)) return out({ ok: true, sent: true, photo: true }, 200, origin); } }
+      if (kind === 'doc' && b.photo && moi) { let T = null; try { T = JSON.parse(String(b.photo).slice(0, 4000)); } catch (e) {} const P = T && await eauPhoto(env, phoneId, to, name, title, T, b.contact, b.libre === '1').catch(() => false); if (P) { await parle(); return out({ ok: true, sent: true, photo: true, media: P.media, text: P.text }, 200, origin); } } }
     let comps, tname, text, mid = '';
     if (kind === 'pret') { tname = 'vehicule_pret'; comps = [{ type: 'body', parameters: [name, plate, addr].map(t => ({ type: 'text', text: t })) }]; text = fill(PRET_TEXT, [name, plate, addr]); }
     else {
@@ -1548,9 +1550,10 @@ async function waRoutes(req, env, url, origin, ctx) {
       const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
       /* Factures de l'espace privé de Cheikh (robinets d'eau, demande du 09/12/2026 : « personne d'autre ne doit les voir ») : pas notées dans Messages. */
       const priv = b.priv === '1'; /* seule la page « Mon espace privé » le demande */
+      if (moi) { await eauNote(env, phoneId, to, id, text); await parle(); } /* dans la discussion du client de l'eau, que lui seul voit (v1053) */
       if (!priv) await waNote(env, { k: 'out', id, to, text, type: kind === 'doc' ? 'document' : 'text', by: who.email.toLowerCase(), tpl: kind, t: Math.floor(Date.now() / 1000) });
       if (b.ask) await waNote(env, { k: 'askdone', id: b.ask, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) });
-      return out({ ok: true, sent: true, moved: moved || undefined }, 200, origin);
+      return out({ ok: true, sent: true, moved: moved || undefined, text: moi ? text : undefined }, 200, origin);
     }
     /* Pas encore possible (Meta n'a pas accepté le message, ou autre refus) : la demande attend chez le gérant. */
     const why = (d.error && (d.error.error_user_msg || d.error.message)) || (kind === 'doc' && !mid ? 'envoi du document refusé' : 'refusé');
@@ -7435,6 +7438,7 @@ async function eauRoute(env, evs) {
   /* Messages de Cheikh : réponses aux clients et relevés (une photo du compteur se lit en plus de 30 secondes : la file d'attente donne le temps). */
   for (const e of mine) { if (env.AI_Q) { try { await env.AI_Q.send({ eauBoss: e }); continue; } catch (x) {} } await eauBridge(env, [e]); }
   if (!cl.length) return;
+  for (const n of new Set(cl.map(e => String(e.from || '')).filter(x => /^\d{8,15}$/.test(x)))) await env.MEDIA.put('ai/eau-in/' + n, String(Date.now()), { httpMetadata: { contentType: 'text/plain' } }).catch(() => {}); /* il vient d'écrire : pendant 24 heures, son reçu peut partir en photo (eauIci, v1053) */
   let on = !!(env.ANTHROPIC_KEY && env.GCP_SA && env.WA_TOKEN);
   if (on) { try { const s = await eauPontGet(env); on = !s.aiOff && !(await aiDown(env)); } catch (e) { on = false; } }
   if (!on) return eauBridge(env, cl);
@@ -8417,7 +8421,7 @@ function eauTicket(title, sub1, sub2, rows) {
 /* Reçu d'eau et ticket de paiement en PHOTO (Cheikh, 31/12/2026, captures WhatsApp : « ça doit s'afficher comme une photo, pas PDF, comme le Wi-Fi », v1048).
    L'image est dessinée par outils/photo-recu.js (envoyé avec le relais). WhatsApp ne laisse envoyer une photo à quelqu'un qui n'a pas écrit depuis 24 heures qu'avec un
    message modèle accepté par Meta : « recu_eau_photo », demandé tout seul par le relais (eauPhotoTpl, scheduled ; suivi R2 ai/eau-photo.json). Pas encore accepté,
-   refusé ou panne : le PDF part comme avant (« document_client »). À Cheikh, quand il a écrit au 76 260 07 92 depuis moins de 24 heures, la photo part sans modèle. */
+   refusé ou panne : le PDF part comme avant (« document_client »). À Cheikh, et à un client (v1053), quand il a écrit au 76 260 07 92 depuis moins de 24 heures, la photo part sans modèle. */
 const EAU_CONTACT = 'Cheikh MBOW 77 728 16 99', EAU_IMG = 'recu_eau_photo', EAU_IMG_K = 'ai/eau-photo.json', EAU_IMG_TEXT = 'Bonjour {{1}},\nService de l\'eau : {{2}}.\nPour toute question : {{3}}.\nMerci pour votre confiance.';
 async function eauImg(T) { try { const M = await import('./photo-recu.js'); return await M.photoRecu(T); } catch (e) { return null; } }
 async function eauPhotoTpl(env, voir) {
@@ -8441,15 +8445,28 @@ async function eauPhotoTpl(env, voir) {
   } catch (e) { why = clean(String(e && e.message || e), 200); }
   const n = (P.n || 0) + 1; await garde({ st, why, n }); if (!st && n >= 3) await eauTxt(env, EAU_BY, 'Le message avec la photo du reçu d\'eau n\'a pas pu être demandé à Meta : ' + why + '. Les reçus partent encore en PDF.').catch(() => {}); return st;
 }
-/* true = la photo est partie ; false = pas possible (celui qui appelle envoie le PDF). T = les lignes du ticket ({ title, sub1, sub2, rows }). */
-async function eauPhoto(env, phoneId, to, nm, title, T, tel) {
-  const libre = phoneId === EAU_PID && to === EAU_BY && Date.now() - (+(await eauPontGet(env)).win || 0) < 23.5 * 3600e3;
+/* Le client a écrit au 76 260 07 92 depuis moins de 24 heures (ai/eau-in/<numéro>, posé par eauRoute) : la photo part sans attendre l'accord de Meta (v1053). */
+const eauIci = async (env, to) => { try { const o = await env.MEDIA.get('ai/eau-in/' + to); return !!o && Date.now() - (+(await o.text()) || 0) < 23.5 * 3600e3; } catch (e) { return false; } };
+/* Un reçu ou un ticket de paiement envoyé à un client se voit dans sa discussion (« Messages des clients », v1053), avec ses ✓✓, comme tout message ; la photo est gardée dans le coffre privé.
+   Avant, rien ne disait dans la discussion qu'un reçu était parti. Pas ce qui part chez Cheikh, ni du numéro de l'entreprise. Rend le nom de la photo gardée. */
+async function eauNote(env, phoneId, to, id, text, img) {
+  if (phoneId !== EAU_PID || to === EAU_BY) return ''; const r = () => Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  try {
+    const media = img ? 'out-' + r() : ''; if (img) await env.MEDIA.put('ai/eau-media/' + media, img, { httpMetadata: { contentType: 'image/png' } });
+    await env.MEDIA.put('eau-log/' + r() + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id, to, text, type: img ? 'image' : 'document', media: media || undefined, t: Math.floor(Date.now() / 1000) }] }), { httpMetadata: { contentType: 'application/json' } }); return media;
+  } catch (e) { return ''; }
+}
+/* { id, media } = la photo est partie ; false = pas possible (celui qui appelle envoie le PDF). T = les lignes du ticket ({ title, sub1, sub2, rows }).
+   ecrit = la page sait que ce client a écrit depuis moins de 24 heures (discussion ouverte dans « Messages des clients »). */
+async function eauPhoto(env, phoneId, to, nm, title, T, tel, ecrit) {
+  const libre = phoneId === EAU_PID && (to === EAU_BY ? Date.now() - (+(await eauPontGet(env)).win || 0) < 23.5 * 3600e3 : !!ecrit || await eauIci(env, to));
   if (!libre && (await eauPhotoTpl(env, true)) !== 'APPROVED') return false;
   const img = await eauImg({ title: clean(T.title, 40), sub1: clean(T.sub1, 60), sub2: clean(T.sub2, 90), rows: (Array.isArray(T.rows) ? T.rows : []).slice(0, 12).map(r => [clean(r && r[0], 60), clean(r && r[1], 80)]) }); if (!img) return false;
   const G = 'https://graph.facebook.com/v21.0/' + phoneId, H = { Authorization: 'Bearer ' + env.WA_TOKEN }, fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'image/png'); fd.append('file', new Blob([img], { type: 'image/png' }), 'recu-eau.png');
   const mid = (await (await fetch(G + '/media', { method: 'POST', headers: H, body: fd })).json().catch(() => ({}))).id || ''; if (!mid) return false;
   const L = [clean(nm, 60) || 'cher client', title, contact(tel)], b = libre ? { type: 'image', image: { id: mid, caption: fill(EAU_IMG_TEXT, L) } } : { type: 'template', template: { name: EAU_IMG, language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'image', image: { id: mid } }] }, { type: 'body', parameters: L.map(t => ({ type: 'text', text: t })) }] } };
-  return (await fetch(G + '/messages', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify(Object.assign({ messaging_product: 'whatsapp', to }, b)) })).ok;
+  const r = await fetch(G + '/messages', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify(Object.assign({ messaging_product: 'whatsapp', to }, b)) }); if (!r.ok) return false;
+  const d = await r.json().catch(() => ({})), id = (d.messages && d.messages[0] && d.messages[0].id) || '', text = fill(EAU_IMG_TEXT, L); return { id, text, media: await eauNote(env, phoneId, to, id, text, img) };
 }
 /* Comme sendDocPdf(), mais sans rien écrire dans Messages : c'est l'espace privé de Cheikh. */
 /* Numéro WhatsApp de l'eau (demande du propriétaire, 12/12/2026 : « relier le 76 260 07 92 avec les robinets ») : `wa.eauPhoneId` des réglages ;
@@ -8468,6 +8485,7 @@ async function eauSend1(env, phoneId, to, buf, x, R, nm, forMe, W = {}, o = {}) 
   const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
   const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) return false;
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'document_client', language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: fn } }] }, { type: 'body', parameters: [clean(nm || x.name, 60) || 'cher client', title, contact(R.tel || EAU_CONTACT)].map(t => ({ type: 'text', text: t })) }] } }) });
+  if (r.ok) { const d = await r.json().catch(() => ({})); await eauNote(env, phoneId, to, (d.messages && d.messages[0] && d.messages[0].id) || '', fill(DOC_TEXT, [clean(nm || x.name, 60) || 'cher client', title, contact(R.tel || EAU_CONTACT)])); }
   return r.ok;
 }
 /* Prépare la fiche d'un relevé (null + raison si impossible). */
