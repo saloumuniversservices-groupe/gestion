@@ -82,7 +82,8 @@
     var rels = function (r) { return all.filter(function (x) { return x.k === 'releve' && x.rid === r.id; }).sort(function (x, y) { return (y.d || '') + (y.at || 0) > (x.d || '') + (x.at || 0) ? 1 : -1; }); };
     /* Dernier index connu : le dernier relevé, sinon l'index de départ (vide = premier relevé, non facturé). */
     var lastOf = function (r) { var L = rels(r); if (L.length) return { v: +L[0].cur, d: L[0].d }; return r.idx0 != null && r.idx0 !== '' ? { v: +r.idx0, d: r.d0 || '' } : null; };
-    var calc = function (prev, cur) { var R = reg(), c = Math.max(0, Math.round((cur - prev) * 1000) / 1000); return { conso: c, amount: Math.round(c * (+R.prix || 0) + (+R.fixe || 0)) }; };
+    /* prix : celui de ce client s'il en a un à part (`prix` de son robinet, ex. il arrose son jardin ; Cheikh, 31/12/2026, v1048), sinon le prix normal. */
+    var calc = function (prev, cur, prix) { var R = reg(), c = Math.max(0, Math.round((cur - prev) * 1000) / 1000); return { conso: c, amount: Math.round(c * (+prix > 0 ? +prix : +R.prix || 0) + (+R.fixe || 0)) }; };
     /* Date limite : le jour n de chaque mois (le 15) ; relevé fait ce jour-là ou après → le n du mois suivant (demande du propriétaire, 09/12/2026). */
     var dueOf = function (d, n) { n = Math.min(28, Math.max(1, +n || 15)); var y = +d.slice(0, 4), m = +d.slice(5, 7); if (+d.slice(8, 10) >= n) { m++; if (m > 12) { m = 1; y++; } } return y + '-' + (m < 10 ? '0' : '') + m + '-' + (n < 10 ? '0' : '') + n; };
     var addDays = function (d, n) { var x = new Date((d || day()) + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -129,7 +130,7 @@
         '<label class="field"><span>Unité du compteur</span><select class="input" id="gU">' + ['m³', 'litre'].map(function (u) { return '<option' + (u === R.unit ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select></label></div>' +
         '<div class="grid2f"><label class="field"><span>Payer avant le (jour de chaque mois)</span><input class="input" id="gD" type="number" inputmode="numeric" min="0" value="' + esc(R.delai) + '"></label>' +
         '<label class="field"><span>Frais fixes par reçu (F, facultatif)</span><input class="input" id="gF" type="number" inputmode="numeric" min="0" value="' + esc(R.fixe || '') + '"></label></div>' +
-        '<label class="field"><span>Numéro à appeler (sur le message WhatsApp)</span><input class="input" id="gC" type="tel" maxlength="40" placeholder="ex. 77 000 00 00" value="' + esc(R.tel || '') + '"></label>' +
+        '<label class="field"><span>Numéro à appeler (sur le message WhatsApp)</span><input class="input" id="gC" type="tel" maxlength="40" placeholder="vide = 77 728 16 99" value="' + esc(R.tel || '') + '"></label>' +
         '<button class="btn full" id="gGo">Enregistrer</button>', function (el, close) {
           el.querySelector('#gGo').onclick = function () { var d = { owner: PRIVE_OWNER, t: 'eau', k: 'reglage', nom: el.querySelector('#gN').value.trim(), prix: +String(el.querySelector('#gP').value).replace(',', '.') || 0, unit: el.querySelector('#gU').value, delai: Math.round(+el.querySelector('#gD').value || 0), fixe: Math.round(+el.querySelector('#gF').value || 0), tel: el.querySelector('#gC').value.trim(), at: Date.now() };
             if (!(d.prix > 0)) return a.toast('Écrivez le tarif'); (R.id ? col().doc(R.id).set(d) : col().add(d)).then(function () { close(); a.toast('Règles enregistrées'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
@@ -149,7 +150,7 @@
       var tot = function () { var T = { f: 0, p: 0 }; robs().forEach(function (r) { var c = acct(r); T.f += c.f; T.p += c.p; }); return robs().length + ' robinets · facturé ' + a.fmt(T.f) + ' F · payé ' + a.fmt(T.p) + ' F · <b>reste ' + a.fmt(T.f - T.p) + ' F</b>'; };
       a.sheet('<h2>Robinets et comptes des clients</h2><div class="small muted" id="rbT">' + tot() + '</div><input class="input" id="rbQ" placeholder="Chercher un client…" style="margin-top:8px">' + (RO ? '<div style="height:8px"></div>' : '<button class="btn full" id="rbN" style="margin:8px 0">+ Nouveau client</button>') + '<div class="list" id="rbL"></div>', function (el, close) {
           var paint = function () { var q = el.querySelector('#rbQ').value.trim().toLowerCase(); el.querySelector('#rbL').innerHTML = robs().filter(function (r) { return !q || String(r.name).toLowerCase().indexOf(q) >= 0; }).map(function (r) { var l = lastOf(r), c = acct(r);
-            return '<button type="button" class="item" data-r="' + esc(r.id) + '"><div class="grow"><b>' + rangTag(r) + esc(r.name) + '</b><div class="small muted">' + esc([r.num ? 'Robinet ' + r.num : '', r.phone ? '📱 ' + r.phone : 'pas de numéro'].filter(Boolean).join(' · ')) + ' · dernier relevé : ' + (l ? esc(String(l.v)) + ' ' + esc(reg().unit) + (l.d ? ' (' + fr(l.d) + ')' : '') : 'aucun') + '</div></div><span class="badge">' + (c.rest > 0 ? 'doit ' + a.fmt(c.rest) + ' F' : 'à jour') + '</span></button>'; }).join('') || '<div class="empty">Aucun robinet.</div>';
+            return '<button type="button" class="item" data-r="' + esc(r.id) + '"><div class="grow"><b>' + rangTag(r) + esc(r.name) + '</b><div class="small muted">' + esc([r.num ? 'Robinet ' + r.num : '', r.phone ? '📱 ' + r.phone : 'pas de numéro', +r.prix > 0 ? 'son prix : ' + a.fmt(r.prix) + ' F' : ''].filter(Boolean).join(' · ')) + ' · dernier relevé : ' + (l ? esc(String(l.v)) + ' ' + esc(reg().unit) + (l.d ? ' (' + fr(l.d) + ')' : '') : 'aucun') + '</div></div><span class="badge">' + (c.rest > 0 ? 'doit ' + a.fmt(c.rest) + ' F' : 'à jour') + '</span></button>'; }).join('') || '<div class="empty">Aucun robinet.</div>';
             [].forEach.call(el.querySelectorAll('[data-r]'), function (b) { b.onclick = function () { robSheet(robs().filter(function (r) { return r.id === b.dataset.r; })[0]); }; }); }; /* par-dessus : le Retour revient à cette liste */
           el.querySelector('#rbQ').oninput = paint; paint();
           if (el.querySelector('#rbN')) el.querySelector('#rbN').onclick = function () { robSheet(null); };
@@ -186,6 +187,7 @@
         '<div class="small muted" style="margin:-4px 0 8px">Le reçu part aux deux numéros. Sans numéro, il part sur votre WhatsApp.</div>' +
         '<div class="grid2f"><label class="field"><span>Lieu (quartier, maison…)</span><input class="input" id="rL" maxlength="80" value="' + esc(r.place || '') + '"></label>' +
         '<label class="field"><span>Index de départ (0 si compteur neuf)</span><input class="input" id="rI" type="number" inputmode="decimal" min="0" step="any" value="' + esc(r.idx0 != null ? r.idx0 : '') + '"></label></div>' +
+        '<label class="field"><span>Prix du ' + esc(reg().unit) + ' pour ce client (F), ex. il arrose son jardin</span><input class="input" id="rX" type="number" inputmode="decimal" min="0" step="any" placeholder="vide = prix normal, ' + esc(reg().prix) + ' F" value="' + esc(+r.prix > 0 ? r.prix : '') + '"></label>' +
         '<button class="btn full" id="rGo">Enregistrer</button><div id="rLs">' + lsH() + '</div>' +
         (r.id ? '<button class="btn ghost full" id="rOff" style="margin-top:8px">Ce robinet n\'est plus utilisé</button>' : ''), function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
@@ -198,7 +200,7 @@
           var wireP = function () { [].forEach.call(el.querySelectorAll('[data-pp]'), function (bt) { bt.onclick = function () { var y = (c.pays || []).filter(function (z) { return z.id === bt.dataset.pp; })[0]; if (y) payPrint(r, y); }; }); }; wireP();
           /* Un paiement noté par-dessus : le compte et les listes se refont sur place ; les cases écrites ne sont pas touchées. */
           if (r.id) live(el, function () { if (!$('rAc') || !$('rLs')) return; c = acct(r); L = rels(r); var y = el.scrollTop; $('rAc').innerHTML = accH(); $('rLs').innerHTML = lsH(); wireP(); el.scrollTop = y; });
-          $('rGo').onclick = function () { var iv = String($('rI').value).trim(), d = Object.assign({}, r, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: $('rN').value.trim(), phone: $('rP').value.replace(/[^\d+]/g, ''), phone2: $('rP2').value.replace(/[^\d+]/g, ''), name2: $('rN2').value.trim(), num: $('rM').value.trim(), place: $('rL').value.trim(), idx0: iv === '' ? null : +iv.replace(',', '.'), at: r.at || Date.now() }); delete d.id;
+          $('rGo').onclick = function () { var iv = String($('rI').value).trim(), xv = +String($('rX').value).replace(',', '.'), d = Object.assign({}, r, { prix: xv > 0 && xv !== +reg().prix ? xv : null, owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: $('rN').value.trim(), phone: $('rP').value.replace(/[^\d+]/g, ''), phone2: $('rP2').value.replace(/[^\d+]/g, ''), name2: $('rN2').value.trim(), num: $('rM').value.trim(), place: $('rL').value.trim(), idx0: iv === '' ? null : +iv.replace(',', '.'), at: r.at || Date.now() }); delete d.id;
             if (d.name.length < 2) return a.toast('Écrivez le nom du client');
             var same = robs().filter(function (x) { return x.id !== r.id && ((d.num && x.num === d.num) || x.name.toLowerCase() === d.name.toLowerCase()); })[0];
             if (same && this.dataset.sure !== '1') { this.dataset.sure = '1'; return a.toast('« ' + same.name + ' » existe déjà : touchez encore pour enregistrer quand même'); }
@@ -210,13 +212,14 @@
     /* Fait le relevé d'un robinet (aussi utilisé pour un relevé reçu sur WhatsApp, côté relais). */
     /* Premier relevé d'un client : facturé aussi (demande du propriétaire, 10/12/2026 : « ça doit être facturé parce que c'est une consommation ») :
        l'ancien chiffre est l'index de départ, sinon celui écrit dans « Faire le relevé » (0 pour un compteur neuf). */
-    var relDoc = function (r, cur, dk, per, start) { var R = reg(), l = lastOf(r) || (start != null ? { v: +start || 0, d: '' } : null), base = { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: r.id, name: r.name, phone: r.phone || '', num: r.num || '', cur: cur, unit: R.unit, d: dk, period: per, at: Date.now() };
+    var relDoc = function (r, cur, dk, per, start, prix) { var R = reg(), px = +prix > 0 ? +prix : +r.prix > 0 ? +r.prix : +R.prix, l = lastOf(r) || (start != null ? { v: +start || 0, d: '' } : null), base = { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: r.id, name: r.name, phone: r.phone || '', num: r.num || '', cur: cur, unit: R.unit, d: dk, period: per, at: Date.now() };
       if (!l) return Object.assign(base, { first: true, prev: null, conso: 0, amount: 0, paid: true });
-      var x = calc(l.v, cur); return Object.assign(base, { prev: l.v, dPrev: l.d || '', conso: x.conso, prix: +R.prix, fixe: +R.fixe || 0, amount: x.amount, delai: +R.delai || 0, due: dueOf(dk, R.delai), paid: false }); };
+      var x = calc(l.v, cur, px); return Object.assign(base, { prev: l.v, dPrev: l.d || '', conso: x.conso, prix: px, fixe: +R.fixe || 0, amount: x.amount, delai: +R.delai || 0, due: dueOf(dk, R.delai), paid: false }); };
     /* « Faire le relevé » (js/releve.js, refait le 31/12/2026, v1047) : les chiffres écrits restent gardés, tous les relevés s'enregistrent d'un seul coup, puis les reçus partent
        un par un. Ici : les clients, les calculs (inchangés), l'écriture et l'envoi. */
     function relO() {
-      return { robs: robs(), reg: reg(), last: lastOf, calc: calc, odd: odd, fr: fr, day: day, make: function (r, v, d, per) { return relDoc(r, v, d, per, 0); },
+      return { robs: robs(), reg: reg(), last: lastOf, calc: calc, odd: odd, fr: fr, day: day, make: function (r, v, d, per, px) { return relDoc(r, v, d, per, 0, px); },
+        setPrix: function (r, v) { return col().doc(r.id).update({ prix: v || null }); },
         save: function (D) { var B = a.db.batch(); D.forEach(function (x) { var ref = col().doc(); B.set(ref, Object.assign({}, x)); x.id = ref.id; }); return B.commit(); },
         send: sendBill, sent: function (x) { col().doc(x.id).update({ sent: Date.now() }).catch(function () {}); }, end: function () { if (document.getElementById('pvK')) draw(); } };
     }
@@ -226,7 +229,10 @@
     var pdfLib = null;
     function jsPDF() { if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF); if (pdfLib) return pdfLib; pdfLib = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js?v=4.2.1'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = function () { pdfLib = null; ko(); }; document.head.appendChild(sc); }); return pdfLib; }
     /* Le reçu, comme les fiches de novembre 2026 : REÇU — Relevé du …, puis une ligne par information. */
-    function billPdf(x) {
+    var tkPdf = function (t) { return ticket(t.title, t.sub1, t.sub2, t.rows); };
+    function billPdf(x) { return tkPdf(billT(x)); }
+    /* Les lignes du reçu : le même contenu pour le ticket à imprimer (PDF) et pour la photo envoyée sur WhatsApp (dessinée par le relais, v1048). */
+    function billT(x) {
       var R = reg(), T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' '); }, F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' FCFA'; }, U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, D = function (d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
       /* Ticket de 80 mm, noir et blanc, comme les fiches de novembre et les tickets du Wi-Fi (demande du propriétaire, 10/12/2026) : imprimable sur l'imprimante thermique. */
       var rows = [['Client', T(x.name)]];
@@ -235,7 +241,7 @@
       else rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + D(x.dPrev) : ''), T(x.prev) + ' ' + U], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['Consommation', T(x.conso) + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
       if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
       if (!x.first) rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
-      return ticket('REÇU D\'EAU', 'Relevé du ' + D(x.d), T(R.nom || NOM), rows);
+      return { title: 'REÇU D\'EAU', sub1: 'Relevé du ' + D(x.d), sub2: T(R.nom || NOM), rows: rows };
     }
     /* Ticket de 80 mm (page de 72 mm, la largeur que la tête imprime), noir et blanc, décoré en noir.
        Lisible et net une fois imprimé (demande du propriétaire, 10/12/2026) : grandes lettres, chiffres en gras, traits épais ;
@@ -274,22 +280,26 @@
       if (T.length > 1 && T[0][0] === T[1][0]) T.pop(); return T.length ? T : [[ME_WA, 'Cheikh', true]]; };
     /* Numéro WhatsApp de l'eau (demande du propriétaire, 12/12/2026 : « relier le 76 260 07 92 avec les robinets ») : les reçus partent de `wa.eauPhoneId`
        (réglages) ; s'il n'est pas encore prêt ou si Meta refuse, ils partent du numéro de l'entreprise comme avant. */
-    var waSend = function (to, nm, title, file, blob) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId && !W.eauPhoneId) return Promise.reject({ error: 'WhatsApp' });
-      var one = function (pid) { var q = 'phoneId=' + encodeURIComponent(pid) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file);
-        return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob }).then(function (r) { if (!r.ok) throw { error: 'refusé' }; return r; }); };
+    /* photo = les lignes du ticket : le relais l'envoie en PHOTO, comme le ticket Wi-Fi (Cheikh, 31/12/2026, v1048) ; s'il ne peut pas encore, il envoie le PDF (blob). */
+    var waSend = function (to, nm, title, file, blob, photo) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId && !W.eauPhoneId) return Promise.reject({ error: 'WhatsApp' });
+      var post = function (pid, ph) { var q = 'phoneId=' + encodeURIComponent(pid) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file) + (ph ? '&photo=' + encodeURIComponent(JSON.stringify(ph)) : '');
+        return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob }).then(function (r) { if (!r.ok) throw { error: 'refusé', http: r.status }; return r; }); };
+      /* Le relais a répondu par une erreur : une 2e fois sans la photo. Pas de réponse du tout : pas de 2e envoi ici (le client l'a peut-être déjà reçu). */
+      var one = function (pid) { return photo ? post(pid, photo).catch(function (e) { if (!e || !e.http) throw e; return post(pid); }) : post(pid); };
       if (!W.eauPhoneId || W.eauPhoneId === W.phoneId) return one(W.phoneId);
       return one(W.eauPhoneId).catch(function (e) { if (!W.phoneId) throw e; return one(W.phoneId); }); };
     /* Envoie le reçu à tous les numéros ; rend la liste des noms qui l'ont reçu. */
     function sendBill(x) {
-      return billPdf(x).then(function (blob) { var got = [];
+      var tk = billT(x); return tkPdf(tk).then(function (blob) { var got = [];
         return Promise.all(dests(x).map(function (t) { var title = (t[2] ? 'reçu d\'eau de ' + x.name + ' (pas de numéro) du ' : 'reçu d\'eau du ') + fr(x.d) + ' : ' + a.fmt(x.amount) + ' FCFA à payer avant le ' + fr(x.due);
-          return waSend(t[0], t[1], title, 'recu-eau-' + (x.d || ''), blob).then(function () { got.push(t[1]); }).catch(function () {}); })).then(function () { if (!got.length) throw { error: 'refusé' }; return got; }); });
+          return waSend(t[0], t[1], title, 'recu-eau-' + (x.d || ''), blob, tk).then(function () { got.push(t[1]); }).catch(function () {}); })).then(function () { if (!got.length) throw { error: 'refusé' }; return got; }); });
     }
     /* Avis de paiement (ticket noir et blanc comme le reçu) : quand l'un paie, tous les numéros du client sont prévenus (demande du propriétaire, 10/12/2026). */
-    function payPdf(r, v, mode, d, by, rest) {
+    function payPdf(r, v, mode, d, by, rest) { return tkPdf(payT(r, v, mode, d, by, rest)); }
+    function payT(r, v, mode, d, by, rest) {
       var T = function (z) { return String(z == null ? '' : z).replace(/[  ]/g, ' '); }, F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' FCFA'; };
       var rows = [['Client', T(r.name)], ['Payé par', T(by || r.name)], ['Date', fr(d)], ['Moyen', T(mode)], ['MONTANT REÇU', F(v)], [rest > 0 ? 'Reste à payer' : 'Compte', rest > 0 ? F(rest) : 'Tout est payé']];
-      return ticket('PAIEMENT REÇU', 'Eau · ' + fr(d), T(reg().nom || NOM), rows);
+      return { title: 'PAIEMENT REÇU', sub1: 'Eau · ' + fr(d), sub2: T(reg().nom || NOM), rows: rows };
     }
     /* Imprimer depuis le logiciel (demande du propriétaire, 10/12/2026) : sur téléphone, le ticket part vers l'application de l'imprimante
        thermique (Partager › RawBT, imprimante Bluetooth…) ou vers Imprimer ; sur ordinateur, la fenêtre d'impression s'ouvre. */
@@ -311,10 +321,10 @@
         function (el, close) { el.querySelector('#apN').onclick = close; el.querySelector('#apP').onclick = function () { close(); payPrint(r, d); }; });
     }
     function payTell(r, v, mode, d, by) {
-      var rest = acct(r).rest, x = { rid: r.id, name: r.name };
-      return payPdf(r, v, mode, d, by, rest).then(function (blob) { return Promise.all(dests(x).map(function (t) {
+      var rest = acct(r).rest, x = { rid: r.id, name: r.name }, tk = payT(r, v, mode, d, by, rest);
+      return tkPdf(tk).then(function (blob) { return Promise.all(dests(x).map(function (t) {
         var title = (t[2] ? 'paiement de ' + r.name + ' : ' : 'paiement reçu : ') + a.fmt(v) + ' FCFA' + (by && by !== t[1] ? ' (payé par ' + by + ')' : '') + (rest > 0 ? ', reste ' + a.fmt(rest) + ' FCFA' : ', tout est payé');
-        return waSend(t[0], t[1], title, 'paiement-eau-' + d, blob).catch(function () {}); })); });
+        return waSend(t[0], t[1], title, 'paiement-eau-' + d, blob, tk).catch(function () {}); })); });
     }
     function relOpen(x) {
       var html = function () { return '<h2>Reçu d\'eau · ' + esc(x.name) + '</h2><div class="small muted">Relevé du ' + fr(x.d) + (x.period ? ' · ' + esc(x.period) : '') + (x.wa ? ' · reçu par WhatsApp' : '') + '</div>' +

@@ -7,11 +7,15 @@
    3) puis les reçus partent l'un après l'autre, avec leur état (sendAll) ; ceux qui ne sont pas partis se renvoient, tout de suite ou plus tard (« Envoyer les reçus pas encore partis ») ;
    4) vérifier avant d'enregistrer : plus petit que l'ancien = refusé et dit (avant : sauté sans le dire) ; beaucoup plus que d'habitude, premier relevé compté depuis 0, déjà relevé ces
       10 derniers jours, date pas normale : montré, puis une 2e touche ;
-   5) rien consommé : enregistré, pas de reçu de 0 F.
+   5) rien consommé : enregistré, pas de reçu de 0 F ;
+   6) « Envoyer » à côté de chaque case (Cheikh, 31/12/2026 : « une touche pour chaque client, pour écrire son relevé et l'envoyer immédiatement », v1048) : ce relevé seul s'enregistre
+      et son reçu part tout de suite, mêmes vérifications ; la ligne dit ensuite « enregistré · reçu envoyé » ; la grande touche du bas fait les autres, d'un coup ;
+   7) un prix à part pour un client (Cheikh, même jour : « écrire un prix différent du prix du logiciel, par exemple pour un client qui utilise l'eau pour arroser son jardin ») : « Prix : 175 F / m³ ✎ »
+      sur sa ligne ouvre une case ; le prix écrit est gardé tout de suite sur sa fiche (`prix` du robinet) et sert aux prochains relevés ; vide = le prix normal.
    js/prive.js donne les clients et les calculs (mêmes règles qu'avant) : SU_RELEVE.open({ robs, reg, last, calc, odd, make, save, send, sent, fr, day }). */
 (function () {
   'use strict';
-  var KEEP = 7 * 864e5, BUSY = {};
+  var KEEP = 7 * 864e5, BUSY = {}, LINE = Promise.resolve();
   function draft(k, v) {
     try {
       if (v === undefined) { var x = JSON.parse(localStorage.getItem(k) || 'null'); return x && x.v && Date.now() - (+x.t || 0) < KEEP ? x : null; }
@@ -25,45 +29,61 @@
   var pl = function (n, s) { return n + ' ' + s.replace(/\(s\)/g, n > 1 ? 's' : ''); };
 
   function open(o) {
-    var a = window.SU, esc = a.esc, R = o.reg, L = o.robs, U = esc(R.unit), K = 'su_releve_' + ((a.S && a.S.email) || ''), D = draft(K), vals = {}, back = 0, NOTE = {};
+    var a = window.SU, esc = a.esc, R = o.reg, L = o.robs, U = esc(R.unit), K = 'su_releve_' + ((a.S && a.S.email) || ''), D = draft(K), vals = {}, back = 0, NOTE = {}, PEND = {}, DONE = {}, PX = {};
     if (D) L.forEach(function (r) { if (!blank(D.v[r.id])) { vals[r.id] = String(D.v[r.id]); back++; } });
     if (!back) D = null;
     var mo = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'Africa/Dakar' }).format(new Date()); mo = mo.charAt(0).toUpperCase() + mo.slice(1);
-    a.sheet('<h2>Relevé des compteurs</h2><div class="small muted">Écrivez le nouveau chiffre de chaque compteur : la consommation et le montant se calculent tout seuls (' + a.fmt(R.prix) + ' FCFA / ' + U + ', à payer avant le ' + esc(String(R.delai)) + ' de chaque mois). Un compteur pas relevé : laissez sa case vide.</div>' +
+    a.sheet('<h2>Relevé des compteurs</h2><div class="small muted">Écrivez le nouveau chiffre de chaque compteur : la consommation et le montant se calculent tout seuls (' + a.fmt(R.prix) + ' FCFA / ' + U + ', sauf prix à part ; à payer avant le ' + esc(String(R.delai)) + ' de chaque mois). Un compteur pas relevé : laissez sa case vide.</div>' +
       '<div data-nogarde>' + (D ? '<div class="note" id="lB"><div>Vos ' + pl(back, 'relevé(s)') + ' déjà ' + (back > 1 ? 'écrits sont revenus' : 'écrit est revenu') + ' : vous pouvez continuer. <button type="button" class="btn ghost sm" id="lZ">Tout effacer</button></div></div>' : '') +
       '<div class="grid2f"><label class="field"><span>Date du relevé</span><input class="input" id="lD" type="date" value="' + esc((D && D.d) || o.day()) + '"></label><label class="field"><span>Période</span><input class="input" id="lM" maxlength="40" value="' + esc((D && D.per) || mo) + '"></label></div>' +
       (L.length > 8 ? '<input class="input" id="lQ" type="search" placeholder="Chercher un client…" autocomplete="off" style="margin-top:10px">' : '') +
       '<div class="small muted" id="lN" style="margin:6px 2px"></div>' +
       '<div class="list">' + L.map(function (r, i) {
         var l = o.last(r);
-        return '<div class="item" data-row="' + i + '" style="flex-wrap:wrap"><div class="grow"><b>' + esc(r.name) + '</b><div class="small muted">' + (l ? 'ancien relevé : <b>' + esc(String(l.v)) + ' ' + U + '</b>' + (l.d ? ' (' + o.fr(l.d) + ')' : '') : 'ancien relevé : <b>0 ' + U + '</b> (premier relevé)') + (r.phone || r.phone2 ? '' : ' · pas de numéro') + '</div><div class="small" id="lC' + i + '"></div></div>' +
-          '<input class="input" data-i="' + i + '" type="number" inputmode="decimal" enterkeyhint="next" min="0" step="any" placeholder="Nouveau" aria-label="Nouveau relevé de ' + esc(r.name) + '" value="' + esc(blank(vals[r.id]) ? '' : vals[r.id]) + '" style="max-width:150px"></div>';
+        return '<div class="item" data-row="' + i + '" style="flex-wrap:wrap"><div class="grow"><b>' + esc(r.name) + '</b><div class="small muted">' + (l ? 'ancien relevé : <b>' + esc(String(l.v)) + ' ' + U + '</b>' + (l.d ? ' (' + o.fr(l.d) + ')' : '') : 'ancien relevé : <b>0 ' + U + '</b> (premier relevé)') + (r.phone || r.phone2 ? '' : ' · pas de numéro') + '</div><button type="button" class="small" data-p="' + i + '" style="border:0;background:none;padding:4px 0;text-align:left;color:var(--vert);text-decoration:underline;font-weight:600;cursor:pointer"></button><div class="small" id="lC' + i + '"></div></div>' +
+          '<label class="field" data-pf="' + i + '" style="display:none;flex:1 1 100%;margin-top:6px"><span>Prix du ' + U + ' pour ' + esc(r.name) + '</span><input class="input" data-px="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="' + esc(String(R.prix)) + ' (prix normal)" value="' + (+r.prix > 0 ? esc(String(r.prix)) : '') + '"></label>' +
+          '<div data-c="' + i + '" style="display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0;margin-top:6px"><input class="input" data-i="' + i + '" type="number" inputmode="decimal" enterkeyhint="next" min="0" step="any" placeholder="Nouveau" aria-label="Nouveau relevé de ' + esc(r.name) + '" value="' + esc(blank(vals[r.id]) ? '' : vals[r.id]) + '" style="flex:1 1 0;min-width:0;width:auto"><button type="button" class="btn" data-s="' + i + '" style="flex:0 0 auto">Envoyer</button></div></div>';
       }).join('') + '</div>' +
       '<div class="note" id="lT"></div><label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="lS" checked> Envoyer le reçu par WhatsApp à chaque client</label>' +
-      '<div id="lW"></div><button class="btn full" id="lGo">Enregistrer et envoyer les reçus</button></div>', function (el, close) {
-        var $ = function (i) { return el.querySelector('#' + i); }, go = $('lGo'), GO = 'Enregistrer et envoyer les reçus', GO2 = 'Enregistrer sans envoyer';
+      '<div id="lW"></div><button class="btn full" id="lGo">Tout enregistrer et envoyer les reçus</button></div>', function (el, close) {
+        var $ = function (i) { return el.querySelector('#' + i); }, go = $('lGo'), GO = 'Tout enregistrer et envoyer les reçus', GO2 = 'Tout enregistrer sans envoyer';
         var dk = function () { return $('lD').value || o.day(); };
+        /* Le prix de ce client : ce qu'on est en train d'écrire, sinon celui de sa fiche, sinon le prix normal. */
+        var pr = function (r) { var v = PX[r.id] !== undefined ? num(PX[r.id]) : +r.prix; return v > 0 ? v : +R.prix; };
+        var pxT = function (i) { var b = el.querySelector('[data-p="' + i + '"]'), v = pr(L[i]); if (b) b.textContent = 'Prix : ' + a.fmt(v) + ' F / ' + R.unit + (v !== +R.prix ? ' (prix à part)' : '') + ' ✎'; };
+        [].forEach.call(el.querySelectorAll('[data-p]'), function (b) { pxT(+b.dataset.p); b.onclick = function () { var f = el.querySelector('[data-pf="' + b.dataset.p + '"]'), on = f.style.display === 'none'; f.style.display = on ? '' : 'none'; if (on) f.querySelector('input').focus(); }; });
+        [].forEach.call(el.querySelectorAll('[data-px]'), function (x) {
+          var i = +x.dataset.px, r = L[i];
+          x.oninput = function () { PX[r.id] = x.value; pxT(i); btn(); upd(); };
+          x.onchange = function () { var v = num(x.value), old = r.prix; v = v > 0 && v !== +R.prix ? v : null; if ((v || 0) === (+old > 0 ? +old : 0)) return; r.prix = v; delete PX[r.id]; pxT(i); upd();
+            o.setPrix(r, v).then(function () { a.toast(v ? r.name + ' : ' + a.fmt(v) + ' F par ' + R.unit + ', gardé pour lui' : r.name + ' : prix normal'); }, function (e) { r.prix = old; pxT(i); upd(); a.toast('Prix refusé (' + ((e && e.code) || 'erreur') + ')'); }); };
+          x.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); x.blur(); } };
+        });
+        var sbtn = function (i) { return el.querySelector('[data-s="' + i + '"]'); };
         /* Ce qu'il faut dire d'une ligne : bad = refusé ; w = à vérifier (2e touche) ; x = consommation et montant. */
         var check = function (r) {
           if (blank(vals[r.id])) return null; var v = num(vals[r.id]); if (v == null) return { bad: 'chiffre pas clair' };
           var l = o.last(r), p = l ? l.v : 0, d = l && l.d; if (v < p) return { bad: 'plus petit que l\'ancien relevé (' + p + ' ' + R.unit + ')' };
-          var x = o.calc(p, v), w = [];
+          var x = o.calc(p, v, pr(r)), w = [];
           if (d && d > dk()) w.push('son dernier relevé est du ' + o.fr(d) + ', après la date choisie');
           else if (d && days(d, dk()) <= 10) w.push('déjà relevé le ' + o.fr(d) + ' : ce sera un 2e reçu');
           if (o.odd(r, x.conso)) w.push(l ? x.conso + ' ' + R.unit + ', beaucoup plus que d\'habitude' : 'premier relevé compté depuis 0 : ' + x.conso + ' ' + R.unit + '. Si son compteur n\'était pas neuf, écrivez d\'abord son ancien chiffre dans sa fiche (« Index de départ »)');
           return { v: v, x: x, w: w };
         };
         var btn = function () { go.dataset.sure = ''; $('lW').innerHTML = ''; go.textContent = $('lS').checked ? GO : GO2; };
+        var sigOf = function (r) { return dk() + '|' + vals[r.id] + '|' + pr(r); };
         var upd = function () {
-          var tot = 0, n = 0;
+          var tot = 0, n = 0, f = Object.keys(DONE).length;
           L.forEach(function (r, i) {
             var c = check(r), h = !c ? '' : c.bad ? '<b style="color:var(--rouge)">' + esc(c.bad.charAt(0).toUpperCase() + c.bad.slice(1)) + '</b>' :
               'Consommation : <b>' + c.x.conso + ' ' + U + '</b> · Montant : <b>' + a.fmt(c.x.amount) + ' FCFA</b>' + c.w.map(function (t) { return ' <b style="color:var(--rouge)">⚠ ' + esc(t) + '</b>'; }).join('');
             if (c && !c.bad) { n++; tot += c.x.amount; } if (NOTE[i] !== h) { NOTE[i] = h; $('lC' + i).innerHTML = h; }
+            var b = sbtn(i); if (b) { b.disabled = !c || !!PEND[r.id]; if (b.dataset.sure && b.dataset.sure !== sigOf(r)) { b.dataset.sure = ''; b.textContent = 'Envoyer'; } }
           });
-          $('lN').innerHTML = '<b>' + n + '</b> sur ' + pl(L.length, 'compteur(s)') + ' écrit' + (n > 1 ? 's' : '') + '. Ce que vous écrivez reste gardé dans cet appareil.'; $('lT').innerHTML = '<div>Total : <b>' + a.fmt(tot) + ' FCFA</b></div>';
+          $('lN').innerHTML = '<b>' + n + '</b> sur ' + pl(L.length, 'compteur(s)') + ' écrit' + (n > 1 ? 's' : '') + (f ? ' · <b>' + f + '</b> déjà enregistré' + (f > 1 ? 's' : '') : '') + '. Ce que vous écrivez reste gardé dans cet appareil.'; $('lT').innerHTML = '<div>Total : <b>' + a.fmt(tot) + ' FCFA</b></div>';
         };
-        var keep = function () { var v = {}, n = 0; Object.keys(vals).forEach(function (k) { if (!blank(vals[k])) { v[k] = vals[k]; n++; } }); draft(K, n ? { t: Date.now(), d: $('lD').value, per: $('lM').value, v: v } : null); };
+        /* PEND : en train de s'enregistrer, gardé aussi tant que ce n'est pas fait. */
+        var keep = function () { var v = {}, n = 0; Object.keys(PEND).forEach(function (k) { v[k] = PEND[k]; n++; }); Object.keys(vals).forEach(function (k) { if (!blank(vals[k])) { v[k] = vals[k]; n++; } }); draft(K, n ? { t: Date.now(), d: $('lD').value, per: $('lM').value, v: v } : null); };
         var IN = [].slice.call(el.querySelectorAll('[data-i]'));
         IN.forEach(function (inp) {
           inp.oninput = function () { var r = L[+this.dataset.i]; if (blank(this.value) && this.validity && this.validity.badInput) vals[r.id] = '?'; else vals[r.id] = this.value; keep(); btn(); upd(); };
@@ -72,6 +92,37 @@
         $('lD').onchange = function () { keep(); btn(); upd(); }; $('lM').oninput = keep; $('lS').onchange = btn;
         if ($('lQ')) $('lQ').oninput = function () { var q = this.value.trim().toLowerCase(); [].forEach.call(el.querySelectorAll('[data-row]'), function (d) { d.style.display = !q || String(L[+d.dataset.row].name).toLowerCase().indexOf(q) >= 0 ? '' : 'none'; }); };
         if ($('lZ')) $('lZ').onclick = function () { if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'Touchez encore pour effacer'; return; } vals = {}; IN.forEach(function (z) { z.value = ''; }); draft(K, null); $('lB').parentNode.removeChild($('lB')); btn(); upd(); };
+        /* « Envoyer » d'un client : son relevé seul, tout de suite. */
+        var one = function (i) {
+          var r = L[i], b = sbtn(i), c = check(r), d = dk(); if (!c || PEND[r.id]) return; if (c.bad) { IN[i].focus(); return a.toast(r.name + ' : ' + c.bad); }
+          var w = c.w.slice(); if (d > o.day()) w.unshift('la date du relevé (' + o.fr(d) + ') n\'est pas encore arrivée');
+          if (w.length && b.dataset.sure !== sigOf(r)) { b.dataset.sure = sigOf(r); b.textContent = 'C\'est juste, envoyer'; return a.toast('Vérifiez : ' + w[0]); }
+          var doc = o.make(r, c.v, d, $('lM').value.trim(), pr(r)), done = false, bill = !doc.first && +doc.amount > 0;
+          PEND[r.id] = vals[r.id]; delete vals[r.id]; keep(); b.textContent = '⏳'; b.disabled = true; IN[i].disabled = true; IN[i].blur(); btn();
+          var row = function (t, again) {
+            var x = el.querySelector('[data-c="' + i + '"]'); if (!x) return;
+            x.innerHTML = '<div class="grow"><b>✔ ' + esc(String(doc.cur)) + ' ' + U + ' · ' + a.fmt(doc.amount) + ' FCFA</b><div class="small"' + (again ? ' style="color:var(--rouge)"' : '') + '>' + t + '</div></div>' + (again ? '<button type="button" class="btn" data-again="1" style="flex:0 0 auto">Réessayer</button>' : '');
+            if (again) x.querySelector('[data-again]').onclick = send;
+          };
+          /* Les reçus partent l'un après l'autre, même si on touche vite plusieurs « Envoyer ». Fenêtre fermée : l'envoi continue. */
+          var send = function () {
+            BUSY[doc.id] = 1; row('Enregistré · envoi du reçu…');
+            LINE = LINE.then(function () { return Promise.race([o.send(doc), new Promise(function (x, ko) { setTimeout(ko, 60000); })]); }).then(function (got) {
+              delete BUSY[doc.id]; o.sent(doc); var qui = Array.isArray(got) && got.length ? ' à ' + esc(got.join(' et ')) : ''; row('Enregistré · reçu envoyé' + qui + ' ✅'); if (!document.body.contains(el)) a.toast('Reçu de ' + r.name + ' envoyé');
+            }, function () { delete BUSY[doc.id]; row('Enregistré, mais le reçu n\'est pas parti (réseau ou numéro WhatsApp)', true); if (!document.body.contains(el)) a.toast('Le reçu de ' + r.name + ' n\'est pas parti'); }).then(function () { if (o.end) o.end(); });
+          };
+          var fin = function (net) {
+            if (done) return; done = true; delete PEND[r.id]; DONE[r.id] = 1; keep(); el.querySelector('[data-p="' + i + '"]').disabled = true; el.querySelector('[data-pf="' + i + '"]').style.display = 'none'; $('lC' + i).innerHTML = NOTE[i] = ''; upd();
+            if (!bill) return row(doc.first ? 'Enregistré (premier relevé)' : 'Enregistré · rien consommé, pas de reçu à payer');
+            if (net) send(); else row('Gardé dans cet appareil, pas d\'Internet : le relevé partira tout seul. Le reçu, quand le réseau revient', true);
+          };
+          o.save([doc]).then(function () { fin(true); }, function (e) {
+            var late = done; done = true; delete PEND[r.id]; delete DONE[r.id]; el.querySelector('[data-p="' + i + '"]').disabled = false; vals[r.id] = String(doc.cur); keep(); if (late) return a.toast('Relevé de ' + r.name + ' refusé (' + ((e && e.code) || 'erreur') + ') : rouvrez « Faire le relevé », son chiffre est là');
+            IN[i].disabled = false; b.textContent = 'Envoyer'; upd(); a.toast('Refusé (' + ((e && e.code) || 'erreur') + ') : le chiffre est gardé');
+          });
+          setTimeout(function () { fin(false); }, navigator.onLine === false ? 700 : 9000);
+        };
+        [].forEach.call(el.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { one(+this.dataset.s); }; });
         btn(); upd();
         go.onclick = function () {
           var todo = [], warn = [], bad = [], d = dk();
@@ -80,9 +131,10 @@
           if (bad.length) { box('À corriger (ou videz la case) :', bad.map(function (x) { return x.t; })); if ($('lQ') && $('lQ').value) { $('lQ').value = ''; $('lQ').oninput(); } var f = IN[bad[0].i]; f.scrollIntoView({ block: 'center' }); f.focus(); return a.toast(bad[0].t); }
           if (!todo.length) return a.toast('Écrivez au moins un nouveau relevé');
           if (d > o.day()) warn.unshift('La date du relevé (' + o.fr(d) + ') n\'est pas encore arrivée');
-          var sg = JSON.stringify([d, warn, todo.map(function (t) { return [t.r.id, t.v]; })]);
+          var sg = JSON.stringify([d, warn, todo.map(function (t) { return [t.r.id, t.v, t.x.amount]; })]);
           if (warn.length && go.dataset.sure !== sg) { box('Vérifiez avant d\'enregistrer :', warn); go.dataset.sure = sg; go.textContent = 'C\'est juste, enregistrer'; return; }
-          var send = $('lS').checked, per = $('lM').value.trim(), was = draft(K), docs = todo.map(function (t) { return o.make(t.r, t.v, d, per); }), done = false;
+          if (Object.keys(PEND).length) return a.toast('Un relevé s\'enregistre encore : attendez une seconde');
+          var send = $('lS').checked, per = $('lM').value.trim(), was = draft(K), docs = todo.map(function (t) { return o.make(t.r, t.v, d, per, pr(t.r)); }), done = false;
           go.disabled = true; go.textContent = '⏳ Enregistrement…';
           var fin = function (net) {
             if (done) return; done = true; draft(K, null); close();

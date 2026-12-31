@@ -11,8 +11,10 @@ let src = fs.readFileSync(process.argv[2], 'utf8');
   if (re.test(src)) src = src.replace(re, '$1$2' + n + '__vrai(') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n';
   else { const r2 = new RegExp('(^|\\n)const ' + n + ' = '); if (!r2.test(src)) throw new Error('outil introuvable dans le relais : ' + n); src = src.replace(r2, '$1const ' + n + '__vrai = ') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n'; }
 });
-src += '\nexport const __T = { aiTeamIn, aiBossIn, fsVal, toFs, lotWord, capFill, capLink, bossOrder, bossOrder2, EAU_BY, eauOrdre, aiBossAgent1, eauBridge, recuVente, recuVenteDit, ouiNon, elLang, sansPensee };\n';
+src += '\nexport const __T = { aiTeamIn, aiBossIn, fsVal, toFs, lotWord, capFill, capLink, bossOrder, bossOrder2, EAU_BY, eauOrdre, aiBossAgent1, eauBridge, recuVente, recuVenteDit, ouiNon, elLang, sansPensee, eauPhotoTpl };\n';
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'relais-')), 'relais.mjs'); fs.writeFileSync(tmp, src);
+/* La photo du reçu d'eau (v1048) est dessinée par un 2e fichier, à côté du relais. */
+fs.writeFileSync(path.join(path.dirname(tmp), 'package.json'), '{"type":"module"}'); fs.copyFileSync(path.join(path.dirname(process.argv[2]), 'photo-recu.js'), path.join(path.dirname(tmp), 'photo-recu.js'));
 /* Une écriture directe dans la base (« :commit ») va dans la fausse base ; tout autre appel est interdit. */
 globalThis.fetch = async (u, o) => { if (/^https:\/\/firestore\.googleapis\.com\/.*:commit$/.test(String(u))) { await globalThis.X.fsCommitTx('', '', JSON.parse(o.body).writes || []); return new Response('{}', { status: 200 }); } throw new Error('appel vers l\'extérieur interdit pendant l\'essai : ' + String(u && u.url || u).slice(0, 80)); };
 
@@ -284,5 +286,42 @@ let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko+
     vu('tournée : 30 relevés attendent, aucun perdu', att().length === N, att().length); envoi.length = 0; await ev('oui'); vu('tournée : un seul « oui » les enregistre tous, réponse en plusieurs messages', !att().length && Object.values(DB.prive).filter(x => x.k === 'releve' && x.wa).length === N && envoi.length > 1 && envoi.every(t => t.length < 3600), envoi.length + ' ' + att().length);
     base(); lentP = 60; cpt = { phA: 215, phB: 1222 }; await Promise.all([ev('Omar Essai', { type: 'image', media: 'phA' }), ev('Aly Essai', { type: 'image', media: 'phB' })]); vu('tournée : deux photos envoyées ensemble, les deux fiches sont là', att().length === 2 && att().map(x => x.payload.cur).sort().join() === '1222,215', JSON.stringify(att()));
     globalThis.fetch = f0; X.fsCommitTx = c0; X.aiCall = a0; X.aiMedia = m0; }
+  /* 30. Le reçu d'eau en photo, et un prix à part pour un client (Cheikh, 31/12/2026, v1048). */
+  { const R2 = {}, envoi = [], M = [], F = []; let tpl = null, cree = null, ordre = null; zero();
+    const RL = (rid, cur) => ({ t: 'eau', k: 'releve', rid, cur, conso: 20, d: '2026-11-30', at: 1000, amount: 3500, paidBefore: true });
+    const base = prix => { DB.prive = { r1: Object.assign({ t: 'eau', k: 'robinet', name: 'Omar Essai', num: '2', phone: '221700000020' }, prix ? { prix } : {}), r2: { t: 'eau', k: 'robinet', name: 'Aly Essai', num: '3', phone: '' }, v1: RL('r1', 200), v2: RL('r2', 50) }; delete R2['ai/eau-pont.json']; envoi.length = M.length = F.length = 0; };
+    DB.settings = { options: { wa: { eauPhoneId: '1483137164887595' } } };
+    const f0 = globalThis.fetch, a0 = X.aiCall, js = o => new Response(JSON.stringify(o), { status: 200 });
+    globalThis.fetch = async (u, o) => { u = String(u); if (!/^https:\/\/graph\.facebook\.com\//.test(u)) return f0(u, o);
+      if (/message_templates\?name=/.test(u)) return js({ data: tpl ? [{ name: 'recu_eau_photo', status: tpl }] : [] });
+      if (/message_templates$/.test(u)) { cree = JSON.parse(o.body); return js({ id: 't1', status: 'PENDING' }); }
+      if (/\/app$/.test(u)) return js({ id: 'app1' });
+      if (/\/uploads\?/.test(u)) { F.push(+(/file_length=(\d+)/.exec(u) || [])[1]); return js({ id: 'upload:1' }); }
+      if (/upload:1$/.test(u)) { F.push(o.body); return js({ h: 'hh' }); }
+      if (/\/media$/.test(u)) { const f = o.body.get('file'); F.push({ type: f.type, b: new Uint8Array(await f.arrayBuffer()) }); return js({ id: 'md' + F.length }); }
+      const b = JSON.parse(o.body); if (b.text) envoi.push(b.text.body); else M.push(b); return js({ messages: [{ id: 'w' + (++nid) }] }); };
+    const ee = { CAP_PAUSE: 15, WA_TOKEN: 'x', WA_PHONE_ID: '1111111', ANTHROPIC_KEY: 'x', GCP_SA: 'x', MEDIA: { get: async k => R2[k] ? { json: async () => JSON.parse(R2[k]), text: async () => R2[k] } : null, put: async (k, v) => { R2[k] = String(v); }, delete: async k => { delete R2[k]; }, list: async () => ({ objects: [], truncated: false }) } };
+    const ev = t => R.eauBridge(ee, [{ id: 'e' + (++nid), from: R.EAU_BY, type: 'text', text: t }]), att = () => ((JSON.parse(R2['ai/eau-pont.json'] || '{}').rc || {}).pends || []), der = () => envoi[envoi.length - 1] || '';
+    const png = b => !!b && b.length > 5000 && b[1] === 80 && b[2] === 78 && b[3] === 71 && (b[18] << 8 | b[19]) === 1080;
+    base(); const st = await R.eauPhotoTpl(ee), C1 = (cree || {}).components || [{}, {}];
+    vu('photo : le message est demandé à Meta tout seul, avec une photo d\'exemple', st === 'PENDING' && cree && cree.name === 'recu_eau_photo' && C1[0].format === 'IMAGE' && C1[0].example.header_handle[0] === 'hh' && /\{\{3\}\}/.test(C1[1].text) && png(F[1]) && F[0] === F[1].length, JSON.stringify([st, cree, F.length, F[0]]) + (R2['ai/eau-photo.json'] || ''));
+    cree = null; await R.eauPhotoTpl(ee); vu('photo : demandé une seule fois', !cree);
+    base(); await ev('relevé Omar Essai 210'); await ev('oui');
+    vu('photo : pas encore acceptée, le PDF part comme avant, avec le numéro de Cheikh', M.length === 1 && M[0].template && M[0].template.name === 'document_client' && F[0].type === 'application/pdf' && /77 728 16 99/.test(M[0].template.components[1].parameters[2].text), JSON.stringify(M) + der());
+    M.length = F.length = 0; await ev('relevé Aly Essai 60'); await ev('oui');
+    vu('photo : à Cheikh (client sans numéro), elle part tout de suite', M.length === 1 && M[0].type === 'image' && M[0].to === R.EAU_BY && /reçu d'eau de Aly Essai/.test(M[0].image.caption) && /77 728 16 99/.test(M[0].image.caption) && F[0].type === 'image/png' && png(F[0].b), JSON.stringify([M, F.map(f => f.type)]) + der());
+    tpl = 'APPROVED'; R2['ai/eau-photo.json'] = JSON.stringify({ st: 'PENDING', at: Date.now() - 36e5, n: 1 });
+    base(); await ev('relevé Omar Essai 210'); await ev('oui'); const T1 = (M[0] || {}).template || { components: [{ parameters: [{}] }, { parameters: [{}, {}] }] };
+    vu('photo : acceptée, le client reçoit la photo', M.length === 1 && M[0].to === '221700000020' && T1.name === 'recu_eau_photo' && T1.components[0].parameters[0].type === 'image' && F.length === 1 && png(F[0].b) && T1.components[1].parameters[0].text === 'Omar Essai' && /1.750 FCFA à payer avant le/.test(T1.components[1].parameters[1].text), JSON.stringify(M) + der());
+    base(250); await ev('relevé Omar Essai 210'); const z = (att()[0] || {}).payload || {};
+    vu('prix à part : le relevé par WhatsApp prend son prix', z.prix === 250 && z.amount === 2500 && /Tarif : 250 FCFA \/ m³ \(prix à part\)/.test(der()), der());
+    await ev('oui'); vu('prix à part : le reçu aussi', /2.500 FCFA/.test(JSON.stringify(M)) && Object.values(DB.prive).some(x => x.cur === 210 && x.prix === 250 && x.amount === 2500), JSON.stringify(M));
+    await ev('relevé Aly Essai 60'); vu('prix à part : les autres gardent le prix normal', /Tarif : 175 FCFA \/ m³\n/.test(der()) && att()[0].payload.amount === 1750, der());
+    X.aiCall = async () => ({ ok: true, j: { content: [{ type: 'tool_use', name: 'client_eau', input: { action: 'modifier', client: 'Omar Essai', prix: ordre } }] } });
+    base(); ordre = 250; await ev('Omar paie 250 F le mètre cube, il arrose son jardin');
+    vu('prix à part : par WhatsApp, une fiche d\'abord', att().length === 1 && /prix normal, 175 F → 250 F, pour lui seulement/.test(der()) && !DB.prive.r1.prix, der());
+    await ev('oui'); vu('… puis « oui »', DB.prive.r1.prix === 250 && DB.prive.r1.name === 'Omar Essai' && !DB.prive.r2.prix, JSON.stringify(DB.prive.r1) + der());
+    ordre = 0; await ev('Omar revient au prix normal'); await ev('oui'); vu('prix à part : retour au prix normal', !(+DB.prive.r1.prix > 0), JSON.stringify(DB.prive.r1) + der());
+    globalThis.fetch = f0; X.aiCall = a0; }
   console.log('\n' + ok + ' bons, ' + ko + ' faux'); process.exit(ko ? 1 : 0);
 })().catch(e => { console.log('ERREUR ' + (e && e.stack || e)); process.exit(1); });
