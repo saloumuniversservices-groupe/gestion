@@ -3221,6 +3221,40 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 .wa-ri .grow{min-width:0}.wa-ri .grow>b{display:block;font-size:15.5px}.wa-ri .grow>span{display:block;font-size:14px;color:#4f5a4b}
 .wa-ri .btn{flex:none;min-width:92px}
 .wa-rk{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:9px;min-height:42px;border:0;border-radius:21px;background:var(--vert);color:#fff;font:inherit;font-size:15.5px;font-weight:700;cursor:pointer}
+/* Page des robinets d'eau : tout sur le premier écran du téléphone (v1054, js/eaupage.js). */
+@media (max-width:899px){main:has(>.ep)>.page-crumb{display:none}}
+.ep{gap:12px}
+.ep-top{background:#fff;border:1px solid #bfd3b6;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(23,61,18,.07)}
+.ep-top button,.ep-act button,.ep .ep-do{font:inherit;color:inherit;cursor:pointer}
+.ep-top button{background:none;border:0;text-align:left;min-width:0}.ep-top button:active{background:var(--vert-clair)}
+.ep-top small{display:block;color:#3e463a;line-height:1.3}
+.ep-due{display:flex;align-items:center;gap:10px;width:100%;padding:13px 16px 12px}
+.ep-due>span{flex:1;min-width:0}.ep-due small{font-size:14.5px}.ep-due b{display:block;font-size:28px;line-height:1.2;letter-spacing:-.5px;white-space:nowrap}.ep-due.du b{color:#c62f22}
+.ep em{flex:none;font-style:normal;font-size:14.5px;font-weight:700;color:var(--vert);white-space:nowrap}
+.ep-cash{display:grid;grid-template-columns:repeat(3,auto);border-top:1px solid var(--trait)}
+.ep-cash button{padding:9px 12px 11px}.ep-cash button+button{border-left:1px solid var(--trait)}.ep-cash button:first-child{padding-left:16px}
+.ep-cash small{font-size:13.5px;white-space:nowrap}.ep-cash b{display:block;font-size:16px;white-space:nowrap}
+.ep-act{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ep-act.ro{grid-template-columns:minmax(0,1fr)}
+.ep .ep-t{display:flex;align-items:center;gap:10px;min-height:66px;padding:10px 12px;text-align:left;background:#fff;border:1px solid #bfd3b6;border-radius:14px;box-shadow:0 1px 5px rgba(23,61,18,.06)}
+.ep .ep-t>span,.ep .ep-do>span{flex:1;min-width:0}
+.ep-t i,.ep-do i{flex:none;width:34px;height:34px;border-radius:50%;background:#e7f1e1;color:var(--vert);display:flex;align-items:center;justify-content:center}.ep-t i svg,.ep-do i svg{width:19px;height:19px}
+.ep-t b{display:block;font-size:15px;line-height:1.25}.ep-t small{display:block;font-size:13px;line-height:1.3;color:#4a5246;margin-top:1px}
+.ep .ep-t.main{grid-column:1/-1;background:var(--vert);border-color:var(--vert);color:#fff}.ep-t.main b{font-size:18px}.ep-t.main small{color:#dcebd4;font-size:14px}.ep-t.main i{background:rgba(255,255,255,.16);color:#fff}
+.ep .ep-t:active{transform:scale(.985);border-color:var(--vert)}
+.ep .ep-do{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:8px 14px 8px 12px;text-align:left;background:#fdf1f0;border:1px solid #efbdb9;border-radius:14px;margin-top:0}
+.ep-do i{background:#fff;color:#c62f22}.ep-do b{display:block;font-size:15.5px;line-height:1.3}.ep-do small{display:block;font-size:13.5px;color:#4a5246}.ep .ep-do em{color:#c62f22}.ep .ep-do:active{background:#fbe2e0}
+#pvK{display:grid;gap:10px}#pvK:empty{display:none}
+.ep-q{padding:12px 14px 10px}
+.ep-d{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 16px;background:#eef4ea;font-size:14px;color:#173d12;border-top:1px solid var(--trait)}.ep-d span{font-size:13.5px;white-space:nowrap}
+.ep-m{flex:none;text-align:right;align-self:flex-start;white-space:nowrap}.ep-m b{display:block;font-size:16px}.ep-m span{display:block;font-size:13.5px;font-weight:700}
+.ep-r,.item b.ep-r{color:#c62f22}.ep-v,.item b.ep-v{color:#2c7a22}
+.list>.ep-d+.item{border-top:0}.list:has(>.ep-d)>.item{border-bottom:0}
+@media (max-width:380px){.ep-cash button{padding-left:9px;padding-right:5px}.ep-cash small{font-size:13px}.ep-cash b{font-size:15px;letter-spacing:-.3px}.ep .ep-t:not(.main){padding:9px;gap:8px}.ep-t:not(.main) i{width:30px;height:30px}.ep-t:not(.main) i svg{width:17px;height:17px}}
+@media (min-width:900px){
+  .ep-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.ep-cash{border-top:0;border-left:1px solid var(--trait);grid-template-columns:repeat(3,1fr)}.ep-cash button{padding:16px}.ep-cash b{font-size:19px}
+  .ep-act{grid-template-columns:repeat(5,minmax(0,1fr))}.ep .ep-t.main{grid-column:auto}.ep-t.main b{font-size:15.5px}.ep-t.main small{font-size:13px}
+  .ep-top button:hover{background:#f6faf3}.ep .ep-t:not(.main):hover{border-color:var(--vert);background:#f6faf3}.ep .ep-t.main:hover{background:#1d4716}
+}
 /* Imprimer depuis le téléphone (v1052, js/imprimer.js) : sur le papier, seulement le document ; à l'écran, rien ne change. */
 #suPrint{display:none}
 @media print{
