@@ -52,6 +52,7 @@
           k.innerHTML += (due ? '<div class="note">Reçus d\'eau pas encore payés : <b>' + a.fmt(due) + ' F</b></div>' : '') +
             (RO ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRob">Robinets et comptes (' + robs().length + ')</button></div>' :
             '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRel">Faire le relevé</button><button class="btn ghost" id="eNew">+ Nouveau client</button><button class="btn ghost" id="eRob">Robinets et comptes (' + robs().length + ')</button><button class="btn ghost" id="eReg">Prix de l\'eau</button><button class="btn ghost" id="eMsg">Messages des clients</button></div>');
+          var NS = RO ? [] : unsent(); if (NS.length) { k.insertAdjacentHTML('beforeend', '<button class="btn full" id="eSnd" style="margin:2px 0 8px">Envoyer ' + (NS.length > 1 ? 'les ' + NS.length + ' reçus pas encore partis' : 'le reçu pas encore parti') + '</button>'); document.getElementById('eSnd').onclick = function () { window.SU_RELEVE.sendAll(relO(), unsent()); }; }
           document.getElementById('eRob').onclick = robList; if (!RO) { document.getElementById('eMsg').onclick = msgSheet; document.getElementById('eRel').onclick = relSheet; document.getElementById('eNew').onclick = function () { robSheet(null); }; document.getElementById('eReg').onclick = regSheet; } } }
       document.getElementById('pvL').innerHTML = L.length ? L.map(function (x) {
         var KL = { releve: x.k === 'releve' ? relSt(x).t : '' }; KINDS.forEach(function (k) { KL[k[0]] = k[1]; }); if (x.k === 'releve') return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.name || '') + (x.first ? '' : ' · ' + a.fmt(x.amount) + ' FCFA') + '</b><div class="small">' + (x.first ? 'Relevé : ' + esc(String(x.cur)) + ' ' + esc(x.unit || 'm³') : esc(String(x.conso)) + ' ' + esc(x.unit || 'm³') + ' (' + esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ')') + '</div><div class="small muted">' + fr(x.d) + ' · ' + KL.releve + (x.sent ? ' · reçu envoyé' : '') + (x.wa ? ' · par WhatsApp' : '') + '</div></div></button>'; var sub =[esc(KL[x.k] || ''), x.amount ? (x.k === 'in' ? '+ ' : '− ') + a.fmt(x.amount) + ' F' + (x.mode ? ' · ' + esc(x.mode) : '') : ''].filter(Boolean).join(' · ');
@@ -96,7 +97,7 @@
       return { f: f, p: p, rest: Math.max(0, f - p), avance: Math.max(0, p - f), map: map, pays: P };
     };
     /* Où en est un reçu : payé, payé en partie (combien, reste combien) ou pas payé. */
-    var relSt = function (x) { if (x.first) return { t: 'Premier relevé : non facturé' }; if (x.hist) return { t: 'Repris des fiches d\'avant', paid: 0, rest: +x.amount || 0 };
+    var relSt = function (x) { if (x.first) return { t: 'Premier relevé : non facturé' }; if (!(+x.amount > 0)) return { t: 'Rien à payer', paid: 0, rest: 0 }; /* rien consommé (v1047) */ if (x.hist) return { t: 'Repris des fiches d\'avant', paid: 0, rest: +x.amount || 0 };
       var r = robOf(x.rid), m = r && acct(r).map[x.id]; if (!m) return { t: x.paid ? 'Reçu payé ✅' : 'Reçu à payer', paid: x.paid ? +x.amount : 0, rest: x.paid ? 0 : +x.amount || 0 };
       return { paid: m.paid, rest: m.rest, t: m.before ? 'Payé avant ✅' : !m.rest ? 'Reçu payé ✅' : m.paid ? 'Payé ' + a.fmt(m.paid) + ' F · reste ' + a.fmt(m.rest) + ' F' : 'Reçu à payer' + (x.due ? ' avant le ' + fr(x.due) : '') }; };
     /* Noter ce que le client donne (n'importe quel montant, autant de fois qu'il veut). */
@@ -212,31 +213,16 @@
     var relDoc = function (r, cur, dk, per, start) { var R = reg(), l = lastOf(r) || (start != null ? { v: +start || 0, d: '' } : null), base = { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: r.id, name: r.name, phone: r.phone || '', num: r.num || '', cur: cur, unit: R.unit, d: dk, period: per, at: Date.now() };
       if (!l) return Object.assign(base, { first: true, prev: null, conso: 0, amount: 0, paid: true });
       var x = calc(l.v, cur); return Object.assign(base, { prev: l.v, dPrev: l.d || '', conso: x.conso, prix: +R.prix, fixe: +R.fixe || 0, amount: x.amount, delai: +R.delai || 0, due: dueOf(dk, R.delai), paid: false }); };
-    function relSheet() {
-      var R = reg(), L = robs();
-      if (!L.length) return robSheet(null);
-      var mo = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'Africa/Dakar' }).format(new Date());
-      a.sheet('<h2>Relevé des compteurs</h2><div class="small muted">Écrivez le nouveau relevé de chaque robinet : la consommation et le montant se calculent tout seuls (tarif ' + a.fmt(R.prix) + ' FCFA / ' + esc(R.unit) + ', à payer avant le ' + esc(String(R.delai)) + ' de chaque mois). Laissez vide un robinet pas relevé : rien n\'est facturé.</div>' +
-        '<div class="grid2f"><label class="field"><span>Date du relevé</span><input class="input" id="lD" type="date" value="' + day() + '"></label><label class="field"><span>Période</span><input class="input" id="lM" maxlength="40" value="' + esc(mo.charAt(0).toUpperCase() + mo.slice(1)) + '"></label></div>' +
-        '<div class="list">' + L.map(function (r, i) { var l = lastOf(r); return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(r.name) + '</b><div class="small muted">' + (l ? 'ancien relevé : <b>' + esc(String(l.v)) + ' ' + esc(R.unit) + '</b>' + (l.d ? ' (' + fr(l.d) + ')' : '') : 'ancien relevé : <b>0 ' + esc(R.unit) + '</b> (premier relevé)') + (r.phone ? '' : ' · pas de numéro') + '</div><div class="small" id="lC' + i + '"></div></div>' +
-          '<input class="input" data-i="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="Nouveau relevé" style="max-width:150px"></div>'; }).join('') + '</div>' +
-        '<div class="note" id="lT">Total : 0 F</div><label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="lS" checked> Envoyer le reçu par WhatsApp à chaque client</label>' +
-        '<button class="btn full" id="lGo">Enregistrer et envoyer les reçus</button>', function (el, close) {
-          var vals = {}, olds = {}, upd = function () { var tot = 0; L.forEach(function (r, i) { var v = vals[i], c = el.querySelector('#lC' + i); if (v == null) { c.innerHTML = ''; return; } var l = lastOf(r) || { v: olds[i] || 0 }; if (v < l.v) { c.innerHTML = '<b style="color:var(--rouge)">Le nouveau relevé est plus petit que l\'ancien</b>'; return; } var x = calc(l.v, v); tot += x.amount; c.innerHTML = 'Consommation : <b>' + x.conso + ' ' + esc(R.unit) + '</b> · Montant : <b>' + a.fmt(x.amount) + ' FCFA</b>' + (odd(r, x.conso) ? ' <b style="color:var(--rouge)">⚠ beaucoup plus que d\'habitude : vérifiez</b>' : ''); }); el.querySelector('#lT').innerHTML = 'Total : <b>' + a.fmt(tot) + ' FCFA</b>'; };
-          [].forEach.call(el.querySelectorAll('[data-i]'), function (inp) { inp.oninput = function () { var v = String(this.value).replace(',', '.'); if (v === '') delete vals[this.dataset.i]; else vals[this.dataset.i] = +v; upd(); }; });
-          el.querySelector('#lGo').onclick = function () {
-            var b = this, per = el.querySelector('#lM').value.trim(), dk = el.querySelector('#lD').value || day(), send = el.querySelector('#lS').checked, todo = [];
-            L.forEach(function (r, i) { var v = vals[i]; if (v == null) return; var l = lastOf(r) || { v: olds[i] || 0 }; if (v < l.v) return; todo.push(relDoc(r, v, dk, per, 0)); });
-            if (!todo.length) return a.toast('Écrivez au moins un nouveau relevé');
-            b.disabled = true; b.textContent = '⏳ Enregistrement…'; var ok = 0, sent = 0, miss = [];
-            var next = function (i) { if (i >= todo.length) { close(); a.toast(ok + ' relevé(s) enregistré(s)' + (send ? ', ' + sent + ' reçu(s) envoyé(s)' : '') + (miss.length ? '. Pas envoyé : ' + miss.join(', ') : '')); return; }
-              var D = todo[i]; col().add(D).then(function (ref) { ok++; D.id = ref.id; if (!send || D.first) return;
-                return sendBill(D).then(function () { sent++; return col().doc(ref.id).update({ sent: Date.now() }); }).catch(function () { miss.push(D.name); }); })
-                .catch(function (e) { miss.push(D.name + ' (' + (e.code || 'erreur') + ')'); }).then(function () { next(i + 1); }); };
-            next(0);
-          };
-        });
+    /* « Faire le relevé » (js/releve.js, refait le 31/12/2026, v1047) : les chiffres écrits restent gardés, tous les relevés s'enregistrent d'un seul coup, puis les reçus partent
+       un par un. Ici : les clients, les calculs (inchangés), l'écriture et l'envoi. */
+    function relO() {
+      return { robs: robs(), reg: reg(), last: lastOf, calc: calc, odd: odd, fr: fr, day: day, make: function (r, v, d, per) { return relDoc(r, v, d, per, 0); },
+        save: function (D) { var B = a.db.batch(); D.forEach(function (x) { var ref = col().doc(); B.set(ref, Object.assign({}, x)); x.id = ref.id; }); return B.commit(); },
+        send: sendBill, sent: function (x) { col().doc(x.id).update({ sent: Date.now() }).catch(function () {}); }, end: function () { if (document.getElementById('pvK')) draw(); } };
     }
+    function relSheet() { if (!robs().length) return robSheet(null); window.SU_RELEVE.open(relO()); }
+    /* Reçus jamais partis (pas d'Internet, téléphone éteint pendant l'envoi) : relevés des 45 derniers jours qui restent à payer. */
+    function unsent() { var lim = addDays(day(), -45); return all.filter(function (x) { return x.t === 'eau' && x.k === 'releve' && !x.first && !x.hist && !x.paidBefore && !x.sent && +x.amount > 0 && (x.d || '') >= lim && !window.SU_RELEVE.busy(x.id) && robOf(x.rid) && relSt(x).rest > 0; }).sort(ordR); }
     var pdfLib = null;
     function jsPDF() { if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF); if (pdfLib) return pdfLib; pdfLib = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js?v=4.2.1'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = function () { pdfLib = null; ko(); }; document.head.appendChild(sc); }); return pdfLib; }
     /* Le reçu, comme les fiches de novembre 2026 : REÇU — Relevé du …, puis une ligne par information. */

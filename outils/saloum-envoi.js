@@ -1492,7 +1492,7 @@ async function waRoutes(req, env, url, origin, ctx) {
     const kind = b.kind === 'doc' ? 'doc' : 'pret', phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); let to = String(b.to || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), moved = '';
     /* Une ancienne facture (devis, relevé…) porte l'ancien numéro du client : elle part à son nouveau numéro (Cheikh, 25/12/2026, v974). Pas les messages entre collègues ni l'espace privé. */
     if (!b.long && b.priv !== '1') { const n = await telNow(await saToken(env), to).catch(() => to); if (n !== to) { moved = n; to = n; } }
-    const name = clean(b.name, 60) || 'cher client', plate = clean(b.plate, 40) || 'votre véhicule', title = clean(b.title, b.long ? 700 : 60) || 'votre document', fileT = clean(b.file || '', 60).replace(/\.pdf$/i, '') || title.slice(0, 60), addr = 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : ' + contact(b.contact);
+    const name = clean(b.name, 60) || 'cher client', plate = clean(b.plate, 40) || 'votre véhicule', title = clean(b.title, b.long ? 700 : b.priv === '1' ? 200 : 60) || 'votre document' /* reçu d'eau : « … à payer avant le 15/01/27 » était coupé à 60 lettres (« 15/01/ », v1047) */, fileT = clean(b.file || '', 60).replace(/\.pdf$/i, '') || title.slice(0, 60), addr = 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : ' + contact(b.contact);
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^\d{10,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin); /* le logiciel envoie à tout le monde : Sénégal ou étranger, avec l'indicatif du pays (demande du propriétaire, 05/12/2026) */
     if (kind === 'doc' && !buf) return out({ error: 'document manquant' }, 400, origin);
@@ -4046,7 +4046,7 @@ function recuPush(c, T, head) {
   const fresh = x => x && Date.now() - (x.at || 0) <= 864e5;
   c.pends = (c.pends || []).filter(fresh);
   if (fresh(c.pend)) { if (!c.pend.no) { c.pno = (c.pno || 0) + 1; c.pend.no = c.pno; } c.pends = [c.pend].concat(c.pends); } c.pend = null;
-  c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); T.b = +c.bat || 0; c.pends = c.pends.concat([T]).slice(-10); const k = c.pends.length;
+  c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); T.b = +c.bat || 0; c.pends = c.pends.concat([T]).slice(-(c.maxP || 10)); const k = c.pends.length;
   const said = (head || 'J\'ai lu votre reçu') + ' (n° ' + T.no + ').\n\nÀ faire :\n' + T.preview + '\n\n' +
     (c.bat != null || T.needMode ? ficheBas(c.pends, T.b) /* l'équipe : « oui » tout seul = le dernier lot (v1010) */ : k > 1 ? 'Vous avez ' + k + ' choses en attente. Répondez « oui » pour tout enregistrer, « oui ' + T.no + ' » pour seulement celui-ci, ou « non ' + T.no + ' » pour le laisser tomber.' : 'Répondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.');
   c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); return said;
@@ -7263,8 +7263,8 @@ async function eauTell(env, evs) {
    et sa réponse part au client depuis le numéro de l'eau (✅ sur son message). Hors des 24 heures, Meta n'accepte qu'un message modèle
    (`message_eau`) : les copies attendent (`pend`) et partent dès qu'il répond. Suivi dans R2 `ai/eau-pont.json`. */
 const EAU_PONT = 'ai/eau-pont.json', EAU_TPL_TEXT = 'Bonjour {{1}},\nVous avez {{2}} nouveau(x) message(s) de clients des robinets d\'eau.\nRépondez à ce message pour les recevoir ici.';
-async function eauPontGet(env) { const o = await env.MEDIA.get(EAU_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; return s; }
-async function eauPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-30); if (s.seenB) s.seenB = s.seenB.slice(-60); if (s.rc) { s.rc.pends = (s.rc.pends || []).slice(-10); s.rc.chat = []; } await env.MEDIA.put(EAU_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+async function eauPontGet(env) { const o = await env.MEDIA.get(EAU_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.rc = s.rc || {}; s.rc.maxP = 80; /* tous les relevés d'une tournée attendent ensemble (avant : les 10 derniers, les autres étaient perdus, v1047) */ return s; }
+async function eauPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-30); if (s.seenB) s.seenB = s.seenB.slice(-60); if (s.rc) { s.rc.pends = (s.rc.pends || []).slice(-80); s.rc.chat = []; } await env.MEDIA.put(EAU_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
 async function eauPost(env, body) { const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ messaging_product: 'whatsapp' }, body)) });
   const d = await r.json().catch(() => ({})); return { ok: r.ok, id: (d.messages && d.messages[0] && d.messages[0].id) || '', why: r.ok ? '' : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200) }; }
 /* Photo de profil WhatsApp du 76 260 07 92 (le propriétaire, 31/12/2026 : « le pp », la photo était vide, v1044) : le logo du groupe (img/wa-profil.png du logiciel, 640 × 640), mis une seule fois.
@@ -7289,8 +7289,26 @@ async function eauWho(env, from) { try { const D = await eauData(env), n = Strin
   const r = D.robs.find(x => d9(x.phone) === n || d9(x.phone2) === n); if (r) return d9(r.phone2) === n && r.name2 ? r.name2 + ' (' + r.name + ')' : (r.name || ''); } catch (e) {} return ''; }
 async function eauFwd(env, s, p) { const r = await eauTxt(env, EAU_BY, '💧 ' + (p.who || p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre.');
   if (r.ok && r.id) { s.map[r.id] = p.from; s.last = p.from; s.lastAt = Date.now(); } return r.ok; }
+/* Un message à la fois (v1047) : plusieurs photos de compteurs envoyées à la suite étaient traitées en même temps et chacune effaçait la fiche de l'autre.
+   La photo se lit avant (toutes en même temps), puis chaque message attend son tour (tourPrend). */
 async function eauBridge(env, evs) {
-  if (!env.WA_TOKEN) return; const s = await eauPontGet(env); let ch = false;
+  if (!env.WA_TOKEN) return;
+  for (const e of evs) if (e.from === EAU_BY && e.media && e.type !== 'audio' && !e.ctx && e.lu === undefined) { try { const l = await eauAvant(env, e); if (l !== undefined) e.lu = l; } catch (x) {} }
+  const me = String((evs[0] && evs[0].id) || '') + '-' + Math.random().toString(36).slice(2, 8); await tourPrend(env, 'eau-pont', me);
+  try { return await eauBridge1(env, evs); } finally { await tourRend(env, 'eau-pont', me); }
+}
+/* La photo d'un compteur avec le nom du client en légende (sans chiffre écrit) : son relevé ; undefined = ce n'est pas ça, rien n'est lu. */
+async function eauAvant(env, e) {
+  const t = String(e.text || '').trim(); if (!t || /\d/.test(t)) return undefined;
+  if (!/relev|compteur|index/i.test(t)) { const R0 = eauFind((await eauData(env)).robs, t); if (!R0 || eauNorm(t).replace(eauNorm(R0.name), ' ').trim()) return undefined; }
+  return await eauLire(env, e);
+}
+async function eauLire(env, m) {
+  if (!m.media) return null; const BM = await aiMedia(env, m).catch(() => null), rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null;
+  return rd && rd.lisible && +rd.index >= 0 ? { idx: Math.floor(+rd.index), sure: !!rd.sur, how: 'lu sur la photo' } : null;
+}
+async function eauBridge1(env, evs) {
+  const s = await eauPontGet(env); let ch = false;
   const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document', sticker: 'autocollant', location: 'position' };
   for (const e of evs) {
     if (e.from === EAU_BY) { /* Cheikh écrit depuis son WhatsApp personnel */
@@ -7717,15 +7735,29 @@ async function eauTeam(env, m, was, t, pic, ask, pends) {
   const P = await eauRelPrep(env, EAU || await eauData(env), src.text, src, pends); if (!P) return null; const at = Date.now();
   return { P, eau: P.msg ? { at, txt: src.text.slice(0, 300), media: src.media || '', mime: src.mime || '' } : P.T.rob && !P.T.rob.phone ? { at, need: 'tel', txt: 'relevé ' + P.T.rob.name + ' ' + P.idx } : null };
 }
+/* Le dernier chiffre connu d'un robinet : son dernier relevé, sinon l'index de départ de sa fiche ; null = premier relevé. */
+const eauDer = (rel, r) => rel.filter(x => x.rid === r.id).sort((x, y) => ((y.d || '') + String(y.at || 0)) > ((x.d || '') + String(x.at || 0)) ? 1 : -1)[0] || null;
+const eauLast = (rel, r) => { const l = eauDer(rel, r); return l ? +l.cur : r.idx0 != null && r.idx0 !== '' ? +r.idx0 : null; };
+/* Les chiffres d'un relevé écrit comme on parle (corrigé le 31/12/2026, v1047). Avant : « relevé Omar 280 » perdait un chiffre quand son robinet avait un petit numéro (robinet n° 2 → 80) ;
+   « relevé de Omar 280 » ne se lisait pas ; « 280,5 » devenait 5 ; son numéro de téléphone était pris pour le relevé. Le n° du robinet n'est retiré que s'il est écrit « robinet 2 » ou « n° 2 » ;
+   « 1 290 » et « 1.290 » = 1290 quand le chiffre seul serait plus petit que l'ancien relevé. Rend { idx, dep } (dep = « depuis 250 », « de 250 à 280 »). */
+function eauChiffres(txt, R0, last) {
+  const NB = '\\d{1,7}(?:v\\d{1,3})?', val = x => +String(x).replace('v', '.'), nu = eauNorm(R0.num || '');
+  const t0 = eauNorm(String(txt).replace(EAU_TEL, ' ').replace(/(\d)[.,](?=\d)/g, '$1v')).replace(eauNorm(R0.name), ' ');
+  const lire = t => { const d = t.match(new RegExp('\\b(?:depuis|ancien(?: releve)?)\\s+(' + NB + ')\\b')) || t.match(new RegExp('\\bde\\s+(' + NB + ')(?=\\s+(?:a|au|jusqu\\w*)\\s+\\d)')); if (d) t = t.replace(d[0], ' '); return { t, dep: d ? val(d[1]) : null, l: t.match(new RegExp('\\b' + NB + '\\b', 'g')) || [] }; };
+  let N = lire(nu ? t0.replace(new RegExp('\\b(?:robinet|compteur|n|no|numero)(?:\\s+(?:n|no|numero))?\\s+' + nu + '\\b', 'g'), ' ') : t0); if (!N.l.length && nu) N = lire(t0);
+  if (!N.l.length) return { idx: null, dep: N.dep };
+  let idx = val(N.l[N.l.length - 1]); const p = N.dep != null ? N.dep : last;
+  if (p != null && idx < p) { const m = N.t.match(/\b(\d{1,3})[ v](\d{3})(?:v(\d{1,3}))?\b(?!.*\d)/); if (m) { const z = +(m[1] + m[2] + (m[3] ? '.' + m[3] : '')); if (z >= p) idx = z; } }
+  return { idx, dep: N.dep };
+}
 async function eauRelPrep(env, EAU, txt, m, pends) {
   const R0 = eauFind(EAU.robs, txt), num = v => +String(v).replace(',', '.');
-  const photo = async () => { if (!m.media) return null; const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null;
-    return rd && rd.lisible && +rd.index >= 0 ? { idx: Math.floor(+rd.index), sure: !!rd.sur, how: 'lu sur la photo' } : null; };
+  const photo = async () => m.lu !== undefined ? m.lu : eauLire(env, m); /* m.lu : déjà lue par eauAvant() */
   if (R0) {
-    let rest = eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(R0.num ? eauNorm(R0.num) : '#', ' '); const dep = rest.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/); if (dep) rest = rest.replace(dep[0], ' ');
-    const nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [], g = nums.length ? { idx: num(nums[nums.length - 1]), sure: true, how: 'écrit dans votre message' } : await photo();
+    const N = eauChiffres(txt, R0, eauLast(EAU.rel, R0)), g = N.idx != null ? { idx: N.idx, sure: true, how: 'écrit dans votre message' } : await photo();
     if (!g) return { msg: 'Je n\'arrive pas à lire le compteur de ' + R0.name + '. Envoyez une photo plus nette, ou écrivez : « relevé ' + R0.name + ' 280 ».' };
-    const PR = eauPrep(EAU, R0, g.idx, g.how, g.sure, dep ? num(dep[1]) : null); if (PR.err) return { msg: PR.err };
+    const PR = eauPrep(EAU, R0, g.idx, g.how, g.sure, N.dep); if (PR.err) return { msg: PR.err };
     return { T: PR.T, idx: g.idx, label: 'Relevé du compteur de ' + R0.name, drop: z => !!(z && z.kind === 'eaurel' && z.payload && z.payload.rid === R0.id) };
   }
   /* Client pas encore dans les robinets (demande du propriétaire, 10/12/2026 : « si le nouveau client n'a pas été ajouté, l'assistant doit le faire ; sans numéro WhatsApp
@@ -7733,7 +7765,7 @@ async function eauRelPrep(env, EAU, txt, m, pends) {
      « oui » ajoute le client (avec ou sans numéro) et son premier relevé, compté depuis 0. */
   if (!EAU_KW.test(txt)) return null;
   const telRe = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, tm = txt.match(telRe), tel = tm ? tm[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1') : '';
-  let t2 = txt.replace(tm ? tm[0] : '\u0000', ' '); const dep = t2.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/i); if (dep) t2 = t2.replace(dep[0], ' ');
+  let t2 = txt.replace(tm ? tm[0] : '\u0000', ' '); const dep = t2.match(/(?:depuis|ancien)\s*(\d{1,7}(?:[.,]\d+)?)\b/i) || t2.match(/(?<![A-Za-zÀ-ÿ])de\s+(\d{1,7}(?:[.,]\d+)?)(?=\s+(?:à|a|au)\s+\d)/i); if (dep) t2 = t2.replace(dep[0], ' ');
   const nums = t2.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
   const STOP = /^(relev[eé]s?|du|de|des|d|le|la|les|l|pour|compteur|index|robinet|nouveau|nouvelle|client|cliente|num[eé]ro|tel|t[eé]l[eé]phone|whatsapp|m3|m³|mc|et|son|sa|n|no|chez|est|a|à)$/i;
   const name = t2.replace(/\b\d+(?:[.,]\d+)?\b/g, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').split(/\s+/).filter(w => w && !STOP.test(w.replace(/'.*$/, ''))).slice(0, 5).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ').trim();
@@ -7744,7 +7776,9 @@ async function eauRelPrep(env, EAU, txt, m, pends) {
   const r0 = { id: old ? old.payload.rid : 'wa-r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, phone: tel || (old && old.rob.phone) || '' };
   const PR = eauPrep(EAU, r0, g.idx, g.how, g.sure, dep ? num(dep[1]) : null); if (PR.err) return { msg: PR.err };
   PR.T.rob = { owner: 'prive', t: 'eau', k: 'robinet', name, phone: r0.phone, phone2: '', name2: '', num: '', place: '', idx0: 0, wa: true };
-  PR.T.preview = '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' + (r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + g.idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
+  /* Un nom presque pareil est déjà dans la liste (« Oumar » / « Omar ») : dit, pour ne pas faire deux fois le même client (v1047). */
+  let pres = ''; try { const h = agroWho(EAU.robs, name).find(x => x && x.c && (x.full || x.ex)); if (h) pres = '⚠️ Vous avez déjà « ' + h.c.name + ' ». Si c\'est lui, répondez « non », puis écrivez « relevé ' + h.c.name + ' ' + g.idx + ' ».\n'; } catch (e) {}
+  PR.T.preview = pres + '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' +(r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + g.idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
   return { T: PR.T, idx: g.idx, label: 'Nouveau client et relevé de ' + name, drop: z => z === old || !!(z && z.kind === 'eaurel' && z.rob && eauNorm(z.rob.name) === eauNorm(name)) };
 }
 /* Message de Cheikh au numéro de l'eau qui n'est pas une réponse à un client : true = traité. */
@@ -7765,7 +7799,9 @@ async function eauCmd(env, s, e) {
     const said = [], back = [];
     for (const T of pick) { const r = await eauExec(env, T); if (/^Pas enregistré/.test(r)) back.push(T); said.push((pick.length > 1 ? 'N° ' + T.no + ' : ' : '') + r); }
     if (back.length) { R.pends = R.pends.concat(back); await eauPontPut(env, s); }
-    await eauTxt(env, EAU_BY, said.join('\n\n')); await eauSuivi(env, txt, said.join('\n\n')); return true;
+    /* Une tournée entière (30 relevés) ne tient pas dans un seul message WhatsApp : la réponse part en plusieurs. */
+    const parts = []; said.forEach(t => { const k = parts.length - 1; if (k >= 0 && (parts[k] + '\n\n' + t).length < 3500) parts[k] += '\n\n' + t; else parts.push(t); });
+    for (const p of parts) await eauTxt(env, EAU_BY, p); await eauSuivi(env, txt, said.join('\n\n')); return true;
   }
   /* Relevé direct, sans l'assistant (v944) : un chiffre avec « relevé / compteur / index », ou la photo du compteur avec le nom du client en légende.
      Une question (« quand était le dernier relevé ? »), un paiement, un nouveau client… vont à l'assistant (eauBossAi) : il a tous les outils. */
@@ -7775,7 +7811,7 @@ async function eauCmd(env, s, e) {
   const EAU = await eauData(env).catch(() => null);
   if (!EAU) { await eauTxt(env, EAU_BY, 'Je n\'arrive pas à lire vos robinets pour l\'instant. Réessayez dans un instant.'); return true; }
   if (e.media && !kw) { const R0 = eauFind(EAU.robs, txt); if (!R0 || eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(/\b\d+\b/g, ' ').trim()) return false; } /* photo : la légende doit être le nom du client (et peut-être le chiffre) */
-  const P = await eauRelPrep(env, EAU, txt, { media: e.media, mime: e.mime }, R.pends);
+  const P = await eauRelPrep(env, EAU, txt, { media: e.media, mime: e.mime, lu: e.lu }, R.pends);
   if (!P) return false;
   /* Il manque quelque chose (« compteur 280 » en réponse à une question) : l'assistant, qui connaît la discussion, comprend la suite (v966) ; à l'arrêt, la question toute simple. */
   if (P.msg) { if (await eauBossAi(env, e, s)) return true; await eauTxt(env, EAU_BY, P.msg); await eauSuivi(env, txt, P.msg); return true; }
@@ -8224,14 +8260,15 @@ async function autoFromBoss(env, m, phoneId, me) {
 }
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {
-  const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']);
+  const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'conso', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']); /* conso : manquait, « beaucoup plus que d'habitude » ne se voyait qu'au-dessus de 100 m³ (v1047) */
   return { robs: L.filter(x => x.k === 'robinet' && !x.off), rel: L.filter(x => x.k === 'releve'), reg: L.find(x => x.k === 'reglage') || {} };
 }
 function eauFind(robs, txt) {
   const t = ' ' + eauNorm(txt) + ' '; let best = null, bs = 0;
   robs.forEach(r => { const nm = eauNorm(r.name); if (!nm) return; let s = t.indexOf(' ' + nm + ' ') >= 0 ? 100 + nm.length : 0;
     if (!s) { const w = nm.split(' ').filter(x => x.length > 2); if (w.length && w.every(x => t.indexOf(' ' + x + ' ') >= 0)) s = 50 + w.length; }
-    if (r.num && t.indexOf(' ' + eauNorm(r.num) + ' ') >= 0 && /robinet|compteur|n /.test(t)) s = Math.max(s, 90);
+    /* « robinet 12 », « n° 12 » : le numéro juste après le mot (avant, « compteur … 12 » prenait le client du robinet 12 pour un relevé de 12, v1047). */
+    { const nu = eauNorm(r.num || ''); if (nu && new RegExp('\\b(?:robinet|compteur|n|no|numero)(?: (?:n|no|numero))? ' + nu + ' ').test(t)) s = Math.max(s, 90); }
     if (s > bs) { bs = s; best = r; } });
   return best;
 }
@@ -8324,15 +8361,19 @@ function eauPrep(E, r0, idx, how, sure, start) {
 }
 async function eauDo(env, P) {
   try {
-    const x = Object.assign({}, P.payload), R = P.reg || {}, tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const x = Object.assign({}, P.payload), R = P.reg || {}, tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = P.wid = P.wid || ('wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); /* P.wid : réessayé après une panne, c'est la même ligne, jamais une 2e */
+    /* Un autre relevé de ce client noté entre la fiche et le « oui » (dans le logiciel, par exemple) : rien n'est compté deux fois (v1047). */
+    if (!P.rob) { const l = eauDer((await eauData(env)).rel, { id: x.rid }); if (l && l.id !== id && (+l.at || 0) > (+x.at || 0)) return 'Pas fait : un autre relevé de ' + x.name + ' est déjà noté (' + l.cur + ' le ' + eauD(l.d) + '). S\'il faut quand même celui-ci, renvoyez « relevé ' + x.name + ' ' + x.cur + ' ».'; }
+    /* Le relevé s'écrit d'abord, le reçu part ensuite (avant, l'inverse : une écriture ratée laissait un reçu chez le client et rien dans le logiciel). */
+    await fsCommitTx(tok, null, (P.rob ? [{ update: { name: root + '/prive/' + x.rid, fields: toFs(Object.assign({}, P.rob, { at: Date.now() })).mapValue.fields } }] : []).concat([{ update: { name: root + '/prive/' + id, fields: toFs(x).mapValue.fields } }]));
     let note = '';
     /* Le reçu part à chaque numéro du client (jusqu'à 2, chacun avec son nom : le père et le fils…) ; sans numéro, il part chez Cheikh (demande du propriétaire, 10/12/2026). */
-    if (!x.first) { const nz = v => String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), T = [[nz(x.phone), x.name], [nz(x.phone2), x.name2 || x.name]].filter(t => /^\d{10,15}$/.test(t[0])), pdf = eauPdf(x, R), got = [];
+    if (!x.first && !(+x.amount > 0)) note = ' Rien consommé : pas de reçu à payer envoyé.';
+    else if (!x.first) { const nz =v => String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), T = [[nz(x.phone), x.name], [nz(x.phone2), x.name2 || x.name]].filter(t => /^\d{10,15}$/.test(t[0])), pdf = eauPdf(x, R), got = [];
       if (!T.length) { const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true).catch(() => false); note = ok ? ' Pas de numéro pour ce client : le reçu est parti sur votre WhatsApp.' : ' Pas de numéro pour ce client, et le reçu n\'a pas pu partir chez vous : il est dans le logiciel.'; }
       else { for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1]).catch(() => false)) got.push(t[1]); } if (got.length) x.sent = Date.now();
         note = got.length ? ' Le reçu est parti sur le WhatsApp de ' + got.join(' et ') + '.' : ' Le reçu n\'a pas pu partir sur WhatsApp : envoyez-le depuis le logiciel (Mon espace privé).'; } }
-    const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: (P.rob ? [{ update: { name: root + '/prive/' + x.rid, fields: toFs(Object.assign({}, P.rob, { at: Date.now() })).mapValue.fields } }] : []).concat([{ update: { name: root + '/prive/' + id, fields: toFs(x).mapValue.fields } }]) }) });
-    if (!r.ok) throw new Error('écriture refusée (' + r.status + ')');
+    if (x.sent) await fsCommitTx(tok, null, [fsUpd(root, 'prive/' + id, { sent: x.sent })]).catch(() => {});
     return (P.rob ? 'Nouveau client ' + x.name + ' ajouté à vos robinets' + (x.phone ? '' : ' (sans numéro : ajoutez-le plus tard dans Mon espace privé si vous l\'avez)') + '. ' : '') + 'Fait : relevé de ' + x.name + ' enregistré' + (x.first ? ' (premier relevé, non facturé).' : ' : ' + x.conso + ' ' + (x.unit || 'm³') + ', ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due) + '.') + note;
   } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer.'; }
 }
