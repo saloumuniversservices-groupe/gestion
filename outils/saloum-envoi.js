@@ -7735,7 +7735,9 @@ async function eauTeam(env, m, was, t, pic, ask, pends) {
   const P = await eauRelPrep(env, EAU || await eauData(env), src.text, src, pends); if (!P) return null; const at = Date.now();
   return { P, eau: P.msg ? { at, txt: src.text.slice(0, 300), media: src.media || '', mime: src.mime || '' } : P.T.rob && !P.T.rob.phone ? { at, need: 'tel', txt: 'relevé ' + P.T.rob.name + ' ' + P.idx } : null };
 }
-/* Le dernier chiffre connu d'un robinet : son dernier relevé, sinon l'index de départ de sa fiche ; null = premier relevé. */
+/* Deux noms presque pareils : les mêmes mots, à une lettre près chacun. */
+const eauPres = (a, b) => { const A = eauNorm(a).split(' '), B = eauNorm(b).split(' '), un = (x, y) => { if (x === y) return true; if (Math.abs(x.length - y.length) > 1 || Math.min(x.length, y.length) < 3) return false; let i = 0; while (i < x.length && x[i] === y[i]) i++; return x.slice(i + 1) === y.slice(i + 1) || x.slice(i) === y.slice(i + 1) || x.slice(i + 1) === y.slice(i); }; return A.length === B.length && A.every((w, i) => un(w, B[i])); };
+/* Le dernier chiffre connu d'un robinet :son dernier relevé, sinon l'index de départ de sa fiche ; null = premier relevé. */
 const eauDer = (rel, r) => rel.filter(x => x.rid === r.id).sort((x, y) => ((y.d || '') + String(y.at || 0)) > ((x.d || '') + String(x.at || 0)) ? 1 : -1)[0] || null;
 const eauLast = (rel, r) => { const l = eauDer(rel, r); return l ? +l.cur : r.idx0 != null && r.idx0 !== '' ? +r.idx0 : null; };
 /* Les chiffres d'un relevé écrit comme on parle (corrigé le 31/12/2026, v1047). Avant : « relevé Omar 280 » perdait un chiffre quand son robinet avait un petit numéro (robinet n° 2 → 80) ;
@@ -7777,7 +7779,7 @@ async function eauRelPrep(env, EAU, txt, m, pends) {
   const PR = eauPrep(EAU, r0, g.idx, g.how, g.sure, dep ? num(dep[1]) : null); if (PR.err) return { msg: PR.err };
   PR.T.rob = { owner: 'prive', t: 'eau', k: 'robinet', name, phone: r0.phone, phone2: '', name2: '', num: '', place: '', idx0: 0, wa: true };
   /* Un nom presque pareil est déjà dans la liste (« Oumar » / « Omar ») : dit, pour ne pas faire deux fois le même client (v1047). */
-  let pres = ''; try { const h = agroWho(EAU.robs, name).find(x => x && x.c && (x.full || x.ex)); if (h) pres = '⚠️ Vous avez déjà « ' + h.c.name + ' ». Si c\'est lui, répondez « non », puis écrivez « relevé ' + h.c.name + ' ' + g.idx + ' ».\n'; } catch (e) {}
+  const h = EAU.robs.find(x => eauPres(x.name, name)), pres = h ? '⚠️ Vous avez déjà « ' + h.name + ' ». Si c\'est lui, répondez « non », puis écrivez « relevé ' + h.name + ' ' + g.idx + ' ».\n' : '';
   PR.T.preview = pres + '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' +(r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + g.idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
   return { T: PR.T, idx: g.idx, label: 'Nouveau client et relevé de ' + name, drop: z => z === old || !!(z && z.kind === 'eaurel' && z.rob && eauNorm(z.rob.name) === eauNorm(name)) };
 }
