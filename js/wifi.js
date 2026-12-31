@@ -330,7 +330,7 @@
     var ticket = function (n) {
       var c = d.com[n], pend = I.q.filter(function (x) { return x.u === n; })[0];
       if (c == null && pend) return open(pend);
-      if (c == null) { var s0 = d.sales.filter(function (s) { return s.ticket === n; })[0]; if (s0) dlg(s0.client || 'Sans nom client', 'ID ' + esc(n) + ' · Forfait ' + esc(s0.profile) + ' · ' + fcfa(s0.price) + '<br>Vendu le ' + esc(dateAt(s0.started)) + '<br><small>Ticket archivé (retour ou revendu).</small>'); else { var v0 = (I.ventes || []).filter(function (x) { return x.u === n; })[0]; /* plus sur le routeur : ce que le logiciel en a gardé (v1032) */ if (v0) dlg(v0.client || 'Sans nom client', 'ID ' + esc(n) + ' · Forfait ' + esc(planLabel(v0.prof)) + ' · ' + (v0.price ? fcfa(v0.price) : 'gratuit') + '<br>Vendu le ' + esc(when(v0.at)) + ' par ' + esc(nameOf(v0.by)) + ' · ' + esc(v0.mode || '') + (v0.mode === 'Crédit' ? (v0.paidAt ? ' (payé)' : ' (pas encore payé)') : '') + '<br><small>Ce ticket est terminé, il n\'est plus sur le routeur.</small>'); } return; }
+      if (c == null) { var s0 = d.sales.filter(function (s) { return s.ticket === n; })[0]; if (s0) dlg(s0.client || 'Sans nom client', 'ID ' + esc(n) + ' · Forfait ' + esc(s0.profile) + ' · ' + fcfa(s0.price) + '<br>Vendu le ' + esc(dateAt(s0.started)) + '<br><small>Ticket archivé (retour ou revendu).</small>'); else { var v0 = (I.ventes || []).filter(function (x) { return x.u === n; })[0]; /* plus sur le routeur : ce que le logiciel en a gardé (v1032) */ if (v0) dlg(v0.client || 'Sans nom client', 'ID ' + esc(n) + ' · Forfait ' + esc(planLabel(v0.prof)) + ' · ' + (v0.price ? fcfa(v0.price) : 'gratuit') + '<br>Vendu le ' + esc(when(v0.at)) + ' par ' + esc(nameOf(v0.by)) + ' · ' + esc(modTxt(v0)) + (v0.mode === 'Crédit' ? (v0.paidAt ? ' (payé)' : ' (pas encore payé)') : '') + '<br><small>Ce ticket est terminé, il n\'est plus sur le routeur.</small>'); } return; }
       var w = rowOf(n), can1 = libre(w);
       var lines = function () { c = d.com[n]; w = rowOf(n);
       var p = d.prof[n] || '', up = d.up[n] || {}, e = up.e || '', act = d.act[n], pr = price(c), ses = d.ses[n] || [], L = [];
@@ -343,7 +343,7 @@
       if (!e || /unlimited/i.test(e) || darou(p)) { if (e || darou(p)) L.push('Expiration : Illimité'); } else if (e !== 'not-yet-running') { L.push('Expiration : ' + esc(dateAt(e))); L.push('Reste : ' + esc(reste(e))); } else L.push('Expiration : démarre à la première connexion');
       L.push(''); var mac = act ? act.mac : ((String(c).match(/MAC:\s*([0-9A-F]{2}(?::[0-9A-F]{2}){5})/i) || [])[1] || '');
       if (mac) L.push('Appareil : ' + esc(mac.toUpperCase())); var cr = (String(c).match(/(\d{4})-(\d{2})-(\d{2})/) || []); if (cr[0]) L.push('Créé le : ' + cr[3] + '/' + cr[2] + '/' + cr[1]);
-      if (w) L.push('Vendu dans le logiciel par ' + esc(nameOf(w.by)) + ' · ' + esc(w.mode || '')); if (wasTxt(w)) L.push('<b>' + esc(wasTxt(w)) + '</b>');
+      if (w) L.push('Vendu dans le logiciel par ' + esc(nameOf(w.by)) + ' · ' + esc(modTxt(w))); if (wasTxt(w)) L.push('<b>' + esc(wasTxt(w)) + '</b>');
       if (ses[0]) L.push('<small style="color:#9CA3AF">Dates selon l\'historique du routeur.</small>');
       return L.join('<br>'); }, h0 = lines();
       dlg(client(c) || 'Sans nom client', h0, '<button type="button" class="wfn-db1" id="wnCp">Copier l\'ID</button>' + (pend ? '<button type="button" class="wfn-db2" id="wnSee">Voir le ticket</button>' : '') + (can1 ? '<button type="button" class="wfn-db1 wfn-dbg" id="wnGv">Donner à un autre client</button>' : ''), function (sh) {
@@ -385,7 +385,8 @@
       P.sort(function (x, y) { var dx = darou(x.name), dy = darou(y.name); if (dx !== dy) return dx ? 1 : -1; return (vms(x.validity) - vms(y.validity)) || (x.name < y.name ? -1 : 1); });
       var nd = P.filter(function (p) { return !darou(p.name); }).length;
       $('wnB').innerHTML = '<h2 class="wfn-h">Nouvelle vente</h2><input class="wfn-inp wfn-tree" style="width:55%" id="wnC" placeholder="Nom du client" autocomplete="off" maxlength="60">' +
-        '<div class="wfn-tree" style="width:70%"><select class="wfn-inp" id="wnM" aria-label="Comment il paie"><option value="">Comment il paie ?</option><option>Espèces</option><option>Wave</option><option>Orange Money</option><option value="Gratuit">Gratuit (offert)</option><option value="Crédit">À crédit (il paiera plus tard)</option></select></div>' +
+        '<div class="wfn-tree" style="width:70%"><select class="wfn-inp" id="wnM" aria-label="Comment il paie"><option value="">Comment il paie ?</option><option>Espèces</option><option>Wave</option><option>Orange Money</option><option value="Gratuit">Gratuit (offert)</option><option value="Crédit">À crédit (il paiera plus tard)</option>' + MXO + '</select></div>' +
+        '<div class="wfn-tree" style="width:70%;display:none" id="wnMx">' + mixHTML() + '</div>' +
         '<div class="wfn-tree" style="width:70%;display:none" id="wnDw"><label class="wfn-sub">Il paiera le</label><input class="wfn-inp" id="wnD" type="date" value="' + dk(Date.now() + 3 * 864e5) + '"></div>' +
         '<div class="wfn-tree" style="width:85%"><input class="wfn-inp" id="wnT" type="tel" data-ctcname="wnC" placeholder="WhatsApp du client (facultatif)"></div>' +
         '<div class="wfn-plans">' + (P.length ? P.map(function (p, i) { var wide = darou(p.name) || (i === nd - 1 && nd % 2 === 1); return '<button type="button" class="wfn-plan' + (wide ? ' wide' : '') + '" data-i="' + i + '"><b>' + esc(planLabel(p.name)) + '</b>' + (p.price ? '<span>' + fcfa(p.price) + '</span>' : '') + '</button>'; }).join('') : '<div class="wfn-sub">Les forfaits arrivent dès que le routeur est relié.</div>') + '</div>' +
@@ -393,19 +394,20 @@
         '<button type="button" class="wfn-btn" id="wnLast" style="width:100%;margin-top:12px">Voir les derniers tickets créés</button>' +
         '<button type="button" class="wfn-btn" id="wnFree" style="width:100%;margin-top:10px">Un client a changé d\'avis ? Donner son ticket à un autre</button>';
       $('wnFree').onclick = function () { if (!frees().length) { a.toast('Aucun ticket vendu et jamais connecté'); return; } tkList('Tickets jamais connectés', frees, 'Touchez le ticket du client qui a changé d\'avis, puis « Donner à un autre client ».'); };
-      $('wnM').onchange = function () { $('wnDw').style.display = this.value === 'Crédit' ? '' : 'none'; };
+      var mdUp = function () { $('wnDw').style.display = $('wnM').value === 'Crédit' ? '' : 'none'; }; $('wnM').addEventListener('change', mdUp); mxOn($('wnM'), $('wnMx'), 0);
       $('wnLast').onclick = function () { var L = I.q.slice(0, 10); if (!L.length) a.toast('Aucun ticket récent'); else open(L[0], L); };
       [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (b) { b.onclick = function () {
         var p = P[+b.dataset.i], cn = $('wnC').value.trim(); if (!cn) { a.toast('Indiquez le nom du client'); $('wnC').focus(); return; }
         if (!$('wnM').value) { a.toast('Choisissez comment le client a payé'); $('wnM').focus(); return; } /* jamais « Espèces » d'avance : une vente Wave oubliée serait demandée au vendeur (v1045) */
+        var mv = mxGet($('wnM'), $('wnMx'), p.price); if (!mv) return; /* « 400 F Wave, le reste en espèces » : le reste se compte avec le prix du forfait touché */
         if (b.disabled) return; [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (x) { x.disabled = true; });
         $('wnSt').textContent = 'Création du ticket ' + planLabel(p.name) + '…'; $('wnBar').style.width = '40%';
-        var mode = $('wnM').value, tel = ($('wnT').value || '').replace(/\D/g, ''), S = a.S || {};
-        call('/wf/sell', { profil: p.name, prix: mode === 'Gratuit' ? 0 : p.price, nombre: 1, client: cn, mode: mode, tel: tel, due: mode === 'Crédit' ? $('wnD').value : '', byName: S.name || S.displayName || '' }).then(function (j) {
+        var mode = mv.mode, tel = ($('wnT').value || '').replace(/\D/g, ''), S = a.S || {};
+        call('/wf/sell', { profil: p.name, prix: mode === 'Gratuit' ? 0 : p.price, nombre: 1, client: cn, mode: mode, split: mv.split, tel: tel, due: mode === 'Crédit' ? $('wnD').value : '', byName: S.name || S.displayName || '' }).then(function (j) {
           [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (x) { x.disabled = false; });
           if (!j || !j.ok) { $('wnSt').textContent = (j && j.error) || 'Vente refusée'; $('wnBar').style.width = '0'; return; }
-          $('wnBar').style.width = '100%'; $('wnSt').textContent = 'Ticket créé : le routeur l\'active en moins d\'une minute.'; $('wnC').value = ''; $('wnT').value = ''; $('wnM').value = ''; $('wnM').onchange();
-          (j.t || []).forEach(function (x) { x.tel = tel; I.q.unshift(x); I.ventes.push({ id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode, client: x.client, tel: tel, due: x.due || '', by: x.by, byName: x.byName, at: x.at, d: dk(x.at) }); }); lastSig = '';
+          $('wnBar').style.width = '100%'; $('wnSt').textContent = 'Ticket créé : le routeur l\'active en moins d\'une minute.'; $('wnC').value = ''; $('wnT').value = ''; $('wnM').value = ''; $('wnMx').innerHTML = mixHTML(); mdUp(); $('wnMx').style.display = 'none'; mixWire($('wnMx'), 0);
+          (j.t || []).forEach(function (x) { x.tel = tel; I.q.unshift(x); I.ventes.push({ id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode, split: x.split, client: x.client, tel: tel, due: x.due || '', by: x.by, byName: x.byName, at: x.at, d: dk(x.at) }); }); lastSig = '';
           open(j.t[0], j.t);
         }).catch(function (e) { [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (x) { x.disabled = false; }); $('wnSt').textContent = (e && e.error) || 'Connexion impossible, réessayez'; $('wnBar').style.width = '0'; });
       }; });
@@ -447,8 +449,33 @@
     var payOf = function (v) { return v.mode === 'Crédit' ? (v.paidAt ? v.paidMode || 'Espèces' : '') : v.mode === 'Gratuit' ? '' : v.mode || 'Espèces'; };
     var payAt = function (v) { return v.mode === 'Crédit' ? (+v.paidAt || Date.parse(v.paidAt) || v.at) : v.at; };
     var MODC = { 'Espèces': 'm-green', Wave: 'm-blue', 'Orange Money': 'm-orange', 'À crédit': 'm-red', Gratuit: 'm-purple' };
-    var partOf = function (v) { return payOf(v) || (v.mode === 'Crédit' ? 'À crédit' : 'Gratuit'); };
-    var parts = function (L) { var o = {}; L.forEach(function (v) { var m = partOf(v); (o[m] = o[m] || []).push(v); }); return Object.keys(MODC).concat(Object.keys(o).filter(function (m) { return !MODC[m]; })).filter(function (m) { return o[m]; }).map(function (m) { return { m: m, L: o[m], t: sumV(o[m]) }; }); };
+    /* Deux moyens sur la même vente (Cheikh, 31/12/2026 : « sur la même vente on peut par exemple dire 400 F Wave, 100 F espèces », v1046) : mode (ou paidMode d'un crédit) = MX,
+       split = [{ m, a }]. Chaque part compte avec son moyen : la part Wave est déjà chez le responsable, le reste est chez le vendeur. pays : ce qui a été payé, moyen par moyen ;
+       partA : la part d'un moyen ; moyTxt : en mots. Même calcul que wfPays(), wfPart() et wfMoy() du relais : ils changent ensemble. */
+    var MX = 'Plusieurs moyens', MOY = ['Espèces', 'Wave', 'Orange Money'];
+    var pays = function (v) { var p = payOf(v); return !p ? [] : p === MX && (v.split || []).length ? v.split : [{ m: p, a: +v.price || 0 }]; };
+    var partA = function (v, m) { return pays(v).reduce(function (t, x) { return t + (x.m === m ? +x.a || 0 : 0); }, 0); };
+    var moyTxt = function (v) { var S = pays(v); return S.length > 1 ? S.map(function (x) { return x.m + ' ' + F0(x.a); }).join(' + ') : S.length ? S[0].m : v.mode || ''; };
+    var modTxt = function (v) { return v.mode === 'Crédit' ? 'Crédit' : moyTxt(v); };
+    /* Les parts d'une vente ; pas encore payée ou gratuite : une seule, pour tout le prix. */
+    var partsOf = function (v) { var S = pays(v); return S.length ? S : [{ m: v.mode === 'Crédit' ? 'À crédit' : 'Gratuit', a: +v.price || 0 }]; };
+    var amtOf = function (v, m) { return partsOf(v).reduce(function (t, x) { return t + (!m || x.m === m ? +x.a || 0 : 0); }, 0); };
+    var parts = function (L) { var o = {}; L.forEach(function (v) { partsOf(v).forEach(function (x) { var g = o[x.m] = o[x.m] || { m: x.m, L: [], t: 0 }; g.L.push(v); g.t += +x.a || 0; }); }); return Object.keys(MODC).concat(Object.keys(o).filter(function (m) { return !MODC[m]; })).filter(function (m) { return o[m]; }).map(function (m) { return o[m]; }); };
+    /* Le montant et son moyen dans la même case (« ça doit toujours être à l'intérieur de la case ») : deux cases, la 2e laissée vide = le reste.
+       total : le prix du ticket, 0 quand le forfait n'est pas encore touché. */
+    var mixHTML = function (S, total) { return '<div class="wfn-mx">' + [0, 1].map(function (i) { var x = (S || [])[i] || {}, m0 = x.m || (i ? 'Espèces' : 'Wave'); return '<span class="u-in"><input class="input" type="number" inputmode="numeric" data-nogarde data-mxa="' + i + '" aria-label="' + (i ? 'Deuxième' : 'Premier') + ' montant" placeholder="' + (i ? 'Le reste' : 'Montant') + '" value="' + (x.a || '') + '"><select data-nogarde data-mxm="' + i + '" aria-label="' + (i ? 'Deuxième' : 'Premier') + ' moyen">' + MOY.map(function (m) { return '<option' + (m === m0 ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></span>'; }).join('') + '</div>'; };
+    var mixWire = function (box, total) { var A1 = box.querySelector('[data-mxa="0"]'), A2 = box.querySelector('[data-mxa="1"]'), up = function () { var n = +String(A1.value).replace(/\D/g, '') || 0; A2.placeholder = total && n && n < total ? 'Le reste : ' + F0(total - n) : 'Le reste'; }; A1.addEventListener('input', up); up(); };
+    var mixRead = function (box, total) {
+      var A3 = [0, 1].map(function (i) { return +String(box.querySelector('[data-mxa="' + i + '"]').value).replace(/\D/g, '') || 0; }), M = [0, 1].map(function (i) { return box.querySelector('[data-mxm="' + i + '"]').value; }), n = A3[0] || A3[1];
+      if (!(total > 0)) return { error: 'Ce ticket n\'a pas de prix : choisissez un seul moyen' }; if (!n) return { error: 'Écrivez le premier montant' }; if (M[0] === M[1]) return { error: 'Choisissez deux moyens différents' };
+      if (!(A3[0] && A3[1])) { if (n >= total) return { error: 'Le ticket coûte ' + F0(total) + ' : écrivez moins, ou choisissez un seul moyen' }; A3 = A3[0] ? [n, total - n] : [total - n, n]; }
+      if (A3[0] + A3[1] !== total) return { error: F0(A3[0]) + ' + ' + F0(A3[1]) + ' = ' + F0(A3[0] + A3[1]) + ', mais le ticket coûte ' + F0(total) };
+      return { split: [{ m: M[0], a: A3[0] }, { m: M[1], a: A3[1] }] };
+    };
+    /* Un choix de moyen (select) et ses deux cases (box), montrées seulement avec « Plusieurs moyens ». mxGet rend { mode, split } ou null (la page dit pourquoi). */
+    var MXO = '<option>' + MX + '</option>';
+    var mxOn = function (sel, box, total) { var f = function () { box.style.display = sel.value === MX ? '' : 'none'; }; sel.addEventListener('change', f); f(); mixWire(box, total); };
+    var mxGet = function (sel, box, total) { if (sel.value !== MX) return { mode: sel.value }; var r = mixRead(box, total); if (r.error) { a.toast(r.error); box.querySelector('[data-mxa="0"]').focus(); return null; } return { mode: MX, split: r.split }; };
     var ptS = function (L) { var t = partTxt(L); return t ? '<small class="wfn-pt">' + esc(t) + '</small>' : ''; };
     var partTxt = function (L) { return parts(L).filter(function (x) { return x.t; }).map(function (x) { return (x.m + ' ' + num(x.t)).replace(/ /g, '\u00a0'); }).join(' · '); }; /* « À crédit 500 » n'est jamais coupé en deux */
     var byWho = function (L) { var o = {}; L.forEach(function (x) { (o[x.by] = o[x.by] || []).push(x); }); return o; };
@@ -458,27 +485,29 @@
     /* Ventes à crédit du logiciel pas encore payées (la vendeuse : les siennes). */
     var owed = function () { return (I.ventes || []).filter(function (x) { return x.mode === 'Crédit' && !x.paidAt && (who === 'tous' || x.by === who); }).sort(function (p, r) { return String(p.due || '9') < String(r.due || '9') ? -1 : 1; }); };
     var dueTxt = function (x) { if (!x.due) return 'Pas de date'; var late = x.due < dk(); return (late ? '⚠ En retard · ' : 'À payer le ') + dName(x.due); };
-    var putV = function (n) { (I.ventes || []).forEach(function (v) { if (v.id !== n.id) return; ['wok', 'wokBy', 'wno'].forEach(function (k) { if (!(k in n)) delete v[k]; }); Object.assign(v, n); }); };
+    var putV = function (n) { (I.ventes || []).forEach(function (v) { if (v.id !== n.id) return; ['wok', 'wokBy', 'wno', 'wnoA', 'split'].forEach(function (k) { if (!(k in n)) delete v[k]; }); Object.assign(v, n); }); };
     var edit = function (id) { return function (fields) { return call('/wf/edit', Object.assign({ id: id }, fields)).then(function (j) { if (!j || !j.ok) throw j; putV(j.v); lastSig = ''; render(); return j.v; }); }; };
     /* « Le client a payé » : un geste, le moyen, et l'argent entre (Mon espace privé › Wi-Fi). */
     var paySheet = function (v, done) { /* done() : appelé quand le paiement est noté */
-      dlg(v.client || 'Client', 'Ticket ' + esc(v.u) + ' · ' + esc(planLabel(v.prof)) + '<br>Montant : <b>' + fcfa(v.price) + '</b><br>' + esc(dueTxt(v)) + '<br><br><label>Comment a-t-il payé ?</label><br><select class="input" id="wpM"><option value="">À choisir</option><option>Espèces</option><option>Wave</option><option>Orange Money</option></select>',
+      dlg(v.client || 'Client', 'Ticket ' + esc(v.u) + ' · ' + esc(planLabel(v.prof)) + '<br>Montant : <b>' + fcfa(v.price) + '</b><br>' + esc(dueTxt(v)) + '<br><br><label>Comment a-t-il payé ?</label><br><select class="input" id="wpM"><option value="">À choisir</option><option>Espèces</option><option>Wave</option><option>Orange Money</option>' + MXO + '</select><div id="wpX" style="display:none">' + mixHTML() + '</div>',
         '<button type="button" class="wfn-db1" id="wpOk">Le client a payé</button>', function (sh, close) {
-          sh.querySelector('#wpOk').onclick = function () { var b = this; if (!sh.querySelector('#wpM').value) { a.toast('Choisissez comment le client a payé'); return; } b.disabled = true; edit(v.id)({ pay: sh.querySelector('#wpM').value }).then(function () { a.toast('Paiement noté : ' + fcfa(v.price)); if (close) close(); else { var bg = sh.closest('.sheet-bg'); if (bg) bg.remove(); } if (done) done(); }).catch(function (e) { b.disabled = false; a.toast((e && e.error) || 'Impossible, réessayez'); }); };
+          var pm = sh.querySelector('#wpM'), px = sh.querySelector('#wpX'); mxOn(pm, px, +v.price);
+          sh.querySelector('#wpOk').onclick = function () { var b = this; if (!pm.value) { a.toast('Choisissez comment le client a payé'); return; } var mv = mxGet(pm, px, +v.price); if (!mv) return; b.disabled = true; edit(v.id)({ pay: mv.mode, split: mv.split }).then(function () { a.toast('Paiement noté : ' + fcfa(v.price)); if (close) close(); else { var bg = sh.closest('.sheet-bg'); if (bg) bg.remove(); } if (done) done(); }).catch(function (e) { b.disabled = false; a.toast((e && e.error) || 'Impossible, réessayez'); }); };
         });
     };
     /* Corriger une vente : nom du client, WhatsApp, moyen ; revoir ou réimprimer le ticket. */
     var saleSheet = function (v) {
       var cr = v.mode === 'Crédit', lock = !I.boss && !libre(v), /* déjà connecté : un vendeur ne change plus le nom (v1044) */
-        wl = !I.boss && v.mode === 'Wave' && v.wok, g = (v.chg || [])[(v.chg || []).length - 1]; /* Wave vérifié par le responsable : le vendeur ne change plus le moyen (v1045) */
+        wl = !I.boss && !cr && v.wok, g = (v.chg || [])[(v.chg || []).length - 1]; /* Wave vérifié par le responsable : le vendeur ne change plus le moyen (v1045) */
       dlg('Vente du ' + dName(v.d), 'Ticket ' + esc(v.u) + ' · ' + esc(planLabel(v.prof)) + ' · ' + (v.price ? fcfa(v.price) : 'gratuit') + '<br>Vendu par ' + esc(nameOf(v.by)) + ' à ' + esc(when(v.at).slice(-5)) +
-        (cr ? '<br>' + (v.paidAt ? '✅ Crédit payé (' + esc(v.paidMode || '') + ')' : esc(dueTxt(v))) : '') + (g ? '<br>' + esc(g.no ? 'Wave pas arrivé : compté en espèces' : 'Paiement changé : ' + g.from + ' → ' + g.to) + ', le ' + esc(when(g.at)) : '') +
+        (cr ? '<br>' + (v.paidAt ? '✅ Crédit payé (' + esc(moyTxt(v)) + ')' : esc(dueTxt(v))) : '') + (g ? '<br>' + esc(g.no ? 'Wave pas arrivé : compté en espèces' : 'Paiement changé : ' + g.from + ' → ' + g.to) + ', le ' + esc(when(g.at)) : '') +
         '<br><br><label>Nom du client</label><input class="input" id="weC" value="' + esc(v.client || '') + '" maxlength="40"' + (lock ? ' readonly' : '') + '>' + (lock ? '<div class="small muted" style="margin:4px 0 8px">Ce ticket a déjà été connecté : son nom ne change plus.</div>' : '') + '<label>WhatsApp du client</label><input class="input" id="weT" type="tel" data-ctcname="weC" value="' + esc(v.tel || '') + '">' +
-        (cr ? (v.paidAt ? '' : '<label>Il paiera le</label><input class="input" id="weD" type="date" value="' + esc(v.due || '') + '">') : wl ? '<div class="small muted" style="margin:4px 0 8px">Payé par Wave, vérifié par le responsable.</div>' : '<label>Moyen de paiement</label><select class="input" id="weM">' + ['Espèces', 'Wave', 'Orange Money', 'Gratuit'].filter(function (m) { return I.boss || m === v.mode || m !== 'Gratuit' && !(m === 'Wave' && v.wno); }).map(function (m) { return '<option' + (m === v.mode ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>'),
+        (cr ? (v.paidAt ? '' : '<label>Il paiera le</label><input class="input" id="weD" type="date" value="' + esc(v.due || '') + '">') : wl ? '<div class="small muted" style="margin:4px 0 8px">Payé : ' + esc(moyTxt(v)) + '. Wave vérifié par le responsable.</div>' : '<label>Moyen de paiement</label><select class="input" id="weM">' + ['Espèces', 'Wave', 'Orange Money', MX, 'Gratuit'].filter(function (m) { return I.boss || m === v.mode || m !== 'Gratuit' && !((m === 'Wave' || m === MX) && v.wno); }).map(function (m) { return '<option' + (m === v.mode ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select><div id="weX" style="display:none">' + mixHTML(v.split) + '</div>'),
         '<button type="button" class="wfn-db1" id="weOk">Enregistrer</button>' + (cr && !v.paidAt ? '<button type="button" class="wfn-db1" id="wePay" style="background:#0B9963">Le client a payé</button>' : '') + '<button type="button" class="wfn-db2" id="weTk">Voir le ticket</button>', function (sh, close) {
           /* La vraie fermeture de la fenêtre (v956) : avant, la fenêtre était seulement retirée de l'écran et le Retour du téléphone d'après ne faisait rien. */
           var closeIt = function () { if (close) return close(); var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); };
-          sh.querySelector('#weOk').onclick = function () { var f = { client: lock ? undefined : sh.querySelector('#weC').value.trim(), tel: sh.querySelector('#weT').value }; if (sh.querySelector('#weM')) f.mode = sh.querySelector('#weM').value; if (sh.querySelector('#weD')) f.due = sh.querySelector('#weD').value;
+          var wm = sh.querySelector('#weM'), wx = sh.querySelector('#weX'); if (wm) mxOn(wm, wx, +v.price);
+          sh.querySelector('#weOk').onclick = function () { var mv = wm ? mxGet(wm, wx, +v.price) : {}; if (!mv) return; var f = { client: lock ? undefined : sh.querySelector('#weC').value.trim(), tel: sh.querySelector('#weT').value }; if (wm) { f.mode = mv.mode; f.split = mv.split; } if (sh.querySelector('#weD')) f.due = sh.querySelector('#weD').value;
             edit(v.id)(f).then(function () { a.toast('Vente corrigée'); closeIt(); }).catch(function (e) { a.toast((e && e.error) || 'Impossible, réessayez'); }); };
           var pb = sh.querySelector('#wePay'); if (pb) pb.onclick = function () { paySheet(v, closeIt); }; /* par-dessus (règle du Retour) : le Retour ramène à la vente ; payée, elle se ferme */
           sh.querySelector('#weTk').onclick = function () { var t = I.q.filter(function (x) { return x.id === v.id; })[0]; if (t) open(t); else ticket(v.u); };
@@ -496,13 +525,13 @@
       var A = W.filter(function (x) { return x.st === 'ok' && !x.wv; }), t0 = 0, b = 0, old = 0;
       A.forEach(function (x) { if (x.k === 'argent' && +x.amount > 0) { t0 = Math.max(t0, vCut(x)); b -= +x.amount; } });
       A.forEach(function (x) { if (x.k === 'commission' && x.keep && vCut(x) <= t0) b -= +x.amount || 0; });
-      (I.ventes || []).forEach(function (v) { if (encBy(v, e) && payAt(v) <= t0) { b += +v.price; if (payOf(v) === 'Wave') old += +v.price; } });
+      (I.ventes || []).forEach(function (v) { if (encBy(v, e) && payAt(v) <= t0) { b += +v.price; old += partA(v, 'Wave'); } });
       return { t0: t0, old: Math.min(old, Math.max(0, b)) };
     };
     /* enc = l'argent que le vendeur a dans la main (sans Wave) ; wave = ce qui est arrivé directement chez le responsable. */
     var vAcct = function (e) {
       var V = (I.ventes || []).filter(function (x) { return x.by === e && +x.price > 0; }), gain = 0, mo = {}, W = (I.vers || []).filter(function (x) { return x.e === e; }), w = vWav(e, W), enc = -w.old, wave = w.old;
-      V.forEach(function (x) { if (encBy(x, e)) { if (payOf(x) === 'Wave' && payAt(x) > w.t0) wave += +x.price; else enc += +x.price; } (mo[x.d.slice(0, 7)] = mo[x.d.slice(0, 7)] || []).push(x); });
+      V.forEach(function (x) { if (encBy(x, e)) { var wp = payAt(x) > w.t0 ? partA(x, 'Wave') : 0; wave += wp; enc += +x.price - wp; } (mo[x.d.slice(0, 7)] = mo[x.d.slice(0, 7)] || []).push(x); });
       Object.keys(mo).forEach(function (m) { gain += Math.round(sumV(mo[m]) * rate(e) / 100); });
       var ok = function (k, f) { return W.filter(function (x) { return x.k === k && x.st === 'ok' && (!f || f(x)); }).reduce(function (t, x) { return t + (+x.amount || 0); }, 0); };
       var remis = ok('argent'), kept = ok('commission', function (x) { return x.keep; }), paid = ok('commission');
@@ -524,7 +553,7 @@
     var vNow = function (e, c, q0) { /* L : ce qu'il a encaissé depuis (Wave à part) et ses crédits pas encore payés, pour les cases par moyen */
       var enc = 0, wave = 0, mo = {}, gb = 0, paid = 0, L = [];
       (I.ventes || []).forEach(function (v) { if (v.by !== e || !(+v.price > 0)) return;
-        if (encBy(v, e) && payAt(v) > q0.t0) { L.push(v); if (payOf(v) === 'Wave') wave += +v.price; else enc += +v.price; } else if (!payOf(v) && v.mode === 'Crédit' && v.at > q0.t0) L.push(v);
+        if (encBy(v, e) && payAt(v) > q0.t0) { var wp = partA(v, 'Wave'); L.push(v); wave += wp; enc += +v.price - wp; } else if (!payOf(v) && v.mode === 'Crédit' && v.at > q0.t0) L.push(v);
         if (v.at <= q0.t0) mo[v.d.slice(0, 7)] = (mo[v.d.slice(0, 7)] || 0) + +v.price; });
       Object.keys(mo).forEach(function (m) { gb += Math.round(mo[m] * rate(e) / 100); });
       c.W.forEach(function (x) { if (x.k === 'commission' && !x.keep && x.st === 'ok' && (!q0.d0 || x.d > q0.d0)) paid += +x.amount || 0; });
@@ -532,31 +561,32 @@
       return { enc: enc, wave: wave, com: c.gain - gb, paid: paid, before: b0, L: L.sort(function (p, r) { return payAt(r) - payAt(p); }) };
     };
     /* Les noms : chaque ligne ouvre son ticket. */
-    var tkRow = function (v) { var cr = v.mode === 'Crédit', w0 = (v.was || [])[(v.was || []).length - 1]; return '<button type="button" class="wfv-l wfv-b" data-tk="' + esc(v.u) + '" data-noic="1"><span class="wfv-d">' + esc(dName(v.d).slice(0, 5)) + '</span><span class="wfv-t">' + esc(v.client || 'Sans nom client') + '<small>' + esc(planLabel(v.prof) + ' · ID ' + v.u + ' · ') + (cr && !v.paidAt ? '<b>à crédit, pas payé</b>' : esc(cr ? 'crédit payé' : v.mode || '')) + (v.wno ? ' · <b>Wave pas arrivé</b>' : '') + (w0 ? esc(' · avant : ' + (w0.client || 'sans nom')) : '') + '</small></span><b class="wfv-m">' + (v.price ? F0(v.price) : 'gratuit') + '</b></button>'; };
+    var tkRow = function (v, m) { /* m : la liste d'un seul moyen montre la part de ce moyen */ var cr = v.mode === 'Crédit', w0 = (v.was || [])[(v.was || []).length - 1]; return '<button type="button" class="wfv-l wfv-b" data-tk="' + esc(v.u) + '" data-noic="1"><span class="wfv-d">' + esc(dName(v.d).slice(0, 5)) + '</span><span class="wfv-t">' + esc(v.client || 'Sans nom client') + '<small>' + esc(planLabel(v.prof) + ' · ID ' + v.u + ' · ') + (cr && !v.paidAt ? '<b>à crédit, pas payé</b>' : esc((cr ? 'crédit payé : ' : '') + moyTxt(v))) + (v.wno ? ' · <b>Wave pas arrivé</b>' : '') + (w0 ? esc(' · avant : ' + (w0.client || 'sans nom')) : '') + '</small></span><b class="wfv-m">' + (v.price ? F0(amtOf(v, m)) : 'gratuit') + '</b></button>'; };
     var tkWire = function (el) { [].forEach.call(el.querySelectorAll('[data-tk]'), function (b) { b.onclick = function () { ticket(b.dataset.tk); }; }); };
-    var tkList = function (title, V0, note) { /* V0 : la liste, ou une fonction qui la rend (relue quand la fenêtre revient au-dessus) */
+    var tkList = function (title, V0, note, m) { /* V0 : la liste, ou une fonction qui la rend (relue quand la fenêtre revient au-dessus) */
       var all = typeof V0 === 'function' ? V0 : function () { return V0; }, V = all();
       a.sheet('<h2>' + esc(title) + '</h2>' + (note ? '<div style="margin:0 0 8px">' + esc(note) + '</div>' : '') + '<div class="small muted" id="tlN"></div>' + (V.length > 5 ? '<input class="input" type="search" id="tlQ" placeholder="Nom, numéro du ticket…" autocomplete="off" style="margin:8px 0">' : '') + '<div class="wfv-ls" id="tlL"></div>', function (sh) {
         var nz = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
         var draw = function (k) { var L = V.filter(function (v) { return !k || nz([v.client, v.u, planLabel(v.prof), v.tel, dName(v.d)].join(' ')).indexOf(k) >= 0; });
-          sh.querySelector('#tlN').textContent = L.length + ' ticket' + (L.length > 1 ? 's' : '') + ' · ' + F0(sumV(L)); sh.querySelector('#tlL').innerHTML = L.map(tkRow).join('') || '<div class="small muted">Rien à afficher.</div>'; tkWire(sh); };
+          sh.querySelector('#tlN').textContent = L.length + ' ticket' + (L.length > 1 ? 's' : '') + ' · ' + F0(L.reduce(function (t, v) { return t + amtOf(v, m); }, 0)); sh.querySelector('#tlL').innerHTML = L.map(function (v) { return tkRow(v, m); }).join('') || '<div class="small muted">Rien à afficher.</div>'; tkWire(sh); };
         var q1 = sh.querySelector('#tlQ'), go1 = function () { draw(q1 ? nz(q1.value.trim()) : ''); }; if (q1) q1.oninput = go1; go1(); if (a.onTop) a.onTop(sh, function () { V = all(); go1(); });
       });
     };
     /* Les ventes d'un seul moyen (« Wave »…) ; f() rend toutes les ventes de la page. */
-    var mdList = function (m, title, f) { tkList(title, function () { return f().filter(function (v) { return partOf(v) === m; }).sort(function (p, r) { return payAt(r) - payAt(p); }); }, m !== 'Wave' ? '' : I.boss ? 'Cet argent arrive sur votre compte Wave : vous pouvez comparer cette liste avec votre Wave Business.' : 'Cet argent est arrivé directement chez le responsable : vous n\'avez pas à le remettre.'); };
+    var mdList = function (m, title, f) { tkList(title, function () { return f().filter(function (v) { return partsOf(v).some(function (x) { return x.m === m; }); }).sort(function (p, r) { return payAt(r) - payAt(p); }); }, m !== 'Wave' ? '' : I.boss ? 'Cet argent arrive sur votre compte Wave : vous pouvez comparer cette liste avec votre Wave Business.' : 'Cet argent est arrivé directement chez le responsable : vous n\'avez pas à le remettre.', m); };
     /* Wave à vérifier (Cheikh, 31/12/2026 : « comment éviter ce problème » : un vendeur met « Wave » alors qu'il a reçu des espèces, v1045) : chaque vente Wave d'un vendeur attend que
        le responsable la voie dans son Wave Business. « Reçu » : c'est fini, le vendeur ne change plus le moyen. « Pas reçu » : elle est comptée en espèces, le vendeur doit remettre l'argent.
        Pas les ventes déjà réglées par un ancien versement (vWav().t0). Même règle que wfWaveQ() du relais. */
     var wavQ = function (e) {
       var C = {}; return (I.ventes || []).filter(function (v) {
-        if ((e && v.by !== e) || v.wok || payOf(v) !== 'Wave' || !encBy(v, v.by) || (I.sellers || [I.me]).indexOf(v.by) < 0) return false;
+        if ((e && v.by !== e) || v.wok || !partA(v, 'Wave') || !encBy(v, v.by) || (I.sellers || [I.me]).indexOf(v.by) < 0) return false;
         if (C[v.by] == null) C[v.by] = vWav(v.by, (I.vers || []).filter(function (x) { return x.e === v.by; })).t0;
         return payAt(v) > C[v.by];
       }).sort(function (p, r) { return payAt(r) - payAt(p); });
     };
-    var wavTxt = function (L) { return L.length + ' ticket' + (L.length > 1 ? 's' : '') + ' · ' + F0(sumV(L)); };
-    var wavBtn = function () { var L = I.boss ? wavQ() : []; return L.length ? '<button type="button" class="wfn-bal owed" data-wq="1" style="margin:0 0 12px"><span>Wave à vérifier<small>' + L.length + ' ticket(s) · à comparer avec votre Wave Business</small></span><b style="white-space:nowrap">' + num(sumV(L)) + ' FCFA</b></button>' : ''; };
+    var wavT = function (L) { return L.reduce(function (t, v) { return t + partA(v, 'Wave'); }, 0); };
+    var wavTxt = function (L) { return L.length + ' ticket' + (L.length > 1 ? 's' : '') + ' · ' + F0(wavT(L)); };
+    var wavBtn = function () { var L = I.boss ? wavQ() : []; return L.length ? '<button type="button" class="wfn-bal owed" data-wq="1" style="margin:0 0 12px"><span>Wave à vérifier<small>' + L.length + ' ticket(s) · à comparer avec votre Wave Business</small></span><b style="white-space:nowrap">' + num(wavT(L)) + ' FCFA</b></button>' : ''; };
     var wavSheet = function (e, done) {
       a.sheet('<h2>Wave à vérifier</h2><div style="margin:0 0 8px">Ouvrez votre Wave Business. L\'argent de chaque ticket est-il arrivé ?</div><div class="wfv" id="wqB"></div>', function (sh) {
         var box = sh.querySelector('#wqB'), send = function (ids, ok, b) { b.disabled = true;
@@ -565,7 +595,7 @@
         var sure = function (b, t, w) { if (b.dataset.sure === '1') return true; b.dataset.sure = '1'; b.textContent = t; a.toast(w); return false; };
         var draw = function () { var L = wavQ(e);
           box.innerHTML = !L.length ? '<div class="wfv-chk">✔ Tout est vérifié.</div>' : '<div class="small muted">' + wavTxt(L) + '</div>' + L.map(function (v) { var g = (v.chg || [])[(v.chg || []).length - 1];
-            return '<div class="wfv-wq"><div class="wfv-l"><span class="wfv-d">' + esc(dName(dk(payAt(v))).slice(0, 5)) + '<br>' + esc(when(payAt(v)).slice(-5)) + '</span><span class="wfv-t">' + esc(v.client || 'Sans nom client') + '<small>' + esc('vendu par ' + nameOf(v.by) + ' · ID ' + v.u) + (g ? ' · <b>' + esc('avant : ' + g.from.toLowerCase()) + '</b>' : '') + '</small></span><b class="wfv-m">' + F0(v.price) + '</b></div>' +
+            return '<div class="wfv-wq"><div class="wfv-l"><span class="wfv-d">' + esc(dName(dk(payAt(v))).slice(0, 5)) + '<br>' + esc(when(payAt(v)).slice(-5)) + '</span><span class="wfv-t">' + esc(v.client || 'Sans nom client') + '<small>' + esc('vendu par ' + nameOf(v.by) + ' · ID ' + v.u + (pays(v).length > 1 ? ' · le reste : ' + pays(v).filter(function (x) { return x.m !== 'Wave'; }).map(function (x) { return x.m + ' ' + F0(x.a); }).join(' + ') : '')) + (g ? ' · <b>' + esc('avant : ' + g.from.toLowerCase()) + '</b>' : '') + '</small></span><b class="wfv-m">' + F0(partA(v, 'Wave')) + '</b></div>' +
               '<div class="row" style="gap:8px"><button type="button" class="btn grow" data-wy="' + esc(v.id) + '">Reçu</button><button type="button" class="btn danger" data-wn="' + esc(v.id) + '">Pas reçu</button></div></div>'; }).join('') +
             (L.length > 1 ? '<button type="button" class="btn ghost full" id="wqAll" style="margin-top:14px">Tout est arrivé (' + L.length + ' tickets)</button>' : '');
           [].forEach.call(box.querySelectorAll('[data-wy]'), function (b) { b.onclick = function () { send([b.dataset.wy], true, b); }; });
@@ -635,13 +665,13 @@
         '<div class="wfv-top' + (net < 0 ? ' neg' : '') + '"><span>' + (net > 0 ? (boss ? esc(n1) + ' doit vous remettre' : 'Vous devez remettre') : net < 0 ? (boss ? 'Vous devez à ' + esc(n1) : 'On vous doit') : 'Tout est réglé') + '</span><b>' + F0(net) + '</b><small>' + (left > 0 ? (boss ? 'Sa' : 'Votre') + ' commission est déjà retirée' : 'Commission de ' + rate(e) + ' % sur ' + (boss ? 'ses' : 'vos') + ' ventes') + '</small></div>' +
         (z.L.length ? '<div class="wfv-pay">' + parts(z.L).map(function (x) { return '<button type="button" data-md="' + esc(x.m) + '" data-noic="1"><span>' + esc(x.m) + '</span><b>' + F0(x.t) + '</b><small>' + x.L.length + ' ticket' + (x.L.length > 1 ? 's' : '') + ' · ' + (x.m === 'Wave' ? (boss ? (nQ(x.L) ? nQ(x.L) + ' à vérifier' : 'vérifié, sur votre compte') : 'déjà chez le responsable') : x.m === 'À crédit' ? 'pas encore payé' : boss ? 'chez ' + esc(n1) : 'avec vous') + '</small></button>'; }).join('') + '</div>' : '') +
         (boss && Q1.length ? '<button type="button" class="btn ghost full" id="vsW" style="margin:0 0 10px">Vérifier Wave : ' + wavTxt(Q1) + '</button>' : '') +
-        (no.length ? '<div class="wfv-chk"><b>Wave pas arrivé ' + (boss ? 'sur votre compte' : 'chez le responsable') + '</b><div>' + no.map(function (v) { return esc(v.client || 'Sans nom client') + ' ' + F0(v.price); }).join(', ') + '. Compté en espèces, à remettre.</div></div>' : '') +
+        (no.length ? '<div class="wfv-chk"><b>Wave pas arrivé ' + (boss ? 'sur votre compte' : 'chez le responsable') + '</b><div>' + no.map(function (v) { return esc(v.client || 'Sans nom client') + ' ' + F0(v.wnoA || v.price); }).join(', ') + '. Compté en espèces, à remettre.</div></div>' : '') +
         (z.before || z.enc || z.com || z.paid ? '<div class="wfv-c">' + (z.before ? ln((z.before > 0 ? 'Reste du versement du ' : 'Remis en trop le ') + q0.day, z.before) : '') + ln((parts(z.L).filter(function (x) { return x.m !== 'Wave' && x.m !== 'À crédit'; }).map(function (x) { return x.m; }).join(' et ') || 'Espèces') + (q0.t0 ? ' depuis le ' + q0.day : ''), z.enc) + (z.com ? ln((boss ? 'Sa' : 'Ma') + ' commission (' + rate(e) + ' %' + (z.wave ? ', Wave compris' : '') + ')', -z.com) : '') + (z.paid ? ln('Commission déjà payée à part', z.paid) : '') +
           ln(net < 0 ? (boss ? 'Vous lui devez' : 'On vous doit') : (boss ? 'Reste à vous remettre' : 'Reste à remettre'), Math.abs(net), 'tot') + '</div>' : '') +
         '<div class="small muted" style="margin:6px 0 12px">Depuis le début : encaissé ' + F0(c.enc + c.wave) + (c.wave ? ' (dont ' + F0(c.wave) + ' par Wave, directement ' + (boss ? 'chez vous' : 'chez le responsable') + ')' : '') + ', remis ' + F0(c.remis) + ' ; commission gagnée ' + F0(c.gain) + ', déjà reçue ' + F0(c.paid) + '.</div>' +
         (wait.length ? '<h3 class="wfv-h">À confirmer</h3>' + wait.map(function (r) { var x = r.x || r.y; return '<div class="wfv-wait">' + vRow(r) + '<div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn grow" data-vok="' + esc(x.id) + '">J\'ai reçu l\'argent</button><button type="button" class="btn danger" data-vno="' + esc(x.id) + '">Refuser</button></div>' + '</div>'; }).join('') : '') +
         '<div class="stack" style="gap:8px;margin:0 0 16px"><button type="button" class="btn full" id="vsA">' + (boss ? esc(n1) + ' m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') + '</button>' + (boss ? '<button type="button" class="btn ghost full" id="vsC">J\'ai payé sa commission</button>' : '') + '</div>' +
-        '<h3 class="wfv-h">' + (q0.t0 ? 'Ventes depuis le versement du ' + q0.day : 'Ventes') + ' : ' + q0.now.length + '</h3>' + (q0.now.length ? '<div class="wfv-ls">' + q0.now.slice(0, 5).map(tkRow).join('') + '</div>' : '<div class="small muted">Aucune vente pour l\'instant.</div>') + (q0.now.length > 5 ? '<button type="button" class="btn ghost full wfv-all" data-tl="now">Voir les ' + q0.now.length + ' ventes</button>' : '') + (q0.old.length ? '<button type="button" class="btn ghost full wfv-all" data-tl="old">' + (boss ? 'Ses' : 'Mes') + ' anciens tickets (' + q0.old.length + ')</button>' : '') +
+        '<h3 class="wfv-h">' + (q0.t0 ? 'Ventes depuis le versement du ' + q0.day : 'Ventes') + ' : ' + q0.now.length + '</h3>' + (q0.now.length ? '<div class="wfv-ls">' + q0.now.slice(0, 5).map(function (v) { return tkRow(v); }).join('') + '</div>' : '<div class="small muted">Aucune vente pour l\'instant.</div>') + (q0.now.length > 5 ? '<button type="button" class="btn ghost full wfv-all" data-tl="now">Voir les ' + q0.now.length + ' ventes</button>' : '') + (q0.old.length ? '<button type="button" class="btn ghost full wfv-all" data-tl="old">' + (boss ? 'Ses' : 'Mes') + ' anciens tickets (' + q0.old.length + ')</button>' : '') +
         '<h3 class="wfv-h" style="margin-top:18px">Versements</h3>' + (H.length ? '<div class="wfv-ls" id="vsL">' + H.slice(0, N0).map(row).join('') + '</div>' + (H.length > N0 ? '<button type="button" class="btn ghost full wfv-all" id="vsAll">Voir tous les versements (' + H.length + ')</button>' : '') : '<div class="small muted">Rien pour l\'instant.</div>') + '</div>', function (sh, close) {
         /* Règle du Retour (v956) : le versement s'écrit par-dessus cette fenêtre ; le Retour y ramène ; enregistré, elle se refait avec les nouveaux chiffres. */
         var redo = function () { close(); vSheet(e); };
@@ -729,7 +759,7 @@
           '<div class="wfn-who"><b>' + esc((mine ? '' : nameOf(e) + ' · ') + perName(P.per, k)) + '</b><span>' + V.length + ' ticket(s) · ' + fcfa(tot) + '</span>' + (r ? '<em>' + (mine ? 'Ma' : 'Sa') + ' commission (' + r + ' %) : ' + fcfa(comP(V, e)) + '</em>' : '') + '</div>' + tiles +
           (!V.length ? none : '<div class="wfn-t" style="margin-top:12px">' + (mine ? 'Mes ' : 'Ses ') + (P.per === 'a' ? 'mois' : P.per === 'm' ? 'jours' : 'tickets') + '</div><div class="wfn-list">' +
             (P.per === 'a' ? rows(7, 'm', function (g) { return cap(mName(g)); }) : P.per === 'm' ? rows(10, 'j', function (g) { return perName('j', g); }) :
-              V.slice().sort(function (p, q2) { return q2.at - p.at; }).map(function (v) { return card(v.client || 'Sans nom client', v.price ? fcfa(v.price) : 'gratuit', v.mode === 'Crédit' && !v.paidAt ? 'var(--wr)' : '', planLabel(v.prof) + ' · ID ' + v.u, when(v.at).slice(-5) + ' · ' + (v.mode === 'Crédit' ? (v.paidAt ? 'crédit payé' : 'à crédit') : (v.mode || '')), ' data-sv="' + esc(v.id) + '"'); }).join('')) + '</div>');
+              V.slice().sort(function (p, q2) { return q2.at - p.at; }).map(function (v) { return card(v.client || 'Sans nom client', v.price ? fcfa(v.price) : 'gratuit', v.mode === 'Crédit' && !v.paidAt ? 'var(--wr)' : '', planLabel(v.prof) + ' · ID ' + v.u, when(v.at).slice(-5) + ' · ' + (v.mode === 'Crédit' ? (v.paidAt ? 'crédit payé' : 'à crédit') : moyTxt(v)), ' data-sv="' + esc(v.id) + '"'); }).join('')) + '</div>');
       };
       var draw = function (top) { if (!box) return; box.innerHTML = body(); wv(); var sc = top && box.closest ? box.closest('.sheet') : null; if (sc) sc.scrollTop = 0; };
       var on = function (q2, f) { [].forEach.call(box.querySelectorAll(q2), function (b) { b.onclick = function () { f(b); }; }); };
@@ -753,6 +783,7 @@
       setRef(per, key);
       a.sheet('<div class="wfn wfn-sh" id="wvBox">' + body() + '</div>', function (sh, close) {
         shEl = sh; box = sh.querySelector('#wvBox'); wv();
+        if (a.onTop) a.onTop(sh, function () { draw(); }); /* une vente corrigée ou payée par-dessus : la liste se refait à la même hauteur (règle du Retour) */
         /* La flèche « Retour » de la fenêtre (posée par sheet() juste après) : un niveau à la fois, puis elle ferme. */
         setTimeout(function () { var bk = sh.querySelector('.sheet-back'); if (bk) bk.onclick = function () { if (!up()) close(); }; }, 0);
         /* Fenêtre fermée d'un coup (« Fermer », à côté) : les pas des niveaux encore ouverts sont rendus. */
@@ -817,7 +848,7 @@
       if (j.boss && !arg && !conDone) { conDone = 1; var pv = ''; try { pv = localStorage.getItem('su_wf_vue2') || ''; } catch (e) {} if (pv === 'console' && scr === 'home') { go('console'); return; } }
       /* La page ne bouge pas toute seule (demande du propriétaire, 12/12/2026 : « la page se déplace sans que je la touche ») : on ne redessine
          que si quelque chose a vraiment changé, et la hauteur où l'on se trouve est remise exactement après. */
-      var st0 = j.st || {}, sig = JSON.stringify([(st0.active || []).map(function (x) { return x.u; }), st0.profiles, st0.users, I.q.map(function (x) { return x.id + x.st; }), I.ventes.length, I.ventes.filter(function (x) { return x.wok; }).length, I.ventes.filter(function (x) { return x.wno; }).length, j.data && j.data.at, I.sellers, I.rates, I.names, I.vers.map(function (x) { return x.id + x.st; })]);
+      var st0 = j.st || {}, sig = JSON.stringify([(st0.active || []).map(function (x) { return x.u; }), st0.profiles, st0.users, I.q.map(function (x) { return x.id + x.st; }), I.ventes.length, I.ventes.filter(function (x) { return x.wok; }).length, I.ventes.filter(function (x) { return x.wno; }).length, I.ventes.reduce(function (t, x) { return t + (x.chg || []).length; }, 0), j.data && j.data.at, I.sellers, I.rates, I.names, I.vers.map(function (x) { return x.id + x.st; })]);
       if (sig === lastSig && $('wnB') && $('wnB').firstChild) return; lastSig = sig;
       /* Au premier dessin d'un écran (first), rien à remettre : c'est route() qui place la page (en haut, ou là où on l'avait laissée au Retour). */
       var keep = [], el = first ? null : $('wnB'); while (el) { if (el.scrollTop) keep.push([el, el.scrollTop]); el = el.parentElement; } var wy = first ? 0 : window.scrollY;

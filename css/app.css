@@ -3156,3 +3156,10 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 /* Tickets Wi-Fi : donner un ticket jamais connecté à un autre client (v1044) */
 .wfn-gv{margin-top:12px}.wfn-gv label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}.wfn-gv [hidden]{display:none}
 .wfn-dbg{background:#1f6d2a}.wfn-db1[disabled]{opacity:.55}
+/* Un ticket Wi-Fi payé en deux moyens (v1046) : le montant et son moyen dans la même case (.u-in), deux cases l'une sous l'autre. */
+.wfn-mx{display:flex;flex-direction:column;gap:8px;margin:8px 0 0;text-align:left}
+.wfn-mx .u-in>select{flex:0 0 44%;max-width:44%}
+.wfn-mx .u-in>.input{margin:0;font-size:16px}
+.wfn .wfn-mx .u-in{background:rgba(16,38,30,.75);border-color:rgba(255,255,255,.35);border-radius:14px}
+.wfn .wfn-mx .u-in>.input{color:#fff;padding:11px 14px}.wfn .wfn-mx .u-in>.input::placeholder{color:#cfe3d8;opacity:1}
+.wfn .wfn-mx .u-in>select{background:rgba(255,255,255,.16);border-left-color:rgba(255,255,255,.35);color:#fff}.wfn .wfn-mx .u-in>select option{color:#111}
