@@ -7691,7 +7691,7 @@ async function eauBossPrep(env, name, I, B, e, s) {
     if (I.a === 'moi') { const ttl = rc ? 'reçu d\'eau de ' + (r.name || x.name) + ' du ' + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA' : 'ticket du paiement de ' + r.name + ' du ' + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA';
       const pdf = rc ? eauPdf(x, R) : eauPayPdf(R, r, +x.amount || 0, x.mode, x.d, x.by, eauRestAt(L, r, x));
       const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true, { title: ttl, fn: (rc ? 'recu-eau-' : 'paiement-eau-') + (x.d || '') + '.pdf' }).catch(() => false);
-      return { info: ok ? (rc ? 'Le reçu' : 'Le ticket') + ' de ' + (r.name || x.name) + ' est juste au-dessus (PDF) : vous pouvez l\'imprimer ou le transférer.' : 'Le PDF n\'a pas pu partir. Réessayez dans un instant.' }; }
+      return { info: ok ? (rc ? 'Le reçu' : 'Le ticket') + ' de ' + (r.name || x.name) + ' est juste au-dessus : vous pouvez le transférer ou l\'imprimer.' : (rc ? 'Le reçu' : 'Le ticket') + ' n\'a pas pu partir. Réessayez dans un instant.' }; }
     const to = eauDests(r); if (!to.length) return { msg: r.name + ' n\'a pas de numéro WhatsApp : imprimez ' + (rc ? 'son reçu' : 'son ticket') + ' dans le logiciel (Robinets d\'eau), ou donnez-moi son numéro.' };
     return { label: rc ? 'Renvoyer le reçu' : 'Envoyer le ticket du paiement', T: { kind: 'eauact', op: 'send', payload: { id: x.id }, preview: '📤 ' + eauLine(x, L) + '\nÀ envoyer à : ' + to.map(t => t[1] + ' (' + eauTel(t[0]) + ')').join(' et ') } };
   }
