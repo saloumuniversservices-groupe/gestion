@@ -191,5 +191,12 @@
       $('vG').onclick = start; paint(); if (auto) start();
     });
   }
-  window.SU_RELEVE = { open: open, sendAll: sendAll, busy: function (id) { return !!BUSY[id]; } };
+  /* Le nom à écrire pour le client (reçu, ticket de paiement, message) : « Client Essai 2 » → « Client Essai ». Le chiffre à la fin sert seulement à distinguer deux clients du même nom
+     dans la liste (Cheikh, 31/12/2026 : « ce n'est pas la peine de mettre le numéro sur son reçu », v1055) ; il reste partout où Cheikh lit. Un ou deux chiffres, avec ou sans « n° », « - » ou ( ).
+     Même règle : eauNom() du relais ; les deux changent ensemble (outils/essai-recu.js le vérifie). */
+  function nom(n) {
+    var s = String(n || '').trim(), r = s.replace(/\s*\(\s*(?:n\s*[°ºo.]?\s*)?\d{1,2}\s*\)$|\s*-\s*\d{1,2}$|\s+(?:n[°ºo.]\s*|n(?=\d)|num[ée]ro\s+|#\s*)?\d{1,2}$|([^\d\s.,\/])\d{1,2}$/i, '$1').trim();
+    return /[a-zà-ÿ]{2}/i.test(r) ? r : s;
+  }
+  window.SU_RELEVE = { open: open, sendAll: sendAll, nom: nom, busy: function (id) { return !!BUSY[id]; } };
 })();

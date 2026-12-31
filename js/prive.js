@@ -184,7 +184,7 @@
         (c ? '<div id="rAc">' + accH() + '</div><button class="btn full" id="rPay" style="margin-bottom:8px">Le client a payé</button>' : '') +
         '<div class="grid2f"><label class="field"><span>Nom du client *</span><input class="input" id="rN" maxlength="80" value="' + esc(r.name || '') + '"></label>' +
         '<label class="field"><span>Rang dans la liste (1 = en tête)</span><input class="input" id="rR" type="number" inputmode="numeric" min="1" step="1" value="' + (r.id ? robs().map(function (x) { return x.id; }).indexOf(r.id) + 1 : robs().length + 1) + '"></label></div>' +
-        '<div class="small muted" style="margin:-4px 0 8px">Mettez-le où vous voulez : ceux qui sont à ce rang et après descendent d\'une place.</div>' +
+        '<div class="small muted" style="margin:-4px 0 8px">Mettez-le où vous voulez : ceux qui sont à ce rang et après descendent d\'une place.<br>Deux clients du même nom ? Ajoutez 2, 3… à la fin du nom : ce chiffre ne s\'écrit pas sur le reçu.</div>' +
         '<div class="grid2f"><label class="field"><span>Téléphone WhatsApp (pour le reçu)</span><input class="input" id="rP" data-ctcname="rN" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone || '') + '"></label>' +
         '<label class="field"><span>Numéro du robinet ou du compteur</span><input class="input" id="rM" maxlength="30" value="' + esc(r.num || '') + '"></label></div>' +
         '<div class="grid2f"><label class="field"><span>2e numéro WhatsApp (facultatif)</span><input class="input" id="rP2" data-ctcname="rN2" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone2 || '') + '"></label>' +
@@ -240,7 +240,9 @@
     /* Le reçu, comme les fiches de novembre 2026 : REÇU — Relevé du …, puis une ligne par information. */
     var tkPdf = function (t) { return ticket([].concat(t)); }; /* un ticket, ou plusieurs l'un après l'autre (une page chacun) */
     function billPdf(x) { return tkPdf([].concat(x).map(billT)); }
-    var billName = function (x) { return 'recu-eau-' + String(x.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-') + '-' + (x.d || '') + '.pdf'; };
+    /* « Client Essai 2 » : le chiffre distingue deux clients dans la liste, il ne s'écrit ni sur le reçu ni dans le message au client (Cheikh, 31/12/2026, v1055 ; js/releve.js). */
+    var nomR = window.SU_RELEVE.nom;
+    var billName = function (x) { return 'recu-eau-' + nomR(x.name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-') + '-' + (x.d || '') + '.pdf'; };
     /* Imprimer un ou plusieurs reçus ; l'impression ouverte, ils sont notés « imprimé » (ils quittent la liste des reçus à imprimer). */
     function printBills(L) { L = [].concat(L); return billPdf(L).then(function (bl) { return window.SU_FIND.printPdf(bl, L.length > 1 ? 'recus-eau-' + day() + '.pdf' : billName(L[0])); }).then(function (ok) { if (ok) printed(L); return ok; }); }
     function printed(L) { if (RO) return; L.forEach(function (x) { if (x.id) col().doc(x.id).update({ printed: Date.now() }).catch(function () {}); }); }
@@ -248,7 +250,7 @@
     function billT(x) {
       var R = reg(), T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' '); }, F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' FCFA'; }, U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, D = function (d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
       /* Ticket de 80 mm, noir et blanc, comme les fiches de novembre et les tickets du Wi-Fi (demande du propriétaire, 10/12/2026) : imprimable sur l'imprimante thermique. */
-      var rows = [['Client', T(x.name)]];
+      var rows = [['Client', T(nomR(x.name))]];
       /* Pas de numéro (rang ou robinet) sur le reçu (demande du propriétaire, 10/12/2026). */
       if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
       else rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + D(x.dPrev) : ''), T(x.prev) + ' ' + U], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['Consommation', T(x.conso) + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
@@ -297,7 +299,7 @@
        (réglages) ; s'il n'est pas encore prêt ou si Meta refuse, ils partent du numéro de l'entreprise comme avant. */
     /* photo = les lignes du ticket : le relais l'envoie en PHOTO, comme le ticket Wi-Fi (Cheikh, 31/12/2026, v1048) ; s'il ne peut pas encore, il envoie le PDF (blob). */
     var waSend = function (to, nm, title, file, blob, photo, plus) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId && !W.eauPhoneId) return Promise.reject({ error: 'WhatsApp' });
-      var post = function (pid, ph) { var q = 'phoneId=' + encodeURIComponent(pid) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file) + (ph ? '&photo=' + encodeURIComponent(JSON.stringify(ph)) : '') + (plus || '');
+      var post = function (pid, ph) { var q = 'phoneId=' + encodeURIComponent(pid) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nomR(nm)) + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file) + (ph ? '&photo=' + encodeURIComponent(JSON.stringify(ph)) : '') + (plus || '');
         return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob }).then(function (r) { if (!r.ok) throw { error: 'refusé', http: r.status }; return r; }); };
       /* Le relais a répondu par une erreur : une 2e fois sans la photo. Pas de réponse du tout : pas de 2e envoi ici (le client l'a peut-être déjà reçu). */
       var one = function (pid) { return photo ? post(pid, photo).catch(function (e) { if (!e || !e.http) throw e; return post(pid); }) : post(pid); };
@@ -317,7 +319,7 @@
     function payPdf(r, v, mode, d, by, rest) { return tkPdf(payT(r, v, mode, d, by, rest)); }
     function payT(r, v, mode, d, by, rest) {
       var T = function (z) { return String(z == null ? '' : z).replace(/[  ]/g, ' '); }, F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' FCFA'; };
-      var rows = [['Client', T(r.name)], ['Payé par', T(by || r.name)], ['Date', fr(d)], ['Moyen', T(mode)], ['MONTANT REÇU', F(v)], [rest > 0 ? 'Reste à payer' : 'Compte', rest > 0 ? F(rest) : 'Tout est payé']];
+      var rows = [['Client', T(nomR(r.name))], ['Payé par', T(nomR(by || r.name))], ['Date', fr(d)], ['Moyen', T(mode)], ['MONTANT REÇU', F(v)], [rest > 0 ? 'Reste à payer' : 'Compte', rest > 0 ? F(rest) : 'Tout est payé']];
       return { title: 'PAIEMENT REÇU', sub1: 'Eau · ' + fr(d), sub2: T(reg().nom || NOM), rows: rows };
     }
     /* Imprimer depuis le logiciel (demande du propriétaire, 10/12/2026) : la fenêtre d'impression s'ouvre tout de suite, sur téléphone comme sur ordinateur (js/imprimer.js, v1052) ;
@@ -337,7 +339,7 @@
       a.sheet('<h2>Paiement noté</h2><p class="muted">' + esc(r.name) + ' · ' + a.fmt(d.amount) + ' F</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="apP">Imprimer le ticket</button><button class="btn ghost" id="apN">Plus tard</button></div>',
         function (el, close) { el.querySelector('#apN').onclick = close; el.querySelector('#apP').onclick = function () { close(); payPrint(r, d); }; });
     }
-    function payTtl(v, by, nm, rest) { return 'paiement reçu : ' + a.fmt(v) + ' FCFA' + (by && by !== nm ? ' (payé par ' + by + ')' : '') + (rest > 0 ? ', reste ' + a.fmt(rest) + ' FCFA' : ', tout est payé'); }
+    function payTtl(v, by, nm, rest) { by = nomR(by); return 'paiement reçu : ' + a.fmt(v) + ' FCFA' + (by && by !== nomR(nm) ? ' (payé par ' + by + ')' : '') + (rest > 0 ? ', reste ' + a.fmt(rest) + ' FCFA' : ', tout est payé'); }
     function payTell(r, v, mode, d, by) {
       var rest = acct(r).rest, x = { rid: r.id, name: r.name }, tk = payT(r, v, mode, d, by, rest);
       return tkPdf(tk).then(function (blob) { return Promise.all(dests(x).map(function (t) {
