@@ -7453,8 +7453,7 @@ function wfPrep(W, I, V) {
     if (!hit.length) return { msg: no || q ? 'Le ticket ' + (no || 'de ' + clean(I.ancien_client, 40)) + ' n\'est pas parmi ' + (V ? 'vos tickets' : 'les tickets') + ' vendus et jamais connectés. Un ticket déjà connecté ne change plus de client.' + (C.length ? '\nCeux qu\'on peut donner : ' + C.slice(0, 8).map(one).join(', ') + '.' : '') : 'Quel ticket ? Donnez son numéro.' };
     if (hit.length > 1) return { msg: 'Quel ticket ? ' + hit.slice(0, 8).map(one).join(', ') + '. Donnez son numéro.' };
     const v = hit[0], client = clean(I.client || '', 40); if (!client) return { msg: 'À quel client donner le ticket ' + v.ticket + ' ?' }; if (eauNorm(client) === eauNorm(v.client)) return { msg: 'Le ticket ' + v.ticket + ' est déjà au nom de ' + v.client + '.' };
-    const paye = /payé/.test(v.moyen), mode = !v.prix || paye ? '' : modes.indexOf(I.moyen) >= 0 && I.moyen !== 'Gratuit' ? I.moyen : v.moyen, due = mode === 'Crédit' && isDue(I.payer_le) ? I.payer_le : '';
-    return { label: 'Donner le ticket à un autre client', T: { kind: 'eauact', op: 'wifi', payload: { act: 'donner', id: v.id, client, tel: String(I.telephone || '').replace(/\D/g, ''), mode, due }, preview: '🔁 Ticket ' + v.ticket + ' · ' + v.forfait + (v.prix ? ' · ' + fmtF(v.prix) + ' F' : ' · gratuit') + '\nAvant : ' + (v.client || 'sans nom') + '\nMaintenant : ' + client + (mode ? '\nPaiement : ' + (mode === 'Crédit' ? 'à crédit' + (due ? ', il paiera le ' + eauD(due) : '') : mode) : '') +
+    return { label: 'Donner le ticket à un autre client', T: { kind: 'eauact', op: 'wifi', payload: { act: 'donner', id: v.id, client, tel: String(I.telephone || '').replace(/\D/g, '') }, preview: '🔁 Ticket ' + v.ticket + ' · ' + v.forfait + (v.prix ? ' · ' + fmtF(v.prix) + ' F' : ' · gratuit') + '\nAvant : ' + (v.client || 'sans nom') + '\nMaintenant : ' + client + (v.moyen === 'Crédit' ? '\nLe crédit pas encore payé passe au nouveau nom.' : '') +
       '\nC\'est la même vente : aucun ticket de plus. Le numéro et le mot de passe restent les mêmes : ' + (v.client || 'le premier client') + ' ne doit plus avoir ce ticket.' } };
   }
   const F = W.forfaits || [], q = eauNorm(I.forfait || ''), pf = F.find(p => eauNorm(p.nom) === q) || (q ? F.find(p => eauNorm(p.nom).indexOf(q) >= 0 || q.indexOf(eauNorm(p.nom)) >= 0) : null);
@@ -11700,15 +11699,13 @@ function wfName(r, q, client, me, byName, give) {
   if (client === (r.client || '')) return; r.was = (r.was || []).concat([{ client: r.client || '', at: Date.now(), by: me, byName: byName || '', give: !!give }]).slice(-20); r.client = client;
   if (q) { q.client = client; if (q.st === 'attente') q.cm = wfCm(q.cm, client); }
 }
-/* Rend '' (fait : r et q sont à ranger par l'appelant) ou pourquoi ce n'est pas possible. mode = comment le nouveau client paie. */
+/* Rend '' (fait : r et q sont à ranger par l'appelant) ou pourquoi ce n'est pas possible. Seul le nom (et le numéro) change : le paiement de la vente reste comme il est
+   (Cheikh, 31/12/2026 : « comment il a payé, ce n'est pas la peine ») ; un crédit pas encore payé reste à crédit, au nouveau nom. */
 async function wfGive(env, s, r, b, me, byName) {
-  const client = wfClean(b.client).slice(0, 40), q = s.q.find(x => x.id === r.id), mode = wfClean(b.mode).slice(0, 20), due = /^\d{4}-\d{2}-\d{2}$/.test(b.due || '') ? b.due : '';
+  const client = wfClean(b.client).slice(0, 40), q = s.q.find(x => x.id === r.id);
   if (!client) return 'Écrivez le nom du nouveau client.'; if (client.toLowerCase() === String(r.client || '').toLowerCase()) return 'Ce ticket est déjà au nom de ' + r.client + '.';
   const no = wfUsed(await wfRaw(env), s.st, r.u, q); if (no) return no;
-  wfName(r, q, client, me, byName, true); r.tel = String(b.tel || '').replace(/\D/g, '').slice(0, 15); if (q) q.tel = r.tel;
-  if (!(r.price > 0) || !['Espèces', 'Wave', 'Orange Money', 'Crédit'].includes(mode) || r.paidAt) return '';
-  if (r.mode === 'Crédit' && mode !== 'Crédit') { await wfPaid(env, r, mode, me); return ''; } /* le premier devait encore payer, le nouveau paie tout de suite */
-  r.mode = mode; r.due = mode === 'Crédit' ? due : ''; if (q) { q.mode = r.mode; q.due = r.due; } return '';
+  wfName(r, q, client, me, byName, true); r.tel = String(b.tel || '').replace(/\D/g, '').slice(0, 15); if (q) q.tel = r.tel; return '';
 }
 /* Les chiffres de la console, calculés comme l'application Wi-Fi Natif et la page Tickets Wi-Fi (compute() de js/wifi.js) :
    une vente = un ticket payant + sa première connexion (archives #CLIENTARCH comprises) ; créances = crédits ACC-CR- pas payés ni perdus ; solde = encaissé − dépenses. */

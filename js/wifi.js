@@ -300,23 +300,22 @@
     var libre = function (v) { if (!v || !d.D.at || used(v.u) || d.dis[v.u]) return false; if (d.com[v.u] != null) return true; var x = I.q.filter(function (t) { return t.id === v.id; })[0]; return !!(x && (x.st === 'attente' || (x.st === 'cree' && (x.done || 0) > d.D.at - 12e4))); };
     var frees = function () { return (I.ventes || []).filter(libre).sort(function (p, r) { return r.at - p.at; }); };
     var wasTxt = function (v) { var L = (v && v.was) || [], w = L[L.length - 1]; return w ? 'Avant : ' + (w.client || 'sans nom') + ', changé le ' + when(w.at) + (w.byName ? ' par ' + w.byName : '') : ''; };
-    /* done(vente) : appelé quand c'est enregistré ; la fenêtre du dessous se refait (règle du Retour). */
+    /* Seul le nom change : le paiement de la vente reste comme il est (Cheikh, 31/12/2026 : « comment il a payé, ce n'est pas la peine »).
+       done(vente) : appelé quand c'est enregistré ; la fenêtre du dessous se refait (règle du Retour). */
     var give = function (v, done) {
-      if (!v) return; var cr = v.mode === 'Crédit', pays = +v.price > 0 && !(cr && v.paidAt), M = ['Espèces', 'Wave', 'Orange Money', 'Crédit'], S = a.S || {};
+      if (!v) return; var cr = v.mode === 'Crédit' && !v.paidAt, S = a.S || {};
       dlg('Donner à un autre client', 'Ticket ' + esc(v.u) + ' · ' + esc(planLabel(v.prof)) + ' · ' + (v.price ? fcfa(v.price) : 'gratuit') + '<br>Au nom de <b>' + esc(v.client || 'Sans nom client') + '</b>, jamais connecté' +
-        '<div class="wfn-gv"><label>Nom du nouveau client</label><input class="input" id="gvC" maxlength="40" autocomplete="off"><label>Son WhatsApp (facultatif)</label><input class="input" id="gvT" type="tel" data-ctcname="gvC" autocomplete="off">' +
-        (pays ? '<label>Comment paie-t-il ?</label><select class="input" id="gvM">' + M.map(function (m) { return '<option value="' + m + '"' + (m === v.mode ? ' selected' : '') + '>' + (m === 'Crédit' ? 'À crédit (il paiera plus tard)' : m) + '</option>'; }).join('') + '</select><div id="gvDw"' + (cr ? '' : ' hidden') + '><label>Il paiera le</label><input class="input" id="gvD" type="date" value="' + dk(Date.now() + 3 * 864e5) + '"></div>' : '') + '</div>' +
-        '<div class="wfv-chk"><b>C\'est la même vente : aucun ticket de plus.</b><div>Le numéro et le mot de passe restent les mêmes : ' + esc(v.client || 'le premier client') + ' ne doit plus avoir ce ticket.' + (v.price && (!cr || v.paidAt) ? ' S\'il l\'avait payé, rendez-lui son argent.' : '') + '</div></div>',
+        '<div class="wfn-gv"><label>Nom du nouveau client</label><input class="input" id="gvC" maxlength="40" autocomplete="off"><label>Son WhatsApp (facultatif)</label><input class="input" id="gvT" type="tel" data-ctcname="gvC" autocomplete="off"></div>' +
+        '<div class="wfv-chk"><b>C\'est la même vente : aucun ticket de plus.</b><div>Le numéro et le mot de passe restent les mêmes : ' + esc(v.client || 'le premier client') + ' ne doit plus avoir ce ticket.' + (cr ? ' Le crédit pas encore payé passe au nouveau nom.' : '') + '</div></div>',
         '<button type="button" class="wfn-db1" id="gvOk">Donner le ticket</button>', function (sh, close) {
-          var g = function (i) { return sh.querySelector('#' + i); }, ok = g('gvOk'), m = g('gvM');
-          if (m) m.onchange = function () { g('gvDw').hidden = m.value !== 'Crédit'; };
+          var g = function (i) { return sh.querySelector('#' + i); }, ok = g('gvOk');
           ok.onclick = function () {
             var n = g('gvC').value.replace(/\s+/g, ' ').trim(); if (!n) { a.toast('Écrivez le nom du nouveau client'); g('gvC').focus(); return; }
             if (n.toLowerCase() === String(v.client || '').toLowerCase()) { a.toast('Ce ticket est déjà au nom de ' + v.client); return; }
             ok.disabled = true;
-            edit(v.id)({ give: 1, client: n, tel: g('gvT').value, mode: m ? m.value : '', due: m && m.value === 'Crédit' ? g('gvD').value : '', byName: S.name || S.displayName || '' }).then(function (r) {
+            edit(v.id)({ give: 1, client: n, tel: g('gvT').value, byName: S.name || S.displayName || '' }).then(function (r) {
               /* Le nouveau nom partout, tout de suite (le relais le rend ensuite avec les données du routeur). */
-              I.q.forEach(function (t) { if (t.id === r.id) { t.client = r.client; t.tel = r.tel; t.mode = r.mode; } });
+              I.q.forEach(function (t) { if (t.id === r.id) { t.client = r.client; t.tel = r.tel; } });
               d.users.forEach(function (u) { if (u.n === r.u) { u.c = nameIn(u.c, r.client); d.com[u.n] = u.c; } });
               lastSig = ''; a.toast('Ticket ' + r.u + ' donné à ' + r.client); close(); if (done) done(r); render(); if ($('wnQ')) (scr === 'tickets' ? tickets : clients)();
             }).catch(function (e) { ok.disabled = false; a.toast((e && e.error) || 'Impossible, réessayez'); });
