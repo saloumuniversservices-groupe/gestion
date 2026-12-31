@@ -217,7 +217,7 @@ async function waHook(req, env, url, ctx) {
       /* Numéro de l'eau (76 260 07 92) : jamais dans Messages (demande du propriétaire, 12/12/2026 : « seulement dans Mon espace privé »). Depuis le 19/12/2026
          (« comme l'autre numéro, si l'assistant marche, il doit prendre le relais ») : l'assistant répond aux clients de l'eau (eauAi), et le pont vers le WhatsApp
          de Cheikh ne prend la main que s'il est à l'arrêt (eauRoute). */
-      if (eauIn) { const em = m.image || m.document || null; evEau.push({ k: 'msg', id: m.id, from: String(m.from || ''), t: +m.timestamp || 0, type: m.type, text: String(msgText(m) || '').slice(0, 2000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', ctx: (m.context && m.context.id) || undefined,
+      if (eauIn) { const em = m.image || m.document || m.audio || null; /* le vocal aussi (v1044) : sans son fichier, il ne pouvait pas être écouté */ evEau.push({ k: 'msg', id: m.id, from: String(m.from || ''), t: +m.timestamp || 0, type: m.type, text: String(msgText(m) || '').slice(0, 2000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', ctx: (m.context && m.context.id) || undefined,
         media: em && /^[A-Za-z0-9_-]{4,80}$/.test(String(em.id || '')) ? String(em.id) : undefined, mime: em ? String(em.mime_type || '') || undefined : undefined }); return; }
       const md = m.audio || m.image || m.document || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
       ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: msgText(m), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
@@ -227,7 +227,9 @@ async function waHook(req, env, url, ctx) {
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
   /* Les messages de Cheikh lui-même (pont avec son WhatsApp personnel) ne sont pas une discussion de client : seulement le pont les lit. */
-  if (evEau.length) { const keep = evEau.filter(e => e.from !== EAU_BY);
+  if (evEau.length) { /* un vendeur de tickets Wi-Fi qui vend (v1044) n'est pas un client de l'eau : ni notification à Cheikh, ni « Messages des clients » */
+    for (const e of evEau) if (e.from !== EAU_BY && !wfEau(e.text) && await wfVendOf(env, e.from).catch(() => null)) e.vend = 1;
+    const keep = evEau.filter(e => e.from !== EAU_BY && !e.vend);
     if (keep.length) await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: keep }), { httpMetadata: { contentType: 'application/json' } });
     if (ctx) ctx.waitUntil(Promise.all([keep.length ? eauTell(env, keep) : null, eauRoute(env, evEau)]).catch(() => {})); }
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
@@ -7265,6 +7267,22 @@ async function eauPontGet(env) { const o = await env.MEDIA.get(EAU_PONT); let s 
 async function eauPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-30); if (s.seenB) s.seenB = s.seenB.slice(-60); if (s.rc) { s.rc.pends = (s.rc.pends || []).slice(-10); s.rc.chat = []; } await env.MEDIA.put(EAU_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
 async function eauPost(env, body) { const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ messaging_product: 'whatsapp' }, body)) });
   const d = await r.json().catch(() => ({})); return { ok: r.ok, id: (d.messages && d.messages[0] && d.messages[0].id) || '', why: r.ok ? '' : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200) }; }
+/* Photo de profil WhatsApp du 76 260 07 92 (le propriétaire, 31/12/2026 : « le pp », la photo était vide, v1044) : le logo du groupe (img/wa-profil.png du logiciel, 640 × 640), mis une seule fois.
+   Meta refuse : 3 essais au plus, à une heure d'écart, puis Cheikh est prévenu. Pour changer l'image plus tard : nouveau fichier et nouveau numéro EAU_PROFIL. Suivi : R2 ai/eau-profil.json. */
+const EAU_PROFIL = 1;
+async function eauProfil(env) {
+  if (!env.WA_TOKEN) return; const K = 'ai/eau-profil.json', o = await env.MEDIA.get(K), P = o ? JSON.parse(await o.text()) : {}; if (P.v === EAU_PROFIL && (P.ok || P.n >= 3 || Date.now() - (P.at || 0) < 3600e3)) return;
+  const n = P.v === EAU_PROFIL ? P.n || 0 : 0, G = 'https://graph.facebook.com/v21.0/', H = { Authorization: 'Bearer ' + env.WA_TOKEN }, js = r => r.json().catch(() => ({})), er = j => new Error((j.error && (j.error.error_user_msg || j.error.message)) || 'refusé par Meta'); let ok = false, why = '';
+  try {
+    const f = await fetch('https://raw.githubusercontent.com/saloumuniversservices-groupe/gestion/main/img/wa-profil.png'); if (!f.ok) throw new Error('image introuvable'); const img = await f.arrayBuffer();
+    const app = await js(await fetch(G + 'app', { headers: H })); if (!app.id) throw er(app);
+    const u = await js(await fetch(G + app.id + '/uploads?file_length=' + img.byteLength + '&file_type=image%2Fpng', { method: 'POST', headers: H })); if (!u.id) throw er(u);
+    const h = await js(await fetch(G + u.id, { method: 'POST', headers: { Authorization: 'OAuth ' + env.WA_TOKEN, file_offset: '0' }, body: img })); if (!h.h) throw er(h);
+    const r = await fetch(G + EAU_PID + '/whatsapp_business_profile', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify({ messaging_product: 'whatsapp', profile_picture_handle: h.h }) }); if (!r.ok) throw er(await js(r)); ok = true;
+  } catch (e) { why = clean(String(e && e.message || e), 200); }
+  await env.MEDIA.put(K, JSON.stringify({ v: EAU_PROFIL, ok, why, n: n + 1, at: Date.now() }), { httpMetadata: { contentType: 'application/json' } });
+  if (!ok && n + 1 >= 3) await eauTxt(env, EAU_BY, 'La photo de profil du 76 260 07 92 n\'a pas pu être mise : ' + why + '.').catch(() => {});
+}
 const eauTxt = (env, to, text) => eauPost(env, { to, type: 'text', text: { body: String(text).slice(0, 4000), preview_url: false } });
 const eauTel = p => { const s = String(p || ''); return /^221\d{9}$/.test(s) ? s.slice(3).replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4') : '+' + s; };
 async function eauWho(env, from) { try { const D = await eauData(env), n = String(from).slice(-9), d9 = x => String(x || '').replace(/\D/g, '').slice(-9);
@@ -7309,7 +7327,9 @@ async function eauBridge(env, evs) {
    assistant en marche = il répond lui-même aux clients des robinets avec leur compte (eauAi) ; à l'arrêt, ou arrêté par Cheikh (`aiOff` de ai/eau-pont.json,
    POST /wa/eau/pont { ai: false }), le pont d'avant reprend (eauBridge). Les messages de Cheikh vont toujours au pont (ses réponses par « Répondre »). */
 async function eauRoute(env, evs) {
-  const mine = evs.filter(e => e.from === EAU_BY), cl = evs.filter(e => e.from !== EAU_BY);
+  const mine = evs.filter(e => e.from === EAU_BY), cl = evs.filter(e => e.from !== EAU_BY && !e.vend);
+  /* Les vendeurs de tickets Wi-Fi (v1044) : même quand l'assistant est à l'arrêt, les messages courts vendent (wfVend). */
+  for (const e of evs.filter(x => x.vend)) { if (env.AI_Q) { try { await env.AI_Q.send({ eau: e }); continue; } catch (x) {} } await eauAi(env, e); }
   /* Messages de Cheikh : réponses aux clients et relevés (une photo du compteur se lit en plus de 30 secondes : la file d'attente donne le temps). */
   for (const e of mine) { if (env.AI_Q) { try { await env.AI_Q.send({ eauBoss: e }); continue; } catch (x) {} } await eauBridge(env, [e]); }
   if (!cl.length) return;
@@ -7387,8 +7407,8 @@ const EAU_BOSS_TOOLS = [
   { name: 'retirer_eau', description: 'Fiche pour retirer un reçu (relevé), un paiement ou une ligne de la caisse (id des DONNÉES), comme « Retirer » dans le logiciel. Une copie est gardée.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'envoyer_eau', description: 'Reçu d\'eau ou ticket d\'un paiement en PDF : a=moi part tout de suite sur le WhatsApp de Cheikh (pour l\'imprimer ou le transférer) ; a=client = fiche, renvoyé au client après son « oui ». Sans id : le dernier du client.', input_schema: { type: 'object', properties: {
     quoi: { type: 'string', enum: ['recu', 'ticket_paiement'] }, id: { type: 'string' }, client_id: { type: 'string' }, client: { type: 'string' }, a: { type: 'string', enum: ['moi', 'client'] } }, required: ['quoi', 'a'] } },
-  { name: 'ticket_wifi', description: 'Wi-Fi Ngayen Daour (comme Tickets Wi-Fi › Vente) : vendre des tickets en espèces, Wave, Orange Money, gratuit, ou à crédit (la créance est notée : nom du client obligatoire, jour où il paiera) ; ou noter qu\'un crédit vendu dans le logiciel est payé (action credit_paye, id de wifi.logiciel.credits_a_encaisser).', input_schema: { type: 'object', properties: {
-    action: { type: 'string', enum: ['vendre', 'credit_paye'] }, forfait: { type: 'string', description: 'nom exact dans wifi.forfaits' }, nombre: { type: 'number' }, prix: { type: 'number', description: 'seulement si différent du prix du forfait' }, client: { type: 'string' },
+  { name: 'ticket_wifi', description: 'Wi-Fi Ngayen Daour (comme Tickets Wi-Fi › Vente) : vendre des tickets en espèces, Wave, Orange Money, gratuit, ou à crédit (la créance est notée : nom du client obligatoire, jour où il paiera) ; ou noter qu\'un crédit vendu dans le logiciel est payé (action credit_paye, id de wifi.logiciel.credits_a_encaisser) ; ou donner un ticket vendu mais JAMAIS CONNECTÉ à un autre client quand le premier a changé d\'avis (action autre_client : ticket ou ancien_client, et client = le nouveau ; liste : wifi.logiciel.jamais_connectes), sans faire une nouvelle vente.', input_schema: { type: 'object', properties: {
+    action: { type: 'string', enum: ['vendre', 'credit_paye', 'autre_client'] }, ticket: { type: 'string', description: 'numéro du ticket (autre_client)' }, ancien_client: { type: 'string', description: 'autre_client : à qui il était' }, forfait: { type: 'string', description: 'nom exact dans wifi.forfaits' }, nombre: { type: 'number' }, prix: { type: 'number', description: 'seulement si différent du prix du forfait' }, client: { type: 'string' },
     moyen: { type: 'string', enum: ['Espèces', 'Wave', 'Orange Money', 'Crédit', 'Gratuit'] }, payer_le: { type: 'string', description: 'AAAA-MM-JJ, pour un crédit' }, telephone: { type: 'string' }, vente_id: { type: 'string' } }, required: ['action'] } },
   { name: 'chercher_ticket_wifi', description: 'Trouver un ticket Wi-Fi dans la console par son numéro ou le nom du client : état, forfait, prix, première connexion, fin, créance. La réponse part tout de suite.', input_schema: { type: 'object', properties: { recherche: { type: 'string' } }, required: ['recherche'] } }
 ];
@@ -7404,7 +7424,7 @@ function eauBossSys(D) {
     '- mouvement_eau : dépense de l\'eau (tuyau, réparation, facture…), autre entrée d\'argent, panne ou réparation, note (une photo jointe peut être gardée avec).\n' +
     '- modifier_eau, retirer_eau : corriger ou retirer un paiement, un reçu ou une ligne de la caisse déjà notés.\n' +
     '- envoyer_eau : lui envoyer un reçu ou le ticket d\'un paiement en PDF (a=moi, pour l\'imprimer ou le transférer), ou le renvoyer au client (a=client).\n' +
-    '- ticket_wifi : vendre des tickets Wi-Fi (espèces, Wave, Orange Money, gratuit, ou à crédit = la créance est notée avec le nom du client et le jour où il paiera), et noter qu\'un crédit vendu dans le logiciel est payé ; chercher_ticket_wifi : trouver un ticket dans la console.\n' +
+    '- ticket_wifi : vendre des tickets Wi-Fi (espèces, Wave, Orange Money, gratuit, ou à crédit = la créance est notée avec le nom du client et le jour où il paiera), noter qu\'un crédit vendu dans le logiciel est payé, et donner un ticket jamais connecté à un autre client (autre_client) ; chercher_ticket_wifi : trouver un ticket dans la console. Les vendeurs vendent aussi leurs tickets en écrivant à ce numéro.\n' +
     '- Les messages des clients de l\'eau arrivent ici : pour répondre à un client, il fait « Répondre » sur son message. Quand tu marches, tu réponds toi-même aux clients avec leur compte.\n' +
     'COMMENT FAIRE :\n' +
     '1) Chaque action passe par son outil, qui prépare une fiche ; c\'est son « oui » qui enregistre. Ne dis jamais que c\'est fait. Plusieurs actions dans son message = tous les outils dans la même réponse.\n' +
@@ -7415,6 +7435,39 @@ function eauBossSys(D) {
     'Pour les questions sur le Wi-Fi (connectés, ventes, créances, dépenses, solde, tickets pas encore vendus), réponds avec DONNÉES.wifi (console = calculs de la console et de l\'application ; logiciel = ventes faites dans le logiciel ou ici).\n' +
     'RÈGLES : utilise seulement les DONNÉES ; n\'invente jamais un montant, un index, une date ni un ticket. Les autres affaires du groupe (Saloum Automobile, Saloum Agro) ne se font pas sur ce numéro : dis-lui simplement de les faire au numéro de l\'entreprise (76 628 96 24), où tu es aussi, ou dans le logiciel. ' +
     'Pour une salutation, réponds brièvement et dis en une phrase ce que tu peux faire.\n\nDONNÉES :\n' + JSON.stringify(D);
+}
+/* La fiche d'un ordre sur les tickets Wi-Fi, pour Cheikh (V vide) et pour un vendeur (V = wfVendOf : prix du forfait, nom du client obligatoire, ses ventes seulement ; v1044). W = wfBossInfo().ai ou wfVendInfo().ai. */
+function wfPrep(W, I, V) {
+  if (!W) return { msg: 'Je n\'arrive pas à lire le Wi-Fi pour l\'instant. Réessayez dans un instant.' };
+  const modes = ['Espèces', 'Wave', 'Orange Money', 'Crédit', 'Gratuit'], isDue = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  if (I.action === 'credit_paye') {
+    const C = W.logiciel.credits_a_encaisser || [], q = eauNorm(I.client || ''), v = C.find(x => x.id === I.vente_id) || (q ? C.find(x => eauNorm(x.client).indexOf(q) >= 0 || x.ticket === q) : null);
+    if (!v) { const cc = q && (W.console.creances || []).find(x => eauNorm(x.client).indexOf(q) >= 0 || x.ticket === q);
+      return { msg: cc ? 'Le crédit de ' + cc.client + ' (ticket ' + cc.ticket + ', ' + fmtF(cc.montant) + ' F) a été noté dans la console : « Il a payé » se fait dans l\'application Wi-Fi Natif (touchez le crédit).' : 'Je ne trouve pas ce crédit : quel est le nom du client ?' }; }
+    const mode = eauMode(I.moyen && I.moyen !== 'Crédit' ? I.moyen : '');
+    return { label: 'Crédit Wi-Fi payé', T: { kind: 'eauact', op: 'wifi', payload: { act: 'paye', id: v.id, mode }, preview: '🎫 ' + (v.client || 'Client') + ' a payé son crédit Wi-Fi : ' + fmtF(v.prix) + ' F en ' + mode + '\nTicket ' + v.ticket + ' · ' + v.forfait + ' · vendu le ' + v.vendu_le + (V ? '' : '\nL\'argent entrera dans la caisse du Wi-Fi.') } };
+  }
+  /* Le client a changé d'avis : son ticket, jamais connecté, passe à un autre client (comme « Donner à un autre client » du logiciel). */
+  if (I.action === 'autre_client') {
+    const C = W.logiciel.jamais_connectes || [], no = String(I.ticket || '').replace(/\D/g, ''), q = eauNorm(I.ancien_client || ''), hit = no ? C.filter(x => x.ticket === no) : q ? C.filter(x => eauNorm(x.client).indexOf(q) >= 0) : [], one = x => x.ticket + ' (' + (x.client || 'sans nom') + ', ' + x.forfait + ')';
+    if (!hit.length) return { msg: no || q ? 'Le ticket ' + (no || 'de ' + clean(I.ancien_client, 40)) + ' n\'est pas parmi ' + (V ? 'vos tickets' : 'les tickets') + ' vendus et jamais connectés. Un ticket déjà connecté ne change plus de client.' + (C.length ? '\nCeux qu\'on peut donner : ' + C.slice(0, 8).map(one).join(', ') + '.' : '') : 'Quel ticket ? Donnez son numéro.' };
+    if (hit.length > 1) return { msg: 'Quel ticket ? ' + hit.slice(0, 8).map(one).join(', ') + '. Donnez son numéro.' };
+    const v = hit[0], client = clean(I.client || '', 40); if (!client) return { msg: 'À quel client donner le ticket ' + v.ticket + ' ?' }; if (eauNorm(client) === eauNorm(v.client)) return { msg: 'Le ticket ' + v.ticket + ' est déjà au nom de ' + v.client + '.' };
+    const paye = /payé/.test(v.moyen), mode = !v.prix || paye ? '' : modes.indexOf(I.moyen) >= 0 && I.moyen !== 'Gratuit' ? I.moyen : v.moyen, due = mode === 'Crédit' && isDue(I.payer_le) ? I.payer_le : '';
+    return { label: 'Donner le ticket à un autre client', T: { kind: 'eauact', op: 'wifi', payload: { act: 'donner', id: v.id, client, tel: String(I.telephone || '').replace(/\D/g, ''), mode, due }, preview: '🔁 Ticket ' + v.ticket + ' · ' + v.forfait + (v.prix ? ' · ' + fmtF(v.prix) + ' F' : ' · gratuit') + '\nAvant : ' + (v.client || 'sans nom') + '\nMaintenant : ' + client + (mode ? '\nPaiement : ' + (mode === 'Crédit' ? 'à crédit' + (due ? ', il paiera le ' + eauD(due) : '') : mode) : '') +
+      '\nC\'est la même vente : aucun ticket de plus. Le numéro et le mot de passe restent les mêmes : ' + (v.client || 'le premier client') + ' ne doit plus avoir ce ticket.' } };
+  }
+  const F = W.forfaits || [], q = eauNorm(I.forfait || ''), pf = F.find(p => eauNorm(p.nom) === q) || (q ? F.find(p => eauNorm(p.nom).indexOf(q) >= 0 || q.indexOf(eauNorm(p.nom)) >= 0) : null);
+  if (!pf) return { msg: F.length ? 'Quel forfait ? ' + F.map(p => p.nom + ' (' + fmtF(p.prix) + ' F)').join(', ') + '.' : 'Le routeur n\'a pas encore envoyé la liste des forfaits : réessayez dans quelques minutes.' };
+  const n = Math.max(1, Math.min(20, Math.round(+I.nombre || 1))), mode = modes.indexOf(I.moyen) >= 0 ? I.moyen : eauMode(I.moyen);
+  const price = mode === 'Gratuit' ? 0 : !V && I.prix != null && I.prix !== '' ? Math.max(0, Math.round(+I.prix)) : pf.prix, client = clean(I.client || '', 40), due = mode === 'Crédit' && isDue(I.payer_le) ? I.payer_le : '';
+  if (V && !client) return { msg: 'Ticket ' + pf.nom + ' : pour quel client ? Écrivez son nom.' };
+  if (mode === 'Crédit' && !client) return { msg: 'Pour une vente à crédit, quel est le nom du client ?' };
+  const late = !/^(à l'instant|il y a \d+ min)$/.test(W.routeur_vu) || /il y a ([2-9]\d|1[1-9]) min/.test(W.routeur_vu);
+  return { label: 'Vente de ticket Wi-Fi', T: { kind: 'eauact', op: 'wifi', payload: { act: 'vendre', prof: pf.nom, n, price, client, mode, due, tel: String(I.telephone || '').replace(/\D/g, '') },
+    preview: '🎫 ' + n + ' ticket' + (n > 1 ? 's' : '') + ' ' + pf.nom + (pf.duree ? ' (' + pf.duree + ')' : '') + (client ? ' pour ' + client : '') + '\nPrix : ' + (price ? fmtF(price) + ' F' + (n > 1 ? ' chacun, total ' + fmtF(price * n) + ' F' : '') : 'gratuit') +
+      '\nPaiement : ' + (mode === 'Crédit' ? 'à crédit, il paiera ' + (due ? 'le ' + eauD(due) : 'plus tard') + ' (la créance est notée)' : mode === 'Gratuit' ? 'gratuit' : mode) + (mode !== 'Gratuit' && price !== pf.prix ? '\n⚠️ Prix différent de celui du forfait (' + fmtF(pf.prix) + ' F).' : '') +
+      (late ? '\n⚠️ Le routeur n\'a pas donné de nouvelles depuis ' + W.routeur_vu.replace(/^il y a /, '') + ' : le ticket sera créé quand il reviendra.' : '') + '\nAprès « oui », ' + (n > 1 ? 'les tickets arrivent' : 'le ticket arrive') + ' ici, prêt' + (n > 1 ? 's' : '') + ' à transférer au client.' } };
 }
 /* Prépare la fiche d'un outil (rien n'est écrit ici). Rend { T, label } (fiche), { msg } (question ou raison) ou { info } (réponse tout de suite). */
 const EAU_MODES = ['Espèces', 'Wave', 'Orange Money', 'Autre'], EAU_MODES2 = ['Espèces', 'Wave', 'Orange Money', 'Banque CBAO', 'Autre'];
@@ -7517,26 +7570,7 @@ async function eauBossPrep(env, name, I, B, e, s) {
     const to = eauDests(r);
     return { label: rc ? 'Renvoyer le reçu' : 'Envoyer le ticket du paiement', T: { kind: 'eauact', op: 'send', payload: { id: x.id }, preview: '📤 ' + eauLine(x, L) + '\nÀ envoyer à : ' + (to.length ? to.map(t => t[1] + ' (' + eauTel(t[0]) + ')').join(' et ') : 'pas de numéro, donc chez vous') } };
   }
-  if (name === 'ticket_wifi') {
-    const W = B.wf && B.wf.ai; if (!W) return { msg: 'Je n\'arrive pas à lire le Wi-Fi pour l\'instant. Réessayez dans un instant.' };
-    if (I.action === 'credit_paye') {
-      const C = W.logiciel.credits_a_encaisser || [], q = eauNorm(I.client || ''), v = C.find(x => x.id === I.vente_id) || (q ? C.find(x => eauNorm(x.client).indexOf(q) >= 0 || x.ticket === q) : null);
-      if (!v) { const cc = q && (W.console.creances || []).find(x => eauNorm(x.client).indexOf(q) >= 0 || x.ticket === q);
-        return { msg: cc ? 'Le crédit de ' + cc.client + ' (ticket ' + cc.ticket + ', ' + fmtF(cc.montant) + ' F) a été noté dans la console : « Il a payé » se fait dans l\'application Wi-Fi Natif (touchez le crédit).' : 'Je ne trouve pas ce crédit : quel est le nom du client ?' }; }
-      const mode = eauMode(I.moyen && I.moyen !== 'Crédit' ? I.moyen : '');
-      return { label: 'Crédit Wi-Fi payé', T: { kind: 'eauact', op: 'wifi', payload: { act: 'paye', id: v.id, mode }, preview: '🎫 ' + (v.client || 'Client') + ' a payé son crédit Wi-Fi : ' + fmtF(v.prix) + ' F en ' + mode + '\nTicket ' + v.ticket + ' · ' + v.forfait + ' · vendu le ' + v.vendu_le + '\nL\'argent entrera dans la caisse du Wi-Fi.' } };
-    }
-    const F = W.forfaits || [], q = eauNorm(I.forfait || ''), pf = F.find(p => eauNorm(p.nom) === q) || (q ? F.find(p => eauNorm(p.nom).indexOf(q) >= 0 || q.indexOf(eauNorm(p.nom)) >= 0) : null);
-    if (!pf) return { msg: F.length ? 'Quel forfait ? ' + F.map(p => p.nom + ' (' + fmtF(p.prix) + ' F)').join(', ') + '.' : 'Le routeur n\'a pas encore envoyé la liste des forfaits : réessayez dans quelques minutes.' };
-    const n = Math.max(1, Math.min(20, Math.round(+I.nombre || 1))), modes = ['Espèces', 'Wave', 'Orange Money', 'Crédit', 'Gratuit'], mode = modes.indexOf(I.moyen) >= 0 ? I.moyen : eauMode(I.moyen);
-    const price = mode === 'Gratuit' ? 0 : I.prix != null && I.prix !== '' ? Math.max(0, Math.round(+I.prix)) : pf.prix, client = clean(I.client || '', 40), due = mode === 'Crédit' && /^\d{4}-\d{2}-\d{2}$/.test(I.payer_le || '') ? I.payer_le : '';
-    if (mode === 'Crédit' && !client) return { msg: 'Pour une vente à crédit, quel est le nom du client ?' };
-    const late = !/^(à l'instant|il y a \d+ min)$/.test(W.routeur_vu) || /il y a ([2-9]\d|1[1-9]) min/.test(W.routeur_vu);
-    return { label: 'Vente de ticket Wi-Fi', T: { kind: 'eauact', op: 'wifi', payload: { act: 'vendre', prof: pf.nom, n, price, client, mode, due, tel: String(I.telephone || '').replace(/\D/g, '') },
-      preview: '🎫 ' + n + ' ticket' + (n > 1 ? 's' : '') + ' ' + pf.nom + (pf.duree ? ' (' + pf.duree + ')' : '') + (client ? ' pour ' + client : '') + '\nPrix : ' + (price ? fmtF(price) + ' F' + (n > 1 ? ' chacun, total ' + fmtF(price * n) + ' F' : '') : 'gratuit') +
-        '\nPaiement : ' + (mode === 'Crédit' ? 'à crédit, il paiera ' + (due ? 'le ' + eauD(due) : 'plus tard') + ' (la créance est notée)' : mode === 'Gratuit' ? 'gratuit' : mode) + (mode !== 'Gratuit' && price !== pf.prix ? '\n⚠️ Prix différent de celui du forfait (' + fmtF(pf.prix) + ' F).' : '') +
-        (late ? '\n⚠️ Le routeur n\'a pas donné de nouvelles depuis ' + W.routeur_vu.replace(/^il y a /, '') + ' : le ticket sera créé quand il reviendra.' : '') + '\nAprès « oui », ' + (n > 1 ? 'les tickets arrivent' : 'le ticket arrive') + ' ici, prêt' + (n > 1 ? 's' : '') + ' à transférer au client.' } };
-  }
+  if (name === 'ticket_wifi') return wfPrep(B.wf && B.wf.ai, I, null);
   if (name === 'chercher_ticket_wifi') {
     const d = B.wf && B.wf.d; if (!d) return { msg: 'Je n\'arrive pas à lire la console pour l\'instant.' };
     const q = eauNorm(I.recherche || ''), qd = q.replace(/\s/g, ''); if (!q) return { msg: 'Quel ticket ou quel client ?' };
@@ -7546,7 +7580,7 @@ async function eauBossPrep(env, name, I, B, e, s) {
       return '🎫 Ticket ' + u.n + (wfClientOf(u.c) ? ' · ' + wfClientOf(u.c) : '') + '\nForfait : ' + (d.prof[u.n] || '-') + ' · ' + wfEtat(d, u.n) + (on ? ' · connecté en ce moment (' + on.up + ')' : '') + '\nPrix : ' + (wfPrice(u.c) ? fmtF(wfPrice(u.c)) + ' F' : 'gratuit ou pas noté') +
         (d.first(u.n) ? '\nPremière connexion : ' + wfSd(d.first(u.n)) : '') + (up.e && up.e !== 'not-yet-running' ? '\nFin : ' + wfSd(up.e) : '') +
         (cr ? '\nCrédit : ' + fmtF(d.am(cr)) + ' F' + (d.lostT[u.n] ? ' (créance perdue)' : d.paid[u.n] ? ' (payé)' : ' à payer' + (cr.dueDate ? ' le ' + wfSd(cr.dueDate) : '')) : '') +
-        (lv ? '\nVendu dans le logiciel le ' + wfSd(lv.d) + ' par ' + (lv.byName || lv.by) + (lv.mode ? ' (' + lv.mode + (lv.mode === 'Crédit' ? (lv.paidAt ? ', payé' : ', pas encore payé') : '') + ')' : '') : ''); }).join('\n\n') };
+        (lv ? '\nVendu dans le logiciel le ' + wfSd(lv.d) + ' par ' + (lv.byName || lv.by) + (lv.mode ? ' (' + lv.mode + (lv.mode === 'Crédit' ? (lv.paidAt ? ', payé' : ', pas encore payé') : '') + ')' : '') : '') + (lv && lv.was && lv.was.length ? '\nAvant, au nom de : ' + lv.was.map(w => w.client || 'sans nom').join(', ') : ''); }).join('\n\n') };
   }
   return { msg: '' };
 }
@@ -7607,6 +7641,7 @@ function eauSys(D) {
 }
 async function eauAi(env, e) {
   const n = String((e && e.from) || ''); if (!/^\d{8,15}$/.test(n)) return;
+  if (e.vend) { try { if (await wfVend(env, e)) return; } catch (x) { await eauTxt(env, n, 'Petit souci. Avant de refaire, écrivez « mes ventes » pour voir si c\'est déjà noté.'); return; } }
   try {
     const txt = String(e.text || '').trim();
     if (!txt || ['text', 'button', 'interactive'].indexOf(e.type) < 0) return await eauBridge(env, [e]); /* vocal, photo… : Cheikh le voit */
@@ -8331,15 +8366,20 @@ async function eauExec(env, T) { return T && T.kind === 'eauact' ? eauActDo(env,
 async function eauActDo(env, T) {
   const P = T.payload || {}, now = Date.now(), nid = () => 'wa' + now.toString(36) + Math.random().toString(36).slice(2, 6);
   try {
-    if (T.op === 'wifi') { /* tickets Wi-Fi : vendus au nom de Cheikh, le responsable */
-      const s = await wfLoad(env), me = String(env.WF_BOSS || EAU_OWNER).toLowerCase();
-      if (P.act === 'paye') { const Lg = await wfLedger(env, s), r = (Lg.v || []).find(x => x.id === P.id); if (!r) return 'Pas fait : cette vente est introuvable.';
+    if (T.op === 'wifi') { /* tickets Wi-Fi : vendus au nom de Cheikh, le responsable ; T.vend = un vendeur qui vend depuis son WhatsApp (wfVend, v1044) : à son nom, ses ventes seulement */
+      const s = await wfLoad(env), V = T.vend || null, me = V ? V.me : String(env.WF_BOSS || EAU_OWNER).toLowerCase(), to = V ? V.to : EAU_BY; if (V && !s.sellers.includes(me)) return 'Pas fait : vous n\'êtes plus dans la liste des vendeurs.';
+      if (P.act === 'donner') { const Lg = await wfLedger(env, s), r = (Lg.v || []).find(x => x.id === P.id); if (!r || (V && r.by !== me)) return 'Pas fait : cette vente est introuvable.'; const was = r.client;
+        const no = await wfGive(env, s, r, P, me, V ? V.name : 'Cheikh Tidjane MBOW'); if (no) return 'Pas fait : ' + no;
+        await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } }); await wfSave(env, s);
+        const q = s.q.find(x => x.id === r.id); if (q) { try { await eauTxt(env, to, wfWaText(q)); } catch (e) {} }
+        return 'Fait : le ticket ' + r.u + ' est maintenant au nom de ' + r.client + (was ? ' (avant : ' + was + ')' : '') + '. Aucune nouvelle vente.' + (q ? ' Le ticket est juste au-dessus : transférez-le au client.' : ' Donnez-lui le ticket papier : son mot de passe n\'est plus gardé dans le logiciel.'); }
+      if (P.act === 'paye') { const Lg = await wfLedger(env, s), r = (Lg.v || []).find(x => x.id === P.id); if (!r || (V && r.by !== me)) return 'Pas fait : cette vente est introuvable.';
         if (r.mode !== 'Crédit' || r.paidAt) return 'Ce crédit était déjà payé : rien n\'a changé.';
         await wfPaid(env, r, P.mode, me); await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } });
-        return 'Fait : le crédit de ' + (r.client || 'ce client') + ' (ticket ' + r.u + ', ' + fmtF(r.price) + ' F) est payé, en ' + r.paidMode + '. L\'argent est dans la caisse du Wi-Fi.'; }
-      const W = await wfSellDo(env, s, me, true, { profil: P.prof, nombre: P.n, prix: P.price, client: P.client, mode: P.mode, due: P.due, tel: P.tel, byName: 'Cheikh Tidjane MBOW' });
+        return 'Fait : le crédit de ' + (r.client || 'ce client') + ' (ticket ' + r.u + ', ' + fmtF(r.price) + ' F) est payé, en ' + r.paidMode + '.' + (V ? '' : ' L\'argent est dans la caisse du Wi-Fi.'); }
+      const W = await wfSellDo(env, s, me, !V, { profil: P.prof, nombre: P.n, prix: P.price, client: P.client, mode: P.mode, due: P.due, tel: P.tel, byName: V ? V.name : 'Cheikh Tidjane MBOW' });
       if (W.error) return 'Pas fait : ' + W.error;
-      for (const x of W.T) { try { await eauTxt(env, EAU_BY, wfWaText(x)); } catch (e) {} } /* vendu : ne jamais rendre « Pas enregistré » (un 2e « oui » revendrait) */
+      for (const x of W.T) { try { await eauTxt(env, to, wfWaText(x)); } catch (e) {} } /* vendu : ne jamais rendre « Pas enregistré » (un 2e « oui » revendrait) */
       return 'Fait : ' + W.T.length + ' ticket' + (W.T.length > 1 ? 's' : '') + ' ' + W.prof.name + ' vendu' + (W.T.length > 1 ? 's' : '') + (P.client ? ' à ' + P.client : '') + (P.mode === 'Crédit' ? ' à crédit (créance notée' + (P.due ? ', il paiera le ' + eauD(P.due) : '') + ')' : P.mode === 'Gratuit' ? ' (gratuit)' : ' : ' + fmtF(P.price * W.T.length) + ' F en ' + P.mode) +
         '. ' + (W.T.length > 1 ? 'Les tickets sont' : 'Le ticket est') + ' juste au-dessus : transférez au client. Il marche dans moins d\'une minute (le routeur vient le chercher).';
     }
@@ -11562,7 +11602,8 @@ async function aiTick(env) {
 const WF_DATA_RSC = "/system script remove [find name=\"su-wifi-data\"]\n/system scheduler remove [find name=\"su-wifi-data\"]\n/system script add name=su-wifi-data policy=read,write,policy,test source={\n:local s [/system script get su-wifi-pull source]\n:local i [:find $s \":local k \\\"\"]\n:local k [:pick $s ($i + 10) [:find $s \"\\\"\" ($i + 10)]]\n:local b (\"https://saloum-envoi.mbow72816.workers.dev/wf/state?k=\" . $k . \"&part=\")\n:global suWfN 1\n:global suWfT \"\"\n:local fl do={ :global suWfN; :global suWfT; :if (([:len $suWfT] > 3000) || ($1 = \"end\")) do={ :local u ($2 . $suWfN); :if ($1 = \"end\") do={ :set u ($u . \"&end=1\") }; :do { /tool fetch url=$u http-method=post http-header-field=\"Content-Type: text/plain\" http-data=$suWfT output=none } on-error={}; :set suWfN ($suWfN + 1); :set suWfT \"\" } }\n:local r [/system resource get]\n:set suWfT (\"X;\" . ($r->\"version\") . \";\" . ($r->\"board-name\") . \";\" . ($r->\"uptime\") . \";\" . ($r->\"cpu-load\") . \";\" . ($r->\"free-memory\") . \"\\n\")\n:foreach x in=[/user-manager user print as-value proplist=name,comment,disabled] do={ :set suWfT ($suWfT . \"U;\" . ($x->\"name\") . \";\" . ($x->\"disabled\") . \";\" . ($x->\"comment\") . \"\\n\"); $fl \"go\" $b }\n:foreach x in=[/user-manager user-profile print as-value proplist=user,profile,state,end-time] do={ :set suWfT ($suWfT . \"Q;\" . ($x->\"user\") . \";\" . ($x->\"profile\") . \";\" . ($x->\"state\") . \";\" . ($x->\"end-time\") . \"\\n\"); $fl \"go\" $b }\n:foreach x in=[/user-manager session print as-value proplist=user,started] do={ :set suWfT ($suWfT . \"S;\" . ($x->\"user\") . \";\" . ($x->\"started\") . \"\\n\"); $fl \"go\" $b }\n:foreach x in=[/system script find where (name~\"^ACC-\" || source~\"^#CLIENTARCH\")] do={ :set suWfT ($suWfT . \"C;\" . [/system script get $x name] . \";\" . [/system script get $x source] . \"\\n\"); $fl \"go\" $b }\n:foreach x in=[/ip hotspot ip-binding print as-value proplist=type,mac-address,address,comment] do={ :set suWfT ($suWfT . \"B;\" . ($x->\"type\") . \";\" . ($x->\"mac-address\") . \";\" . ($x->\"address\") . \";\" . ($x->\"comment\") . \"\\n\") }\n$fl \"end\" $b\n}\n/system scheduler add name=su-wifi-data interval=10m on-event=\"/system script run su-wifi-data\" policy=read,write,policy,test start-time=startup\n";
 const WF_RSC = "# Tickets Wi-Fi : le routeur vient chercher les tickets vendus dans le logiciel (Gestion SU)\n/system script remove [find name~\"^su-wifi-\"]\n/system scheduler remove [find name~\"^su-wifi-\"]\n/system script add name=su-wifi-pull policy=read,write,policy,test source={\n:local k \"__K__\"\n:local b \"https://saloum-envoi.mbow72816.workers.dev/wf/\"\n:do {\n:local d ([/tool fetch url=($b.\"pull?k=\".$k) output=user as-value]->\"data\")\n:while ([:len $d] > 1) do={\n:local e [:find $d \"\\n\"]\n:if ([:typeof $e] = \"nil\") do={ :set e [:len $d] }\n:local l [:pick $d 0 $e]\n:set d [:pick $d ($e + 1) [:len $d]]\n:local f [:toarray \"\"]\n:while ([:len $l] > 0) do={ :local i [:find $l \";\"]; :if ([:typeof $i] = \"nil\") do={ :set f ($f, $l); :set l \"\" } else={ :set f ($f, [:pick $l 0 $i]); :set l [:pick $l ($i + 1) [:len $l]] } }\n:if ([:len $f] >= 5) do={\n:local ok 1\n:do { /user-manager user add name=($f->1) password=($f->2) shared-users=1 comment=($f->4); /user-manager user-profile add user=($f->1) profile=($f->3) } on-error={ :set ok 0 }\n/tool fetch url=($b.\"ack?k=\".$k.\"&id=\".($f->0).\"&ok=\".$ok) output=none\n}\n}\n} on-error={}\n}\n/system script add name=su-wifi-state policy=read,write,policy,test source={\n:local k \"__K__\"\n:local t \"\"\n:foreach p in=[/user-manager profile find] do={ :set t ($t.\"P;\".[/user-manager profile get $p name].\";\".[/user-manager profile get $p price].\";\".[/user-manager profile get $p validity].\"\\n\") }\n:foreach s in=[/ip hotspot active find] do={ :set t ($t.\"A;\".[/ip hotspot active get $s user].\";\".[/ip hotspot active get $s mac-address].\";\".[/ip hotspot active get $s uptime].\"\\n\") }\n:set t ($t.\"N;\".[:len [/user-manager user find]].\"\\n\")\n:set t ($t.\"R;\".[/system resource get uptime].\";\".[/system resource get cpu-load].\"\\n\")\n:do { /tool fetch url=(\"https://saloum-envoi.mbow72816.workers.dev/wf/state?k=\".$k) http-method=post http-header-field=\"Content-Type: text/plain\" http-data=$t output=none } on-error={}\n}\n/system scheduler add name=su-wifi-pull interval=30s on-event=\"/system script run su-wifi-pull\" policy=read,write,policy,test start-time=startup\n/system scheduler add name=su-wifi-state interval=5m on-event=\"/system script run su-wifi-state\" policy=read,write,policy,test start-time=startup\n" + WF_DATA_RSC;
 async function wfLoad(env) { const o = await env.MEDIA.get('ai/wifi.json'); const s = o ? JSON.parse(await o.text()) : {}; s.q = s.q || []; s.sellers = s.sellers || []; return s; }
-async function wfSave(env, s) { s.q = s.q.filter(x => x.st === 'attente' || Date.now() - (x.at || 0) < 7 * 864e5).slice(-400); await env.MEDIA.put('ai/wifi.json', JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+/* nu = vendu, jamais connecté : gardé 60 jours avec son mot de passe, pour pouvoir donner ce ticket à un autre client (v1044). */
+async function wfSave(env, s) { s.q = s.q.filter(x => x.st === 'attente' || Date.now() - (x.at || 0) < (x.nu ? 60 : 7) * 864e5).slice(-400); await env.MEDIA.put('ai/wifi.json', JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
 /* Registre de toutes les ventes de tickets faites dans le logiciel, gardé pour toujours (la file ai/wifi.json ne garde que 7 jours) :
    ventes du jour, de chaque mois, qui a vendu quoi et la commission de chaque vendeur (demande du propriétaire, 10/12/2026 : « déléguer le wifi
    à quelqu'un d'autre pour 10 % de la vente de chaque mois », « seulement ses ventes », « seulement dans le logiciel »). */
@@ -11596,7 +11637,7 @@ function wfParse(t) {
 }
 /* Le responsable voit toutes les données du routeur ; un vendeur seulement les tickets qu'il a vendus (même affichage, ses propres chiffres). */
 async function wfDataFor(env, boss, me, Lg) {
-  const o = await env.MEDIA.get('ai/wifi-data.json'); if (!o) return null; const D = JSON.parse(await o.text()); if (boss) return D;
+  const D = wfNames(await wfRaw(env), Lg); if (!D || boss) return D; /* les noms changés dans le logiciel, à la place de ceux du routeur (v1044) */
   /* Vendeur : tous les détails des tickets et des clients connectés, comme le responsable (demande du propriétaire, 12/12/2026 :
      « seuls les chiffres changent ») ; seule la comptabilité du routeur (scripts ACC-…, archives) lui est cachée. */
   return { ...D, scr: [], seller: true };
@@ -11629,6 +11670,45 @@ async function wfPaid(env, r, mode, me) {
     await fsCommitTx(t2, null, [{ update: { name: root + '/prive/wf-' + r.id, fields: toFs({ owner: 'prive', t: 'wifi', k: 'in', title: 'Ticket Wi-Fi ' + r.prof + ' · ' + (r.client || '') + ' (crédit payé)',
       amount: r.price, mode: r.paidMode, text: 'Ticket ' + r.u + ' · vendu à crédit par ' + (r.byName || r.by), d: dk, at: Date.now(), wf: { id: r.id, u: r.u, prof: r.prof, by: r.by } }).mapValue.fields }, currentDocument: { exists: false } }]);
   } catch (e) {} }
+}
+/* ---- Donner un ticket à un autre client (le propriétaire, 31/12/2026 : « modifier les noms des tickets pour les donner à d'autres clients si le premier client a changé d'avis,
+   au lieu de créer des tickets qui gonflent leur bénéfice alors qu'ils ne les ont pas vendus », « pas ce qui est déjà connecté mais ceux qui ne le sont pas encore », v1044) :
+   le même ticket, une seule vente, une seule commission ; le nom d'avant reste dans `was` de la vente. Seulement un ticket jamais connecté. ---- */
+/* Pourquoi ce ticket ne peut plus changer de client ('' = jamais connecté), d'après les données du routeur (ai/wifi-data.json, toutes les 10 minutes) et les clients connectés
+   (toutes les 5 minutes). Même règle que used() et libre() de js/wifi.js : les deux changent ensemble. */
+function wfUsed(D, st, u, q) {
+  if (((st && st.active) || []).some(x => x.u === u)) return 'Ce ticket est connecté en ce moment : il ne change plus de client.';
+  if (!D) return 'Le routeur n\'a pas encore envoyé ses données : réessayez dans quelques minutes.';
+  const up = (D.up || {})[u] || {}, s = String(up.s || '').toLowerCase(), e = String(up.e || ''), on = (D.users || []).find(x => x.n === u);
+  if ((D.ses || {})[u] || (!wfDarou(up.p) && (s.indexOf('running') === 0 || s === 'used' || s.indexOf('expired') >= 0 || (e && e !== 'not-yet-running' && !/unlimited/i.test(e))))) return 'Ce ticket a déjà été connecté : il ne change plus de client.';
+  if (on) return on.d ? 'Ce ticket est désactivé.' : '';
+  if (q && q.st === 'refuse') return 'Le routeur a refusé ce ticket : il ne marche pas.';
+  return q && (q.st === 'attente' || (q.done || 0) > (D.at || 0) - 12e4) ? '' : 'Ce ticket n\'est plus sur le routeur.';
+}
+const wfRaw = async env => { const o = await env.MEDIA.get('ai/wifi-data.json'); return o ? JSON.parse(await o.text()) : null; };
+/* Le nom du client dans le commentaire d'un ticket (« VENDU | 500 FCFA | CLIENT: X | VENDEUR: … »). */
+const wfCm = (c, n) => { c = String(c || ''); const i = c.toUpperCase().indexOf('CLIENT:'); if (i < 0) return c.replace(/FCFA/i, m => m + ' | CLIENT: ' + n); const b = c.indexOf('|', i); return c.slice(0, i) + 'CLIENT: ' + n + (b < 0 ? '' : ' ' + c.slice(b)); };
+/* Le routeur garde le nom écrit à la vente. Un nom changé dans le logiciel le remplace partout où l'on montre ses données, sauf si le routeur porte un autre nom
+   que ceux d'avant (changé dans la console ou l'application : c'est lui qui a raison). */
+function wfNames(D, Lg) {
+  if (!D) return D; const by = {}, nz = v => wfClean(v).toLowerCase(); ((Lg && Lg.v) || []).forEach(v => { if (!by[v.u] || (by[v.u].at || 0) <= (v.at || 0)) by[v.u] = v; });
+  const put = (c, u) => { const v = by[u]; return v && v.was && v.was.length && nz(wfClientOf(c)) !== nz(v.client) && v.was.some(w => nz(w.client) === nz(wfClientOf(c))) ? wfCm(c, v.client) : c; };
+  (D.users || []).forEach(x => { x.c = put(x.c, x.n); }); (D.scr || []).forEach(x => { if (x.s.indexOf('#CLIENTARCH') === 0) x.s = put(x.s, wfArch(x.s, 'ticket')); }); return D;
+}
+/* Change le nom du client d'une vente (r) ; q = le ticket encore dans la file, pour que le routeur le crée avec le bon nom et que le ticket se réimprime juste. */
+function wfName(r, q, client, me, byName, give) {
+  if (client === (r.client || '')) return; r.was = (r.was || []).concat([{ client: r.client || '', at: Date.now(), by: me, byName: byName || '', give: !!give }]).slice(-20); r.client = client;
+  if (q) { q.client = client; if (q.st === 'attente') q.cm = wfCm(q.cm, client); }
+}
+/* Rend '' (fait : r et q sont à ranger par l'appelant) ou pourquoi ce n'est pas possible. mode = comment le nouveau client paie. */
+async function wfGive(env, s, r, b, me, byName) {
+  const client = wfClean(b.client).slice(0, 40), q = s.q.find(x => x.id === r.id), mode = wfClean(b.mode).slice(0, 20), due = /^\d{4}-\d{2}-\d{2}$/.test(b.due || '') ? b.due : '';
+  if (!client) return 'Écrivez le nom du nouveau client.'; if (client.toLowerCase() === String(r.client || '').toLowerCase()) return 'Ce ticket est déjà au nom de ' + r.client + '.';
+  const no = wfUsed(await wfRaw(env), s.st, r.u, q); if (no) return no;
+  wfName(r, q, client, me, byName, true); r.tel = String(b.tel || '').replace(/\D/g, '').slice(0, 15); if (q) q.tel = r.tel;
+  if (!(r.price > 0) || !['Espèces', 'Wave', 'Orange Money', 'Crédit'].includes(mode) || r.paidAt) return '';
+  if (r.mode === 'Crédit' && mode !== 'Crédit') { await wfPaid(env, r, mode, me); return ''; } /* le premier devait encore payer, le nouveau paie tout de suite */
+  r.mode = mode; r.due = mode === 'Crédit' ? due : ''; if (q) { q.mode = r.mode; q.due = r.due; } return '';
 }
 /* Les chiffres de la console, calculés comme l'application Wi-Fi Natif et la page Tickets Wi-Fi (compute() de js/wifi.js) :
    une vente = un ticket payant + sa première connexion (archives #CLIENTARCH comprises) ; créances = crédits ACC-CR- pas payés ni perdus ; solde = encaissé − dépenses. */
@@ -11664,7 +11744,7 @@ const wfSd = v => { const m = String(v || '').replace('T', ' ').match(/^(\d{4})-
 const wfAgo = t => { if (!t) return 'jamais'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'à l\'instant' : m < 60 ? 'il y a ' + m + ' min' : m < 1440 ? 'il y a ' + Math.round(m / 60) + ' h' : 'il y a ' + Math.round(m / 1440) + ' j'; };
 /* Tout ce que Cheikh voit dans Tickets Wi-Fi (console et ventes du logiciel), pour son assistant sur le 76 260 07 92 (le propriétaire, 20/12/2026 : « pouvoir nous donner les informations dont on a besoin dans la console », v944). */
 async function wfBossInfo(env) {
-  const s = await wfLoad(env), o = await env.MEDIA.get('ai/wifi-data.json'), D = o ? JSON.parse(await o.text()) : null, Lg = await wfLedger(env, s), d = wfCompute(D, s.st);
+  const s = await wfLoad(env), Lg = await wfLedger(env, s), D = wfNames(await wfRaw(env), Lg), d = wfCompute(D, s.st);
   const td = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), ym = td.slice(0, 7), dd = v => String(v || '').replace('T', ' ').slice(0, 10);
   const sumS = L => ({ tickets: L.length, montant: L.reduce((t, x) => t + (+x.price || 0), 0) }), LV = Lg.v || [];
   const today = d.sales.filter(x => dd(x.started) === td), month = d.sales.filter(x => dd(x.started).slice(0, 7) === ym);
@@ -11678,9 +11758,118 @@ async function wfBossInfo(env) {
       creances_total: d.debt, creances: d.unpaid.slice(0, 40).map(c => ({ ticket: d.tk(c), client: c.client || '', montant: d.am(c), echeance: wfSd(c.dueDate || ''), en_retard: !!(String(c.dueDate || '').slice(0, 10) && td > String(c.dueDate).slice(0, 10)) })),
       creances_perdues: d.lost.slice(0, 20).map(l => ({ ticket: d.tk(l), client: l.client || '', montant: d.am(l), le: wfSd(l.date || '') })), du_aux_clients: d.owedTotal,
       dernieres_depenses: d.exp.slice().sort((a, b) => String(a.date || '') < String(b.date || '') ? 1 : -1).slice(0, 8).map(e => ({ quoi: e.description || 'Dépense', montant: d.am(e), le: wfSd(e.date || '') })) },
-    logiciel: { ventes_aujourd_hui: sumS(LV.filter(x => x.d === td)), ventes_ce_mois: sumS(LV.filter(x => String(x.d || '').slice(0, 7) === ym)),
-      credits_a_encaisser: LV.filter(x => x.mode === 'Crédit' && !x.paidAt).slice(-40).map(x => ({ id: x.id, ticket: x.u, client: x.client, forfait: x.prof, prix: x.price, vendu_le: wfSd(x.d), a_payer_le: wfSd(x.due) })) } };
+    logiciel: Object.assign({ ventes_aujourd_hui: sumS(LV.filter(x => x.d === td)), ventes_ce_mois: sumS(LV.filter(x => String(x.d || '').slice(0, 7) === ym)) }, wfLogi(LV, D, s)) };
   return { ai, d, s, Lg };
+}
+/* Des ventes du logiciel : les crédits à encaisser, et les tickets vendus jamais connectés (ceux qu'on peut donner à un autre client, v1044). */
+function wfLogi(LV, D, s) {
+  const nm = x => (s.names || {})[x.by] || (/@|^\+?\d+$/.test(x.byName || '') ? '' : x.byName) || '';
+  return { credits_a_encaisser: LV.filter(x => x.mode === 'Crédit' && !x.paidAt).slice(-40).map(x => ({ id: x.id, ticket: x.u, client: x.client, forfait: x.prof, prix: x.price, vendu_le: wfSd(x.d), a_payer_le: wfSd(x.due) })),
+    jamais_connectes: LV.slice(-400).filter(x => !wfUsed(D, s.st, x.u, s.q.find(y => y.id === x.id))).slice(-40).reverse().map(x => ({ id: x.id, ticket: x.u, client: x.client, forfait: x.prof, prix: x.price, moyen: x.mode + (x.mode === 'Crédit' && x.paidAt ? ' (payé)' : ''), vendu_le: wfSd(x.d), vendeur: nm(x) })) };
+}
+/* L'argent d'un vendeur : même calcul que vAcct() et vNet() de js/wifi.js (les deux changent ensemble). */
+function wfAcct(Lg, s, e) {
+  const V = (Lg.v || []).filter(x => x.by === e && +x.price > 0), W = (Lg.vers || []).filter(x => x.e === e && x.st === 'ok'), rate = +((s.rates || {})[e]) || 0, mo = {}; let enc = 0, gain = 0;
+  V.forEach(x => { if ((x.mode !== 'Crédit' && x.mode !== 'Gratuit') || (x.mode === 'Crédit' && x.paidAt && (x.paidBy || x.by) === e)) enc += +x.price; const m = String(x.d || '').slice(0, 7); mo[m] = (mo[m] || 0) + +x.price; });
+  Object.values(mo).forEach(v => { gain += Math.round(v * rate / 100); }); const sum = f => W.filter(f).reduce((t, x) => t + (+x.amount || 0), 0), remis = sum(x => x.k === 'argent'), kept = sum(x => x.k === 'commission' && x.keep), paid = sum(x => x.k === 'commission');
+  return { rate, enc, remis, gain, paid, mois: Math.round((mo[new Date().toISOString().slice(0, 7)] || 0) * rate / 100), net: enc - remis - kept - (gain - paid) };
+}
+/* ---- Tous les vendeurs de tickets vendent aussi par WhatsApp, au 76 260 07 92 (le propriétaire, 31/12/2026 : « tous les vendeurs doivent pouvoir vendre via WhatsApp », « sur 76 260 07 92 », v1044).
+   Un vendeur choisi dans Tickets Wi-Fi › « Vendeurs » est reconnu par son numéro WhatsApp ; ce qu'il vend est à son nom, au prix du forfait, avec sa commission, comme dans le logiciel (wfSellDo).
+   Messages courts (« vente 1 semaine Moussa Diop wave »), sans Claude, donc aussi quand l'assistant est à l'arrêt ; le reste, l'assistant le comprend (écrit ou vocal, français ou wolof).
+   Toujours une fiche, puis « oui ». Il ne voit que ses propres ventes : jamais l'eau, ni les ventes des autres, ni la console. Discussion : ai/conv/wf-<numéro>. ---- */
+async function wfVendOf(env, from) {
+  const n = String(from || '').replace(/\D/g, ''); if (n.length < 9) return null; const s = await wfLoad(env); if (!s.sellers.length) return null;
+  let me = s.sellers.find(e => e === '+' + n || String((s.tels || {})[e] || '') === n), nm = '';
+  /* Vendeur inscrit seulement avec son Gmail (compte du personnel) : retrouvé par sa fiche de l'équipe (clients/<numéro>.staff) ou son numéro lié (staff/<numéro>.altOf). */
+  if (!me && s.sellers.some(e => e.indexOf('@') > 0)) { const tok = await saToken(env), f = await fsGet('clients/' + n, tok).catch(() => null), g = async () => { const x = await fsGet('staff/' + encodeURIComponent('+' + n), tok).catch(() => null); return x && fsVal(x.active) !== false ? fsVal(x.altOf) : ''; };
+    const mail = String((f && fsVal(f.staff)) || (await g()) || '').toLowerCase(); if (mail && s.sellers.indexOf(mail) >= 0) { me = mail; nm = String((f && fsVal(f.name)) || ''); } }
+  if (!me || me === String(env.WF_BOSS || '').toLowerCase()) return null;
+  return { s, me, to: n, name: wfClean((s.names || {})[me] || nm || 'Vendeur').slice(0, 40) };
+}
+/* Un vendeur peut aussi être un client des robinets : ce qui parle d'eau suit le chemin des clients de l'eau. */
+const wfEau = t => /(^|[^a-zà-ÿ])(eau|ndox|robinets?|compteur|relev[ée]s?|fuite)(?![a-zà-ÿ])/i.test(String(t || '')) && !/ticket|wi-?fi|connexion|forfait/i.test(String(t || ''));
+const wfForce = L => (L || []).filter(p => p.price > 0 || wfDarou(p.name)).filter(p => !/^PERSO-|GRATUIT|RETOUR/i.test(p.name));
+const wfNz = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9+ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const WFV_NON = /^(vente|ventes|vends?|vendre|vendu|vendue|jaay|jaayal|ticket|tickets|wifi|wi|fi|forfait|pour|a|au|client|cliente|de|du|des|d|un|une|le|la|les|l|en|par|avec|svp|stp|s|il|vous|plait|bonjour|bonsoir|salut|salam|je|j|ai|veux|moi|nom|numero|tel|f|fcfa|cfa|francs?|payer|et|bi|ab|nga|ma|mangi|dama|don|donne|donner|donnez|donnes|change|changer|changez|passe|passer|nouveau|autre|maintenant|son|sa|dans)$/;
+const wfNom = t => String(t || '').split(/\s+/).filter(w => { const z = wfNz(w); return z && !/\d/.test(z) && !/^pay(é|ée|ez)$/i.test(w) /* « Paye » est un nom de famille */ && !z.split(' ').every(x => WFV_NON.test(x)); }).map(w => w.replace(/[^A-Za-zÀ-ÿ'’-]/g, '')).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+/* Un message court d'un vendeur, sans Claude. Rend l'ordre { action… }, { ask } (il manque le nom), ou null (pas sûr : à l'assistant). F = les forfaits [{ name, price }]. */
+function wfCourt(t, F) {
+  t = ' ' + String(t || '').replace(/\s+/g, ' ').trim() + ' '; const z0 = wfNz(t); if (/\?/.test(t) || !z0) return null;
+  const I = {}, tm = t.match(EAU_TEL); if (tm) { I.telephone = tm[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'); t = t.replace(tm[0], ' '); }
+  t = ' ' + agroJoin(t.trim()) + ' '; /* « 1 000 » → 1000 */
+  const cut = (re, v) => { if (!re.test(t)) return false; t = t.replace(re, ' '); if (v) I.moyen = v; return true; };
+  const pay = () => cut(/(^|\s)(à|a|en|par)?\s*wave(?=[\s,.;]|$)/i, 'Wave') || cut(/(^|\s)(à|a|en|par)?\s*(orange\s*money|o\.?m\.?)(?=[\s,.;]|$)/i, 'Orange Money') || cut(/(^|\s)(à|a|en)?\s*cr[ée]dit(?=[\s,.;]|$)/i, 'Crédit') || cut(/(^|\s)(gratuit|offert)e?(?=[\s,.;]|$)/i, 'Gratuit') || cut(/(^|\s)(en)?\s*(esp[èe]ces?|cash|liquide)(?=[\s,.;]|$)/i, 'Espèces');
+  /* « donner 823109 à Moussa Diop » : un ticket jamais connecté passe à un autre client. */
+  const g = /(^|\s)(donn|chang|passe)/.test(' ' + z0) && t.match(/(^|\D)(\d{6})(?!\d)/); if (g) { t = t.replace(g[2], ' '); pay(); const nm = wfNom(t); return /\d/.test(t) || nm.split(' ').length > 5 ? null : Object.assign(I, { action: 'autre_client', ticket: g[2], client: nm }, nm ? {} : { ask: 1 }); }
+  if (/(^| )(annul|chang|donn|pay[ée]e? son|a paye|rembours|combien|credit de)/.test(z0)) return null;
+  const nb = t.match(/(^|\s)(\d{1,2})\s*tickets?(?=\s)/i); if (nb) { I.nombre = +nb[2]; t = t.replace(nb[0], ' '); }
+  const uni = w => /^j/.test(w) ? 'jour' : /^s/.test(w) ? 'semaine' : /^m/.test(w) ? 'mois' : 'heure', key = p => { const m = wfNz(p.name).match(/^(\d+) (jours?|semaines?|mois|heures?)$/); return m ? m[1] + uni(m[2]) : wfNz(p.name); };
+  let pf = null; const m = t.match(/(^|\s)(\d{1,3}|une?)?\s*-?\s*(jours?|semaines?|mois|heures?)(?=[\s,.;]|$)/i);
+  if (m) { const k = (/^\d/.test(m[2] || '') ? +m[2] : 1) + uni(m[3].toLowerCase()); pf = F.find(p => key(p) === k); if (!pf) return null; t = t.replace(m[0], ' '); }
+  else if (/darou\s*salam/i.test(t)) { pf = F.find(p => wfDarou(p.name)); t = t.replace(/darou\s*salam/i, ' '); }
+  if (!pf) return null; pay(); t = t.replace(new RegExp('(^|\\s)' + (pf.price || 'x') + '\\s*(f|fcfa|cfa|francs?)?(?=[\\s,.;]|$)', 'i'), ' ');
+  const nm = wfNom(t); if (/\d/.test(t) || nm.split(' ').length > 5) return null;
+  if (!nm && !/(vent|vend|jaay|ticket)/.test(z0) && t.trim()) return null;
+  return Object.assign(I, { action: 'vendre', forfait: pf.name, client: nm }, nm ? {} : { ask: 1 });
+}
+const wfAide = F => 'Pour vendre un ticket Wi-Fi, écrivez par exemple :\n• vente ' + (F[0] ? wfNz(F[0].name) : '1 semaine') + ' Moussa Diop\n• vente ' + (F[1] ? wfNz(F[1].name) : '1 jour') + ' Awa Ndiaye wave\n• vente ' + (F[0] ? wfNz(F[0].name) : '1 semaine') + ' Moussa Diop crédit\n\nLe client a changé d\'avis et son ticket n\'a jamais été connecté : « donner 823109 à Moussa Diop » (823109 = le numéro du ticket).\n\n« mes ventes » : vos ventes, votre commission et ce que vous devez remettre.' +
+  (F.length ? '\n\nForfaits : ' + F.map(p => p.name + ' ' + fmtF(p.price) + ' F').join(', ') + '.' : '');
+/* Ses ventes, son compte : seulement les siens. */
+async function wfVendInfo(env, V) {
+  const s = V.s, Lg = await wfLedger(env, s), D = await wfRaw(env), mine = (Lg.v || []).filter(x => x.by === V.me), td = new Date().toISOString().slice(0, 10), S = L => ({ tickets: L.length, montant: L.reduce((t, x) => t + (+x.price || 0), 0) }), A = wfAcct(Lg, s, V.me), F = wfForce((s.st && s.st.profiles) || []);
+  return { A, F, today: S(mine.filter(x => x.d === td)), month: S(mine.filter(x => String(x.d || '').slice(0, 7) === td.slice(0, 7))),
+    ai: { routeur_vu: wfAgo(s.seen), forfaits: F.map(p => ({ nom: p.name, prix: p.price, duree: p.validity })), console: {}, logiciel: wfLogi(mine, D, s) } };
+}
+const wfVendDit = X => 'Vos ventes de tickets Wi-Fi\nAujourd\'hui : ' + X.today.tickets + ' ticket(s), ' + fmtF(X.today.montant) + ' F\nCe mois : ' + X.month.tickets + ' ticket(s), ' + fmtF(X.month.montant) + ' F' + (X.A.rate ? '\nVotre commission du mois (' + X.A.rate + ' %) : ' + fmtF(X.A.mois) + ' F' : '') +
+  '\n' + (X.A.net > 0 ? 'Vous devez remettre : ' + fmtF(X.A.net) + ' F' + (X.A.rate ? ' (commission déjà retirée)' : '') : X.A.net < 0 ? 'On vous doit : ' + fmtF(-X.A.net) + ' F' : 'Tout est réglé.') + (X.ai.logiciel.credits_a_encaisser.length ? '\nCrédits à encaisser : ' + X.ai.logiciel.credits_a_encaisser.map(x => x.client + ' ' + fmtF(x.prix) + ' F').join(', ') : '');
+const WFV_TOOLS = [
+  { name: 'reponse', description: 'Ta réponse écrite au vendeur : question, information. Inutile quand une fiche suffit.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'court, en français simple (ou en wolof s\'il parle wolof)' } }, required: ['texte'] } },
+  { name: 'ticket_wifi', description: 'Prépare la fiche : vendre des tickets (forfait, nom du client obligatoire, moyen ; espèces par défaut), noter qu\'un de ses crédits est payé (credit_paye), ou donner un ticket jamais connecté à un autre client quand le premier a changé d\'avis (autre_client : ticket ou ancien_client, et client = le nouveau).', input_schema: { type: 'object', properties: {
+    action: { type: 'string', enum: ['vendre', 'credit_paye', 'autre_client'] }, forfait: { type: 'string', description: 'nom exact dans forfaits' }, nombre: { type: 'number' }, client: { type: 'string' }, moyen: { type: 'string', enum: ['Espèces', 'Wave', 'Orange Money', 'Crédit', 'Gratuit'] },
+    payer_le: { type: 'string', description: 'AAAA-MM-JJ, pour un crédit' }, telephone: { type: 'string' }, vente_id: { type: 'string' }, ticket: { type: 'string', description: 'numéro du ticket (6 chiffres)' }, ancien_client: { type: 'string' } }, required: ['action'] } }
+];
+/* true = traité ici ; false = ce n'est pas un vendeur (ou il parle de l'eau). */
+async function wfVend(env, e) {
+  const V = await wfVendOf(env, e && e.from).catch(() => null); if (!V || wfEau(e.text)) return false;
+  const K = 'wf-' + V.to, c = await aiConv(env, K), now = Date.now(); c.seen = c.seen || []; if (e.id && c.seen.indexOf(e.id) >= 0) return true;
+  c.seen = c.seen.concat([e.id]).slice(-40); const R = c.rc = c.rc || {}; R.pends = (R.pends || []).filter(x => x && now - (x.at || 0) < 2 * 3600e3); /* une vieille fiche oubliée ne se vend pas avec un « oui » d'un autre moment */
+  c.msgs = (c.msgs || []).filter(x => now - x.t < 864e5).slice(-11); await aiSave(env, K, c);
+  let txt = String(e.text || '').trim();
+  const dit = async (t, ask) => { c.msgs = c.msgs.concat([{ r: 'equipe', t: now, text: (txt || '[message]').slice(0, 500) }, { r: 'assistant', t: Date.now(), text: String(t).slice(0, 700) }]).slice(-12); c.wait = ask ? { txt: ask, at: Date.now() } : null; R.chat = []; await aiSave(env, K, c); await eauTxt(env, V.to, t); return true; };
+  if (e.type === 'audio' && e.media) { try { const M = await aiMedia(env, { media: e.media, mime: e.mime }); txt = String((M && M.heard) || '').trim(); } catch (x) {} if (!txt) return dit('Je n\'ai pas bien entendu votre vocal. Redites-le, ou écrivez : « vente 1 semaine Moussa Diop ».'); }
+  const F0 = wfForce((V.s.st && V.s.st.profiles) || []); if (!txt) return dit(wfAide(F0));
+  /* « oui », « non », « oui 3 » */
+  const yn = R.pends.length ? /^\s*(oui|ouii+|wi|ok|okay|d.?accord|waaw|waw|non|d[ée]+d[ée]+t?|annule[rz]?)\s*((?:n°\s*)?(?:\d+[\s,]*(?:et\s*)?)*)[.!]*\s*$/i.exec(txt) : null;
+  if (yn) {
+    const yes = !/^(non|annul|d[ée]+d)/i.test(yn[1]), nums = (yn[2].match(/\d+/g) || []).map(Number), pick = R.pends.filter(x => !nums.length || nums.indexOf(x.no) >= 0);
+    if (!pick.length) return dit('Je ne trouve pas ce numéro. En attente : ' + R.pends.map(x => 'n° ' + x.no).join(', ') + '.');
+    R.pends = R.pends.filter(x => pick.indexOf(x) < 0); await aiSave(env, K, c); /* retiré avant d'écrire : jamais vendu deux fois */
+    if (!yes) return dit('D\'accord, laissé tomber (' + pick.map(x => 'n° ' + x.no).join(', ') + ').');
+    const said = []; for (const T of pick) { const r = await eauActDo(env, Object.assign({}, T, { vend: { me: V.me, name: V.name, to: V.to } })); if (/^Pas enregistré/.test(r)) R.pends.push(T); said.push((pick.length > 1 ? 'N° ' + T.no + ' : ' : '') + r); }
+    return dit(said.join('\n\n'));
+  }
+  const X = await wfVendInfo(env, V), z = wfNz(txt);
+  if (/^(aide|help|menu|comment (vendre|faire))\b/.test(z)) return dit(wfAide(X.F));
+  if (/^(mes ventes|mon compte|ma commission|combien je dois.*|mes tickets)$/.test(z)) return dit(wfVendDit(X));
+  /* Le nom demandé juste avant (« Pour quel client ? ») : sa réponse complète l'ordre. */
+  const w = c.wait && now - c.wait.at < 30 * 60e3 ? c.wait : null; let src = txt, I = wfCourt(txt, X.F); if (w && !I && txt.split(/\s+/).length <= 5 && !/\?/.test(txt) && !/^(oui|non|ok|waaw|merci|d accord|laisse|stop|annul|personne|rien)/.test(z)) { src = w.txt + ' ' + txt; I = wfCourt(src, X.F); if (!I) src = txt; }
+  if (I && I.ask) return dit(I.action === 'autre_client' ? 'À quel client donner le ticket ' + I.ticket + ' ? Écrivez son nom.' : 'Ticket ' + I.forfait + ' : pour quel client ? Écrivez son nom.', src);
+  const push = P => { R.pends = R.pends.slice(-6); return recuPush(R, P.T, P.label); };
+  if (I) { const P = wfPrep(X.ai, I, V); return dit(P.T ? push(P) : P.msg); }
+  /* Le reste : l'assistant, avec seulement ses données. */
+  try {
+    if (env.ANTHROPIC_KEY && !(await aiDown(env))) {
+      waTyping(env, EAU_PID, e.id); const hist = aiHist(c.msgs), D = { vendeur: V.name, aujourd_hui: new Date().toISOString().slice(0, 10), forfaits: X.ai.forfaits, ses_ventes_aujourd_hui: X.today, ses_ventes_ce_mois: X.month, son_compte: { commission_pour_cent: X.A.rate, commission_ce_mois: X.A.mois, a_remettre: X.A.net }, ses_credits_a_encaisser: X.ai.logiciel.credits_a_encaisser, ses_tickets_jamais_connectes: X.ai.logiciel.jamais_connectes };
+      const r = await aiCall(env, { max_tokens: 700, tools: WFV_TOOLS, system: 'Tu es ' + AI_NAME + ', l\'assistant du Wi-Fi Ngayen Daour. ' + V.name + ', vendeur de tickets Wi-Fi, t\'écrit sur WhatsApp. Réponds court (1 à 3 phrases), en français simple, ou en wolof simple s\'il parle wolof. Tu l\'aides à VENDRE DES TICKETS avec l\'outil ticket_wifi : il prépare une fiche, et c\'est son « oui » qui l\'enregistre ; ne dis jamais que c\'est fait. Fiche préparée : n\'écris rien d\'autre. Plusieurs ventes dans un message : appelle l\'outil pour chacune, dans la même réponse. ' +
+        'S\'il manque le forfait ou le nom du client, demande-le en une phrase. Le prix est toujours celui du forfait. Le client a changé d\'avis et un autre prend le ticket : autre_client, jamais une nouvelle vente ; seulement un ticket de ses_tickets_jamais_connectes (un ticket déjà connecté ne change plus de client). Pour remettre l\'argent ou voir un ticket : dans le logiciel, Tickets Wi-Fi. Autre chose que les tickets (Saloum Agro, atelier) : au numéro de l\'entreprise, 76 628 96 24. N\'invente rien, utilise seulement les DONNÉES ; tu n\'as pas les ventes des autres vendeurs ni la console.\n\nDONNÉES :\n' + JSON.stringify(D),
+        messages: [{ role: 'user', content: (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + (R.pends.length ? '(Fiches qui attendent son « oui » : ' + R.pends.map(x => 'n° ' + x.no + ' ' + String(x.preview || '').split('\n')[0].slice(0, 80)).join(' ; ') + ')\n' : '') + 'Nouveau message : ' + txt }] }, { small: true });
+      const C = (r && r.ok && r.j && r.j.content) || [], O = []; let say = C.filter(x => x.type === 'tool_use' && x.name === 'reponse').map(x => String((x.input || {}).texte || '').trim()).filter(Boolean).join('\n') || C.filter(x => x.type === 'text').map(x => String(x.text || '').trim()).filter(Boolean).join('\n');
+      for (const u of C.filter(x => x.type === 'tool_use' && x.name === 'ticket_wifi').slice(0, 5)) { const P = wfPrep(X.ai, u.input || {}, V); O.push(P.T ? push(P) : P.msg); }
+      const o = O.filter(Boolean).join('\n\n') || say; if (o) return dit(o.slice(0, 3500));
+    }
+  } catch (x) {}
+  return dit(wfAide(X.F));
 }
 /* Le ticket à transférer au client (comme waText() de js/wifi.js), avec le lien de connexion du routeur. */
 const WF_SSID = 'Ngayen daour souniou fierté';
@@ -11699,6 +11888,7 @@ async function wfRoutes(req, env, url, origin) {
   }
   if (p === '/wf/pull' || p === '/wf/ack' || p === '/wf/state') {
     if (!env.WF_KEY || url.searchParams.get('k') !== env.WF_KEY) return new Response('cle', { status: 403 });
+    const D0 = p === '/wf/state' && !url.searchParams.get('part') ? await wfRaw(env).catch(() => null) : null; /* lu avant la file, pour ne pas la garder longtemps en main */
     const s = await wfLoad(env); s.seen = Date.now();
     if (p === '/wf/pull') { await wfSave(env, s); const L = s.q.filter(x => x.st === 'attente').slice(0, 10); return wfTxt(L.map(x => [x.id, x.u, x.p, x.prof, x.cm].join(';') + '\n').join('')); }
     if (p === '/wf/ack') { const x = s.q.find(y => y.id === url.searchParams.get('id')); if (x) { x.st = url.searchParams.get('ok') === '1' ? 'cree' : 'refuse'; x.done = Date.now(); } await wfSave(env, s); return wfTxt('ok'); }
@@ -11709,7 +11899,8 @@ async function wfRoutes(req, env, url, origin) {
       let acc = part === 1 ? '' : await env.MEDIA.get(tmp).then(o => o ? o.text() : '');
       acc += body; if (url.searchParams.get('end') === '1') { await env.MEDIA.put('ai/wifi-data.json', JSON.stringify(wfData(acc)), { httpMetadata: { contentType: 'application/json' } }); await env.MEDIA.delete(tmp); }
       else await env.MEDIA.put(tmp, acc); return wfTxt('ok'); }
-    s.st = wfParse(await req.text()); await wfSave(env, s); return wfTxt('ok');
+    s.st = wfParse(await req.text()); if (D0) s.q.forEach(x => { if (Date.now() - (x.at || 0) > 5 * 864e5) x.nu = x.st === 'cree' && !wfUsed(D0, s.st, x.u, x) ? 1 : 0; });
+    await wfSave(env, s); return wfTxt('ok');
   }
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
@@ -11734,8 +11925,8 @@ async function wfRoutes(req, env, url, origin) {
     return out({ ok: true, size: new TextEncoder().encode(b.text).length, bak: !!o }, 200, origin);
   }
   if (p === '/wf/info') { const Lg = await wfLedger(env, s), R = s.rates || {};
-    return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, mails: boss ? (s.mails || {}) : undefined, rates: boss ? R : { [me]: R[me] || 0 }, names: boss ? (s.names || {}) : { [me]: (s.names || {})[me] || '' }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
-    q: s.q.filter(x => boss || x.by === me).slice(-100).reverse(), ventes: Lg.v.filter(x => boss || x.by === me), vers: (Lg.vers || []).filter(x => boss || x.e === me), data: await wfDataFor(env, boss, me, Lg) }, 200, origin); }
+    return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, mails: boss ? (s.mails || {}) : undefined, tels: boss ? (s.tels || {}) : undefined, rates: boss ? R : { [me]: R[me] || 0 }, names: boss ? (s.names || {}) : { [me]: (s.names || {})[me] || '' }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
+    q: s.q.filter(x => boss || x.by === me).filter((x, i, l) => i >= l.length - 100 || x.nu).reverse(), ventes: Lg.v.filter(x => boss || x.by === me), vers: (Lg.vers || []).filter(x => boss || x.e === me), data: await wfDataFor(env, boss, me, Lg) }, 200, origin); }
   /* Versements des vendeurs et commissions (demande du propriétaire, 12/12/2026 : « me permettre de confirmer les versements des commissions des vendeurs » ; choix « les deux ») :
      k 'argent' = le vendeur remet l'argent des tickets au responsable ; k 'commission' = le responsable paie sa commission (keep = gardée sur l'argent remis).
      Le responsable note et confirme (st 'ok') ; le vendeur signale ce qu'il a remis (st 'attente') et le responsable confirme ou refuse ; une erreur s'annule (st 'annule'), jamais effacée.
@@ -11776,20 +11967,28 @@ async function wfRoutes(req, env, url, origin) {
     /* Gmail d'un vendeur inscrit avec son numéro : il entre avec Google (sans code SMS) et reste le même vendeur. Un Gmail ne sert qu'à un seul vendeur. */
     if (b.mails && typeof b.mails === 'object') { s.mails = {}; const bossM = String(env.WF_BOSS || '').toLowerCase(); s.sellers.forEach(e => { const m = String(b.mails[e] || '').trim().toLowerCase();
       if (/^\+\d{8,15}$/.test(e) && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m) && m !== bossM && !s.sellers.includes(m) && !Object.values(s.mails).includes(m)) s.mails[e] = m; }); }
-    await wfSave(env, s); return out({ ok: true, sellers: s.sellers, rates: s.rates || {}, names: s.names || {}, mails: s.mails || {} }, 200, origin); }
+    /* Numéro WhatsApp d'un vendeur inscrit avec son Gmail : le 76 260 07 92 le reconnaît et il vend aussi par WhatsApp (v1044). */
+    if (b.tels && typeof b.tels === 'object') { s.tels = {}; s.sellers.forEach(e => { let t = String(b.tels[e] || '').replace(/\D/g, '').replace(/^00/, ''); if (t.length === 9) t = '221' + t; if (e.indexOf('@') > 0 && /^\d{11,15}$/.test(t) && !s.sellers.includes('+' + t) && !Object.values(s.tels).includes(t)) s.tels[e] = t; }); }
+    await wfSave(env, s); return out({ ok: true, sellers: s.sellers, rates: s.rates || {}, names: s.names || {}, mails: s.mails || {}, tels: s.tels || {} }, 200, origin); }
   if (p === '/wf/sell' && req.method === 'POST') { const W2 = await wfSellDo(env, s, me, boss, b); return W2.error ? out({ error: W2.error }, 400, origin) : out({ ok: true, t: W2.T }, 200, origin); }
   /* Corriger une vente du logiciel (nom, WhatsApp, moyen) ou confirmer le paiement d'une vente à crédit ; le responsable pour toutes, le vendeur pour les siennes.
-     Rien n'est envoyé au routeur : le ticket reste le même, seule la fiche du logiciel change. */
+     Rien n'est envoyé au routeur : le ticket reste le même, seule la fiche du logiciel change.
+     give = donner le ticket à un autre client (jamais connecté seulement, v1044). Un vendeur ne change plus le nom d'un ticket déjà connecté ; le responsable peut encore corriger une faute. */
   if (p === '/wf/edit' && req.method === 'POST') {
     const Lg = await wfLedger(env, s), r = Lg.v.find(x => x.id === b.id);
     if (!r) return out({ error: 'Vente introuvable' }, 404, origin);
     if (!boss && r.by !== me) return out({ error: 'Ce ticket a été vendu par quelqu\'un d\'autre.' }, 403, origin);
-    if (b.client != null) r.client = wfClean(b.client).slice(0, 40);
-    if (b.tel != null) r.tel = String(b.tel).replace(/\D/g, '').slice(0, 15);
-    if (b.mode && r.mode !== 'Crédit') r.mode = wfClean(b.mode).slice(0, 20);
-    if (b.due != null && /^\d{4}-\d{2}-\d{2}$|^$/.test(b.due)) r.due = b.due;
-    const q = s.q.find(x => x.id === r.id); if (q) { q.client = r.client; q.tel = r.tel; }
-    if (b.pay && r.mode === 'Crédit' && !r.paidAt) await wfPaid(env, r, b.pay, me);
+    const q = s.q.find(x => x.id === r.id), byN = wfClean((s.names || {})[me] || b.byName || '').slice(0, 40);
+    if (b.give) { const no = await wfGive(env, s, r, b, me, byN); if (no) return out({ error: no }, 409, origin); }
+    else {
+      const nc = b.client != null ? wfClean(b.client).slice(0, 40) : (r.client || '');
+      if (nc !== (r.client || '')) { const no = boss ? '' : wfUsed(await wfRaw(env), s.st, r.u, q); if (no) return out({ error: no }, 409, origin); wfName(r, q, nc, me, byN); }
+      if (b.tel != null) r.tel = String(b.tel).replace(/\D/g, '').slice(0, 15);
+      if (b.mode && r.mode !== 'Crédit') r.mode = wfClean(b.mode).slice(0, 20);
+      if (b.due != null && /^\d{4}-\d{2}-\d{2}$|^$/.test(b.due)) r.due = b.due;
+      if (q) { q.client = r.client; q.tel = r.tel; }
+      if (b.pay && r.mode === 'Crédit' && !r.paidAt) await wfPaid(env, r, b.pay, me);
+    }
     await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } }); await wfSave(env, s);
     return out({ ok: true, v: r }, 200, origin);
   }
@@ -11916,7 +12115,7 @@ async function ticketsSite(req, url) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(eauProfil(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.eau) await eauAi(env, b.eau); else if (b.eauBoss) await eauBridge(env, [b.eauBoss]); else if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);

@@ -3146,3 +3146,6 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 .list>button.dpl-b{width:100%;min-height:48px;text-align:left;font:inherit;color:inherit;background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer}
 .list>button.dpl-b:active{background:#eff9ee}
 #dMsg{margin:-2px 0 10px}#dFy:not([hidden]){margin-top:12px}
+/* Tickets Wi-Fi : donner un ticket jamais connecté à un autre client (v1044) */
+.wfn-gv{margin-top:12px}.wfn-gv label{display:block;font-size:14px;font-weight:700;margin:10px 0 4px}.wfn-gv [hidden]{display:none}
+.wfn-dbg{background:#1f6d2a}.wfn-db1[disabled]{opacity:.55}
