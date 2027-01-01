@@ -88,11 +88,11 @@
   function mealLabel(j) { return !j ? 'Repas' : j.done ? 'Repas appelé par ' + (j.done.name || '') + ' à ' + hm(j.done.at) : j.open ? 'Le repas est prêt : prévenir toute l\'équipe' : 'Repas : disponible de 14 h à 17 h'; }
   function tbHtml() {
     var on = MS && MS.open && !MS.done;
-    return '<button type="button" class="tb-su tb-meal' + (on ? ' on' : '') + '" data-su="meal" title="' + A().esc(mealLabel(MS)) + '"><span class="tb-mi">🍽️</span><span>Repas</span></button>';
+    return '<button type="button" class="tb-su tb-meal' + (on ? ' on' : '') + (MS && MS.open ? ' ouv' : '') + '" data-su="meal" title="' + A().esc(mealLabel(MS)) + '"><span class="tb-mi">🍽️</span><span>Repas</span></button>';
   }
   function paintTb() {
     var b = document.querySelector('.tb-meal'); if (!b) return;
-    var on = MS && MS.open && !MS.done; b.classList.toggle('on', !!on); b.title = mealLabel(MS);
+    var on = MS && MS.open && !MS.done; b.classList.toggle('on', !!on); b.classList.toggle('ouv', !!(MS && MS.open)); /* à ses heures : montré aussi sur un petit écran (v1074) */ b.title = mealLabel(MS);
     if (!mTimer) { mTimer = setInterval(function () { mealLoad().catch(function () {}); }, 60000); mealLoad().catch(function () { tick(); }); }
   }
   function mealCall() {

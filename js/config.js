@@ -41,7 +41,7 @@ window.SU_COMPANY = {
 /* Rôles : chaque tâche ne voit que ses menus. */
 window.SU_ROLES = {
   direction:  { label: "Chef d'entreprise", desc: "Le gérant coche ce qu'il peut voir et faire" },
-  vendeur:    { label: "Vendeur / caisse",  desc: "Fait les ventes et voit seulement ses ventes du jour" },
+  vendeur:    { label: "Vendeur / comptoir",  desc: "Fait les ventes et voit seulement ses ventes du jour" },
   ouvrier:    { label: "Ouvrier (mécanicien)", desc: "Voit les voitures à l'atelier et envoie les photos des pièces au bureau" },
   atelier:    { label: "Chef d'atelier",    desc: "Réception des voitures, travaux, pièces, rendez-vous (sans les prix)" },
   magasinier: { label: "Magasinier",        desc: "Entrées et sorties de stock, réceptions (sans les prix)" },

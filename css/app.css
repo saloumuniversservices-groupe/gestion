@@ -3450,3 +3450,35 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
 .wfv-db .wfv-wait{border-radius:18px}
 .wfv-card.wfv-ls{padding:2px 16px;margin-top:8px}.wfv-card.wfv-ls>:first-child{border-top:0}
 .wfv-db .wfv-card .wfv-ls>:first-child{border-top:0}
+/* ---------- « Comptoir » (avant « Caisse ») et le logo sur la bande verte (Cheikh, 01/01/2027, photo de son téléphone : « Caisse doit devenir Comptoir et s'afficher sur ordinateur comme sur téléphone », « voir comment mettre le logo sur la bande en haut », v1074) ----------
+   La touche a toujours son icône et son nom, sur tous les écrans. Le logo blanc est posé directement sur le vert, sans cadre : à droite de la ligne des dates, jamais derrière un texte ni une touche. */
+.content .topbar .tb-pos.tb-pos span{display:inline}
+.m-brand img{width:54px;height:auto}
+/* Accueil des vendeurs, de l'atelier… : le même logo blanc sur la bande verte (avant : un petit cadre blanc). */
+.hero-logo{content:url(../img/logo-su-blanc.png);width:108px;height:auto;padding:0;background:none;border-radius:0}
+@media (max-width:899px){
+  .content .topbar .tb-pos.tb-pos{gap:5px;padding:0 10px 0 8px;margin-right:2px;font-size:13.5px}
+  .content .topbar .tb-pos svg{width:17px;height:17px;flex:none}
+  .content:has(.db-top) .m-brand img{display:none}
+  .content:has(.db-top) .db-top>div:not(.db-alw)>.muted.small{box-sizing:border-box;min-height:46px;padding:5px 122px 5px 0;background:var(--lgb,none) right center/110px auto no-repeat;color:#e6f3e0}
+}
+@media (max-width:600px){
+  .m-brand img{width:54px;height:auto;padding:0;background:none;border-radius:0}
+  .content:has(.db-top) .m-brand,.content:has(.hero-logo) .m-brand{display:none}
+  .hero-logo{width:84px}
+}
+/* Peu de place : « Repas » se montre à ses heures (14 h à 17 h), quand il peut servir ; avec la flèche « Retour » à ces heures-là, « Comptoir » garde son nom et laisse son icône. */
+@media (max-width:1000px){.content .tb-meal:not(.ouv){display:none}}
+@media (max-width:440px){
+  .topbar:has(.tb-meal.ouv) .m-brand{display:none}
+  .topbar:has(.go-back):has(.tb-meal.ouv) .tb-pos.tb-pos svg{display:none}
+  .topbar:has(.go-back):has(.tb-meal.ouv) .tb-pos.tb-pos{padding:0 6px;margin:0}
+  .topbar:has(.go-back):has(.tb-meal.ouv),.topbar:has(.go-back):has(.tb-meal.ouv) .top-right{gap:3px}
+  .topbar:has(.go-back):has(.tb-meal.ouv) .tb-meal{margin-right:0}
+}
+@media (min-width:900px) and (max-width:1399px){
+  .content:has(.db-top) .db-top>div:not(.db-alw)::after{content:"";display:block;position:absolute;right:0;top:3px;width:124px;height:48px;margin:0;background:var(--lgb,none) right center/contain no-repeat;opacity:1;pointer-events:none}
+  .content:has(.db-top) .db-top>div:not(.db-alw)>h1,.content:has(.db-top) .db-top>div:not(.db-alw)>.muted.small{padding-right:136px}
+}
+@media (min-width:1200px) and (max-width:1399px){.content:has(.db-top) .db-top>div:not(.db-alw)::after{width:106px;height:42px}}
+@media (min-width:1400px){.content:has(.db-top) .db-top>div:not(.db-alw)::after{opacity:1}}

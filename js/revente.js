@@ -275,7 +275,7 @@
     /* Sortir une pièce du stock pour ce véhicule : on choisit la pièce et la quantité, le prix d'achat vient tout seul. */
     function partSheet() {
       var site = c.site || SITES()[0], inS = function (x) { return ((x.stock || {})[site] || 0) > 0 ? 0 : 1; }, list = (prods || []).filter(function (x) { return x.unit !== 'service'; }).sort(function (x, y) { return inS(x) - inS(y); }), sel = null;
-      a.sheet('<h2>Sortir une pièce pour ' + esc(c.no) + '</h2><div class="small muted">Stock de : ' + esc(site) + '. La pièce sort au prix d\'achat, sans passer par la caisse.</div>' +
+      a.sheet('<h2>Sortir une pièce pour ' + esc(c.no) + '</h2><div class="small muted">Stock de : ' + esc(site) + '. La pièce sort au prix d\'achat, sans passer par le comptoir.</div>' +
         '<label class="field"><span>Pièce (nom ou référence)</span><input class="input" id="pQ" type="search" autocomplete="off" placeholder="ex. bras F15, 6771894"></label><div class="card list" id="pR" style="max-height:230px;overflow:auto"></div>' +
         '<div id="pSel" hidden><div class="card" style="padding:12px;margin:10px 0"><b id="pName"></b><div class="small muted" id="pInfo"></div></div>' +
         '<div class="cd-q"><span class="grow">Quantité</span><div class="qty"><button type="button" class="icon-btn" id="pM" aria-label="Moins">−</button><input class="qv" id="pN" type="number" inputmode="decimal" step="any" min="0" value="1" aria-label="Quantité" style="width:64px;text-align:center;border:0;background:none;font:inherit"><button type="button" class="icon-btn" id="pP" aria-label="Plus">+</button></div></div>' +

@@ -271,7 +271,7 @@
         ((d.items || []).length && d.status !== 'annule' && window.SU_FIND ? '<button class="btn ghost full" id="dPro">Facture proforma</button>' : '') +
         (PT && (d.items || []).length ? '<button class="btn ghost full" id="dAvis">Demander l\'avis de ' + esc(PT.short) + ' (dans le logiciel et sur WhatsApp)</button>' : '') +
         (PT && window.SU_ECH && window.SU_ECH.chat ? '<div id="dChat"></div>' : '') +
-        (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (caisse)</button>' : '') +
+        (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (comptoir)</button>' : '') +
         (open && canMake() ? '<div class="row" style="gap:8px"><button class="btn ghost grow" id="dEd">Modifier</button><button class="btn ghost grow" id="dNo">Refusé par le client</button></div>' : '') +
         (!open && window.SU_FACTEDIT && window.SU_FACTEDIT.can() ? '<button class="btn ghost full" id="dEd">Modifier le devis</button>' : '') +
         ((d.edits || []).length ? '<div class="small muted">Modifié ' + d.edits.length + ' fois · dernière : ' + esc(d.edits[d.edits.length - 1].byName || '') + ' (' + esc(d.edits[d.edits.length - 1].why || '') + ')</div>' : '') +

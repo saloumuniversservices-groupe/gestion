@@ -43,7 +43,7 @@
     var label = function () { var g = cur(); return g ? g.k + ' : ' + g.n + (g.no ? ' (' + g.no + ')' : '') : $('gvN').value.trim(); };
     var say = function () {
       var g = cur(), v = val(), r = rest(), m0 = $('gvM').value, s = (o.seller().name || '').trim(), t = '';
-      if (w() === 'stock') return 'Des pièces ou une marchandise du stock : faites la vente à la caisse au nom du vendeur, payée par « Échange ». Juste après, le logiciel demande « Où va ce bien ? » et crée sa fiche tout seul. N\'enregistrez rien ici, pour ne pas le compter deux fois. <a href="#/caisse"><b>Ouvrir la caisse ›</b></a>';
+      if (w() === 'stock') return 'Des pièces ou une marchandise du stock : faites la vente au comptoir au nom du vendeur, payée par « Échange ». Juste après, le logiciel demande « Où va ce bien ? » et crée sa fiche tout seul. N\'enregistrez rien ici, pour ne pas le compter deux fois. <a href="#/caisse"><b>Ouvrir la caisse ›</b></a>';
       if (w() === 'dette') return 'Il vous doit de l\'argent et il paie avec ce bien : ouvrez sa fiche client, touchez « Le client a payé », puis « Échange ». Juste après, le logiciel demande « Où va ce bien ? » et crée sa fiche tout seul. N\'enregistrez rien ici, pour ne pas le compter deux fois. <a href="#/clients"><b>Ouvrir les clients ›</b></a>';
       if (!go()) return 'Choisissez ce que vous donnez : il sortira tout seul de sa liste, comme vendu.';
       if (g) { t = '<b>' + esc(g.n) + '</b> sort de ' + (g.t === 'revente' ? 'Véhicules à revendre' : 'Patrimoine') + ', vendu ' + F(v) + (s ? ' à ' + esc(s) : '') + '.' + (g.cost > 0 && v ? ' Il vous a coûté ' + F(g.cost) + (v - g.cost === 0 ? '.' : ' : ' + (v > g.cost ? 'bénéfice ' : 'perte ') + F(Math.abs(v - g.cost)) + '.') : ''); }
@@ -71,7 +71,7 @@
       /* L'argent ajouté, pour « Vérifiez avant d'enregistrer ». */
       cash: function () { var r = rest(), m = $('gvM').value; return r > 0 && m && m !== 'credit' ? [{ m: m, a: r }] : []; },
       bad: function () {
-        var g = cur(), r = rest(); if (!w()) return 'Choisissez ce que vous donnez en échange'; if (w() === 'stock') return 'Faites cet échange à la caisse, comme expliqué'; if (w() === 'dette') return 'Faites cet échange sur la fiche du client, comme expliqué';
+        var g = cur(), r = rest(); if (!w()) return 'Choisissez ce que vous donnez en échange'; if (w() === 'stock') return 'Faites cet échange au comptoir, comme expliqué'; if (w() === 'dette') return 'Faites cet échange sur la fiche du client, comme expliqué';
         if (w() === 'x' && $('gvN').value.trim().length < 2) return 'Écrivez ce que vous donnez'; if (!val()) return 'Écrivez la valeur de ce que vous donnez'; if (g && g.miss) return g.no + ' a ' + g.miss + ' pièce(s) sans prix d\'achat : remplissez-les d\'abord';
         if (r < 0 && !g) return 'La valeur ne peut pas dépasser le prix d\'achat'; if (r < 0 && !(o.seller().name || '').trim()) return 'Il vous doit encore ' + F(-r) + ' : écrivez le nom du vendeur'; if (r > 0 && !$('gvM').value) return 'Dites comment vous payez les ' + F(r) + ' de différence';
         return '';

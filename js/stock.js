@@ -488,7 +488,7 @@
           return;
         }
         if (staff.length) { box.innerHTML = '<div class="note warn">Le stock est vide, mais ces employés travaillent encore ici : <b>' + esc(staff.join(', ')) + '</b>. Changez leur lieu de travail dans Équipe, puis fermez.</div>'; return; }
-        box.innerHTML = '<div class="note">Le lieu est vide. Une fois fermé, il n\'est plus proposé (caisse, achats, transferts). L\'historique reste. Vous pourrez le rouvrir.</div><button class="btn full" id="csOk">Fermer le lieu</button>';
+        box.innerHTML = '<div class="note">Le lieu est vide. Une fois fermé, il n\'est plus proposé (comptoir, achats, transferts). L\'historique reste. Vous pourrez le rouvrir.</div><button class="btn full" id="csOk">Fermer le lieu</button>';
         el.querySelector('#csOk').onclick = function () {
           var b = this; b.disabled = true;
           var N = siteList().map(function (x) { return x.name === name ? Object.assign({}, x, { closed: true, closedAt: Date.now(), closedBy: a.S.email }) : x; });

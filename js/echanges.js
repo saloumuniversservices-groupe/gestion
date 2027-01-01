@@ -212,7 +212,7 @@
   }
   function invoiceSheet() {
     var a = A();
-    a.sheet('<h2>Demander une facture</h2><div class="note small">Vous êtes tombés d\'accord avec un client. Mandiaye MBOW fait la facture dans la caisse.</div>' + clientFields() +
+    a.sheet('<h2>Demander une facture</h2><div class="note small">Vous êtes tombés d\'accord avec un client. Mandiaye MBOW fait la facture au comptoir.</div>' + clientFields() +
       '<label class="field"><span>Ce que le client prend *</span><textarea class="input" id="eT" rows="3" maxlength="600" placeholder="ex. 2 amortisseurs avant X5 E70 + pose"></textarea></label>' +
       '<label class="field"><span>Prix convenu (F, facultatif)</span><input class="input" id="eA" type="number" inputmode="numeric"></label>' +
       '<div class="field"><span>Société qui facture</span><div class="seg" id="eCo"><button type="button" data-co="SA" class="on">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div>' +
@@ -285,7 +285,7 @@
     C.debts().then(function (D) {
       var k = x.clientKey || (x.client && x.client.phone ? C.keyOf(x.client.phone) : ''), open = D.sales.filter(function (s) { return s.status !== 'annulee' && s.left > 0 && (x.saleId ? s.id === x.saleId : (k && (s.clientKey === k || C.keyOf((s.client || {}).phone) === k))); });
       if (!open.length) {
-        a.sheet('<h2>Aucune facture à crédit trouvée</h2><div class="note">Ce client n\'a pas de facture à payer dans le logiciel' + (k ? '' : ' (pas de téléphone pour le retrouver)') + '. Si l\'argent correspond à une nouvelle vente, faites la vente dans la caisse. Sinon, notez simplement que c\'est vu.</div><button class="btn full" id="cfOk">C\'est vu, confirmé</button>', function (el, close) {
+        a.sheet('<h2>Aucune facture à crédit trouvée</h2><div class="note">Ce client n\'a pas de facture à payer dans le logiciel' + (k ? '' : ' (pas de téléphone pour le retrouver)') + '. Si l\'argent correspond à une nouvelle vente, faites la vente au comptoir. Sinon, notez simplement que c\'est vu.</div><button class="btn full" id="cfOk">C\'est vu, confirmé</button>', function (el, close) {
           el.querySelector('#cfOk').onclick = function () { this.disabled = true; setStatus(x, 'confirme', { note: 'sans facture' }).then(function () { told(x, x.amount, x.pay); return post({ k: 'msg', t: x.id, text: 'Vu et confirmé (aucune facture à crédit pour ce client).' }); }).then(close).catch(function () { a.toast('Refusé'); }); };
         });
         return;

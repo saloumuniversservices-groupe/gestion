@@ -122,7 +122,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '1073'; window.SU_V = APP_V;
+  var APP_V = '1074'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -761,7 +761,7 @@
     });
   }
 
-  var TITLES = { wifi: 'Tickets Wi-Fi', prive: 'Mon espace privé',agro: 'Saloum Agro', vin: 'Pièce par le VIN', frey: 'Catalogue FREY', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', chargements: 'Chargements', cultures: 'Suivi des cultures', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', services: 'Services', parking: 'Parking', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { wifi: 'Tickets Wi-Fi', prive: 'Mon espace privé',agro: 'Saloum Agro', vin: 'Pièce par le VIN', frey: 'Catalogue FREY', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', chargements: 'Chargements', cultures: 'Suivi des cultures', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Comptoir et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', services: 'Services', parking: 'Parking', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
@@ -935,13 +935,13 @@
       '<div class="content"><header class="topbar">' +
       '<button class="icon-btn mob" id="mOpen" aria-label="Ouvrir le menu">' + I.menu + '</button>' +
       '<button type="button" class="icon-btn tb-fold" id="tbFold" title="Plier ou déplier le menu" aria-label="Plier ou déplier le menu">' + TB.fold + '</button>' +
-      '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>Saloum Univers Services Groupe</b></span>' +
+      '<span class="m-brand"><img src="img/logo-su-blanc.png" alt="Logo SU"><b>Saloum Univers Services Groupe</b></span>' +
       ((location.hash.replace(/^#\/?/, '') || 'accueil') !== 'accueil' ? '<button type="button" class="go-back" id="goBack" aria-label="Retour à la page d\'avant"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Retour</span></button>' : '') +
       '<div class="crumb">' + crumb + '</div>' +
       (window.SU_FIND ? window.SU_FIND.html() : '') + /* recherche de tout le logiciel, avec son filtre (js/recherche.js) */
       '<div class="top-right">' +
       (window.SU_PUSH ? window.SU_PUSH.tbHtml() : '') +
-      (roleIn(MENU_ROLES.caisse) ? '<a class="tb-pos" href="#/caisse" title="Ouvrir la caisse pour vendre">' + TB.calc + '<span>Caisse</span></a>' : '') +
+      (roleIn(MENU_ROLES.caisse) ? '<a class="tb-pos" href="#/caisse" title="Ouvrir le comptoir pour vendre">' + TB.calc + '<span>Comptoir</span></a>' : '') +
       '<button type="button" class="icon-btn tb-x" id="tbInst" title="Installer l\'application" aria-label="Installer l\'application">' + TB.down + '</button>' +
       (roleIn(['comptable']) ? '<button type="button" class="icon-btn tb-x" id="tbSum" title="Résumé du jour" aria-label="Résumé du jour">' + TB.pie + '</button>' : '') +
       '<button type="button" class="icon-btn tb-x" id="tbTheme" title="Mode sombre" aria-label="Mode sombre">' + TB.bulb + '</button>' +
@@ -1851,7 +1851,7 @@
     });
   }
   /* Chef d'entreprise : c'est le gérant qui coche ce qu'il peut voir et faire. */
-  var PERMS = [['chiffres', 'Chiffres de l\'entreprise', 'Tableau de bord, bénéfice, journal, créances, achats, dépenses, comptabilité'], ['vendeur', 'Caisse et ventes', 'Faire des ventes et voir les ventes'],
+  var PERMS = [['chiffres', 'Chiffres de l\'entreprise', 'Tableau de bord, bénéfice, journal, créances, achats, dépenses, comptabilité'], ['vendeur', 'Comptoir et ventes', 'Faire des ventes et voir les ventes'],
     ['atelier', 'Atelier', 'Réparations, rendez-vous, confier une voiture à un ouvrier'], ['magasinier', 'Stock', 'Entrées et sorties de stock'], ['agro', 'Boutique Agro', 'Ventes et commandes Agro'],
     ['factures', 'Modifier les factures', 'Changer le client, les articles, les prix, la date, la société et les paiements d\'une facture (ancienne ou nouvelle)'],
     ['patron', 'Tout, comme le gérant', 'Tout voir et tout modifier (prix, produits, annulations), sauf l\'équipe et les paramètres'],
