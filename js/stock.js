@@ -113,12 +113,20 @@
     b.commit().then(function () { a.toast(L.length === 1 ? '« ' + L[0].name + ' » a maintenant un prix : elle est sur la boutique' : L.length + ' pièces ont maintenant un prix : elles sont sur la boutique'); if (a.log) a.log('stock', 'Sur la boutique toute seule (prix mis) : ' + L.slice(0, 5).map(function (p) { return p.name; }).join(', ') + (L.length > 5 ? '… (' + L.length + ' pièces)' : '')); },
       function () { L.forEach(function (p) { delete AVD[p.id]; }); });
   }
+  /* v1064 : du 26/12/2026 au 01/01/2027, un nouveau produit recevait « on » comme « Aussi appelée » (la case cachée « C'est notre production » lue comme un nom). Jamais montré, et retiré de la fiche par l'appareil du gérant ; rien d'autre n'est touché. */
+  var ONF = {};
+  function onFix(list) {
+    var a = A(), L = (list || []).filter(function (p) { if (!p || p.nameOwn !== 'on') return false; p.nameOwn = ''; p.aka = (p.aka || []).filter(function (x) { return x !== 'on'; }); return true; });
+    if (!L.length || !a || !a.S || !a.S.owner || a.S.ro) return; L = L.filter(function (p) { return p.id && !ONF[p.id]; }).slice(0, 200); if (!L.length) return;
+    var b = a.db.batch(), now = Date.now(); L.forEach(function (p) { ONF[p.id] = 1; b.update(a.db.collection('products').doc(p.id), { nameOwn: '', aka: p.aka, updatedAt: now, updatedBy: a.S.tag || '' }); });
+    b.commit().then(function () { if (a.log) a.log('stock', 'Le mot « on » retiré de « Aussi appelée » sur ' + L.length + ' fiche' + (L.length > 1 ? 's' : '') + ' : ' + L.slice(0, 5).map(function (p) { return p.name; }).join(', ')); }, function () { L.forEach(function (p) { delete ONF[p.id]; }); });
+  }
   function watchProducts(cb) {
     var a = A();
     a.sub(SU_DATA.products.onSnapshot(function (q) {
       var l = [], raw = []; q.forEach(function (d) { var p = d.data(); p.id = d.id; raw.push(p); if (p.hasVariants || p.mergedInto) return; /* fiche fusionnée dans une autre : cachée, rien n'est effacé */ /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
       l.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
-      cache.products = l; cache.raw = raw; autoVis(l); cb(l);
+      cache.products = l; cache.raw = raw; onFix(raw); autoVis(l); cb(l);
     }, function () { cb(null); }));
     if (canCost()) a.sub(SU_DATA.priv.onSnapshot(function (q) {
       cache.priv = {}; q.forEach(function (d) { cache.priv[d.id] = d.data(); }); cb(cache.products);
@@ -700,7 +708,7 @@
               /* v1021 : le nom d'origine écrit à la main prend la place du nom ; le nom d'avant passe dans « Aussi appelée » (nameOwn) ; pas si le nom vient d'être changé à la main */
               var sw = !isNew && name === String(p.name || '').trim() ? origSwap(p, bf) : null;
               if (sw) { d.name = sw.name; d.nameOwn = sw.nameOwn; d.nameChk = p.nameChk || Date.now(); d.nameSwapAt = Date.now(); var ak2 = (d.aka || p.aka || []).slice(); if (ak2.map(norm).indexOf(norm(sw.nameOwn)) < 0) ak2.push(sw.nameOwn); d.aka = ak2.slice(-30); } } } }
-          if ($('eOwn')) { var ow2 = $('eOwn').value.trim().replace(/\s+/g, ' ').slice(0, 120); if (ow2 !== String(p.nameOwn || '')) { d.nameOwn = ow2; if (ow2) { var ak3 = (d.aka || p.aka || []).slice(); if (ak3.map(norm).indexOf(norm(ow2)) < 0) ak3.push(ow2); d.aka = ak3.slice(-30); } } }
+          if ($('eOwn') && $('eOwn').type !== 'checkbox') { var ow2 = $('eOwn').value.trim().replace(/\s+/g, ' ').slice(0, 120); if (ow2 !== String(p.nameOwn || '')) { d.nameOwn = ow2; if (ow2) { var ak3 = (d.aka || p.aka || []).slice(); if (ak3.map(norm).indexOf(norm(ow2)) < 0) ak3.push(ow2); d.aka = ak3.slice(-30); } } }
           if (d.cat === 'bmw') { if ($('eRefF')) d.refFrey = $('eRefF').value.trim().slice(0, 40); d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           /* Pas de référence : le numéro d'origine écrit dans le nom, sinon une référence à nous (SA- pièces, AG- agro). */
           if (!d.ref) { var nr = refFromName(name); if (!nr || (cache.products || []).some(function (x) { return x.id !== p.id && x.ref === nr; })) nr = nextRef(SU_IS_AGRO(d.cat) || ow); d.ref = nr; $('eRef').value = nr; }
