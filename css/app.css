@@ -3380,3 +3380,22 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
   .hr-k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
   .db-tiles.t7>.db-rw:last-child{grid-column:1/-1}
 }
+/* Le nombre d'alertes reste lisible à côté de « 274 nouvelles » ; la carte du bénéfice garde sa forme pendant le calcul (v1066). */
+@media (min-width:1100px){.db-top .db-al2>.db-alb:first-child{flex-grow:1.5}}
+@media (min-width:1450px){.content:has(.db-top) .db-top .db-alw{width:400px}}
+@media (min-width:1241px){.hr-c:empty{display:flex;border-color:transparent}}
+/* Écran d'ordinateur moyen : la période, l'entrepôt et « Actualiser » tiennent sur une ligne, sans se toucher ; le logo de la bande attend un écran plus large. */
+@media (min-width:1200px){.content:has(.db-top) .db-top .su-ong.su-ong-db{grid-area:p}}
+@media (min-width:1200px) and (max-width:1399px){
+  .content:has(.db-top) .db-top>div:not(.db-alw){grid-template-columns:auto auto auto minmax(0,1fr);grid-template-areas:"h h h h" "s s s s" "p w u ."}
+  .content:has(.db-top) .db-top>div:not(.db-alw)::after{display:none}
+  .content:has(.db-top) .db-top .su-ong.su-ong-db>.su-li{max-width:228px;font-size:14.5px;padding-left:12px!important}
+  .content:has(.db-top) .db-top .db-wh{width:154px!important;font-size:13.5px}
+}
+@media (min-width:1200px) and (max-width:1279px){
+  .content:has(.db-top) .db-top .db-alw{width:276px}
+  .content:has(.db-top) .db-top .db-al2 .db-alb-n{top:4px;right:6px;font-size:11px;padding:1px 7px}
+  .content:has(.db-top) .db-top .db-al2 .db-alb:has(.db-alb-n:not([hidden])) .db-alb-t{margin-top:20px}
+  .content:has(.db-top) .db-top .db-al2 #dbAlS{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:379px){.db-top .db-al2 .db-alb-n{top:4px}.db-top .db-al2 .db-alb:has(.db-alb-n:not([hidden])) .db-alb-t{margin-top:18px}}

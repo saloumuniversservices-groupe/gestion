@@ -580,7 +580,7 @@
       el.querySelector('#dbAlN').textContent = a.fmt(all.length);
       var top = all[0], tw = top ? when(top.t) : '';
       el.querySelector('#dbAlS').textContent = top ? TK[top.k][1] + ' : ' + top.title + (tw ? ' · ' + tw : '') : 'Tout est à jour';
-      var pill = el.querySelector('#dbAlNew'); if (pill) { pill.hidden = !nw; pill.textContent = a.fmt(nw) + (nw > 1 ? ' nouvelles' : ' nouvelle'); }
+      var pill = el.querySelector('#dbAlNew'); if (pill) { pill.hidden = !nw; pill.textContent = (nw === all.length ? '' : a.fmt(nw) + ' ') + (nw > 1 ? 'nouvelles' : 'nouvelle'); } /* toutes nouvelles : le nombre est déjà écrit à côté, la pastille le cachait (v1066) */
       b.classList.toggle('calm', !all.length);
       el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { if (x.dataset.stockf) window.SU_STOCK_F = x.dataset.stockf; open(false); if (x.dataset.fix) { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
     };
