@@ -3253,7 +3253,7 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 .ep .ep-t.wide{grid-column:1/-1}
 /* Rappels vocaux (v1058, js/rappels.js) */
 .rp-e{display:flex;flex-direction:column;gap:2px;margin:12px 0 10px;padding:12px 14px;border-radius:14px;background:#fdf1f0;border:1px solid #efbdb9}.rp-e b{font-size:18px;color:#a8261d}.rp-e.on{background:#e7f1e1;border-color:#bfd3b6}.rp-e.on b{color:#1d5c16}
-.rp-f{margin:8px 2px 14px;line-height:1.45}#rpS{margin-top:10px}#rpB .field{margin:14px 0 12px}.rp-h{margin-top:16px}#rpB .ep-m .btn{margin-top:6px}
+.rp-f{margin:8px 2px 14px;line-height:1.45}#rpS{margin-top:10px}#rpB .field{margin:14px 0 4px}.rp-n{margin:0 2px 12px}.rp-v{display:flex;flex-wrap:wrap;gap:8px}.rp-v .btn{flex:1 1 auto;min-width:max-content}.rp-h{margin-top:16px}#rpB .ep-m .btn{margin-top:6px}
 @media (max-width:380px){.ep-cash button{padding-left:9px;padding-right:5px}.ep-cash small{font-size:13px}.ep-cash b{font-size:15px;letter-spacing:-.3px}.ep .ep-t:not(.main){padding:9px;gap:8px}.ep-t:not(.main) i{width:30px;height:30px}.ep-t:not(.main) i svg{width:17px;height:17px}}
 @media (min-width:900px){
   .ep-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.ep-cash{border-top:0;border-left:1px solid var(--trait);grid-template-columns:repeat(3,1fr)}.ep-cash button{padding:16px}.ep-cash b{font-size:19px}

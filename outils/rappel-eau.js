@@ -1,7 +1,9 @@
 /* Rappels vocaux automatiques des clients de l'eau qui n'ont pas payé (Cheikh, 01/01/2027 : « il faut un rappel automatique pour tous les clients qui n'ont pas payé, chaque 3 jours, en vocal », v1058).
    Envoyé avec le relais (comme photo-recu.js) ; outils/saloum-envoi.js lui donne ses outils (E) : rien ici ne lit ni n'envoie tout seul, donc tout s'essaie sans rien envoyer (outils/essai-rappel.js).
    La règle :
-   1) un client reçoit un rappel quand la date limite d'un reçu est passée et qu'il reste quelque chose à payer dessus : le lendemain, puis tous les 3 jours ; payé, tout s'arrête tout seul ;
+   1) un client à qui il reste quelque chose à payer sur un reçu reçoit un rappel le 3e jour après le jour du relevé, puis tous les 3 jours ; payé, tout s'arrête tout seul. La date limite ne compte pas pour
+      le départ (Cheikh, 01/01/2027 : « c'est à partir du troisième jour qui suit le jour du relevé », v1059 ; la v1058 attendait le lendemain de la date limite) : elle change seulement la phrase du vocal,
+      « essayez de payer avant la date limite », puis « la date limite est passée » ;
    2) jamais : un client sans numéro, un client qui a payé quelque chose depuis moins de 3 jours, un client qui dit avoir déjà payé (7 jours, le temps de vérifier), un client que Cheikh a mis
       de côté, un des 4 responsables ; compte impossible à lire = aucun rappel ;
    3) « un client ne doit jamais recevoir plus de 3 vocaux » (Cheikh, 10/12/2026) : 3 rappels par reçu, puis Cheikh est prévenu ; il peut choisir 5, ou jusqu'au paiement ;
@@ -9,10 +11,12 @@
       accepté par Meta, « rappel_eau », avec deux touches : « Écouter le message » (le vocal part tout de suite, sans l'assistant) et « J'ai déjà payé » (Cheikh est prévenu, les rappels attendent).
       S'il a écrit depuis moins de 24 heures, le vocal part directement ;
    5) à l'arrêt tant que Cheikh ne l'a pas mis en marche : il écoute le vocal d'abord.
-   Suivi : R2 ai/eau-rappels.json { on, max, jour, st (modèle), c: { <robinet>: { cle, n, last, stop, fin } }, hold: { <numéro>: jusqu'à } }. */
+   Suivi : R2 ai/eau-rappels.json { on, max, jour, tm (nom du modèle), st (son état), ex (exemple déjà envoyé à Cheikh : numéro du vocal), c: { <robinet>: { cle, n, last, stop, fin } }, hold: { <numéro>: jusqu'à } }. */
 const K = 'ai/eau-rappels.json', J = 864e5, PAS = 3;
-export const MODELE = 'rappel_eau', ECOUTE = 'Écouter le message', DEJA = 'J\'ai déjà payé';
-export const MODELE_TXT = 'Bonjour {{1}},\nService de l\'eau : il vous reste {{2}} à payer. La date limite était le {{3}}.\nTouchez « ' + ECOUTE + ' » pour entendre le message en wolof.\nPour payer ou pour toute question : {{4}}.\nMerci.';
+/* Le texte du modèle ou du vocal change : un nouveau nom (MODELE), un nouveau numéro (VOCAL) ; le modèle est redemandé à WhatsApp et Cheikh réécoute l'exemple. */
+const VOCAL = 2;
+export const MODELE = 'rappel_eau_releve', ECOUTE = 'Écouter le message', DEJA = 'J\'ai déjà payé';
+export const MODELE_TXT = 'Bonjour {{1}},\nService de l\'eau : il vous reste {{2}} à payer. Date limite de paiement : {{3}}.\nTouchez « ' + ECOUTE + ' » pour entendre le message en wolof.\nPour payer ou pour toute question : {{4}}.\nMerci.';
 /* Les 4 responsables (mêmes numéros que SU_CHIEFS) : jamais un rappel de créance (règle du 20/12/2026). */
 const CHEFS = ['779483690', '777281699', '775374030', '775929199'];
 const d9 = x => String(x || '').replace(/\D/g, '').slice(-9);
@@ -35,29 +39,29 @@ export function nombreWo(n) {
   return L.join(' ak ');
 }
 export const argentWo = f => { f = Math.round(+f || 0); return f % 5 ? f + ' francs' : nombreWo(f / 5); };
-/* Ce que dit le vocal. Le même texte pour chaque rappel : Cheikh l'a écouté avant de le mettre en marche. */
-export const texteWo = (nom, f) => 'Salaamaalekum ' + nom + '. Maa ngi lay nuyu ci turu Cheikh Mbow, ci sarwiisu ndox mi. Dama lay fàttali ne, am na lu des ci li nga wara fey ci ndox mi. Xaalis bi des mooy ' + argentWo(f) +
-  '. Bésu fey bi weesu na. Bu la neexee, jéemal ko fey ci lu gaaw. Bu fekkee ne fey nga ba noppi, wax nu ko fii. Jërëjëf.';
-export const texteFr = (nom, f) => 'Salam ' + nom + '. Je vous salue au nom de Cheikh Mbow, pour le service de l\'eau. Je vous rappelle qu\'il vous reste quelque chose à payer pour l\'eau. L\'argent qui reste est de ' + argent(f) +
-  '. Le jour du paiement est passé. S\'il vous plaît, essayez de payer vite. Si vous avez déjà payé, dites-le-nous ici. Merci.';
+/* Ce que dit le vocal. tard = la date limite est passée. Cheikh a écouté les deux avant de mettre en marche. */
+export const texteWo = (nom, f, tard) => 'Salaamaalekum ' + nom + '. Maa ngi lay nuyu ci turu Cheikh Mbow, ci sarwiisu ndox mi. Dama lay fàttali ne, am na lu des ci li nga wara fey ci ndox mi. Xaalis bi des mooy ' + argentWo(f) +
+  (tard ? '. Bésu fey bi weesu na. Bu la neexee, jéemal ko fey ci lu gaaw.' : '. Bu la neexee, jéemal ko fey balaa bésu fey bi weesu.') + ' Bu fekkee ne fey nga ba noppi, wax nu ko fii. Jërëjëf.';
+export const texteFr = (nom, f, tard) => 'Salam ' + nom + '. Je vous salue au nom de Cheikh Mbow, pour le service de l\'eau. Je vous rappelle qu\'il vous reste quelque chose à payer pour l\'eau. L\'argent qui reste est de ' + argent(f) +
+  (tard ? '. La date limite est passée. S\'il vous plaît, essayez de payer vite.' : '. S\'il vous plaît, essayez de payer avant la date limite.') + ' Si vous avez déjà payé, dites-le-nous ici. Merci.';
 const argent = f => String(Math.round(+f || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' F';
 
-export async function lire(env) { const o = await env.MEDIA.get(K); let S = {}; if (o) { try { S = JSON.parse(await o.text()); } catch (e) { throw new Error('suivi des rappels illisible'); } } S.c = S.c || {}; S.hold = S.hold || {}; if (S.max == null) S.max = 3; return S; }
+export async function lire(env) { const o = await env.MEDIA.get(K); let S = {}; if (o) { try { S = JSON.parse(await o.text()); } catch (e) { throw new Error('suivi des rappels illisible'); } } S.c = S.c || {}; S.hold = S.hold || {}; if (S.max == null) S.max = 3; if (S.tm !== MODELE) Object.assign(S, { tm: MODELE, st: '', why: '', tAt: 0, tn: 0 }); return S; }
 const garder = (env, S) => env.MEDIA.put(K, JSON.stringify(S), { httpMetadata: { contentType: 'application/json' } });
 /* Le suivi est relu juste avant chaque changement : une touche du logiciel et le passage automatique ne s'effacent pas. */
 async function change(env, f) { const S = await lire(env); f(S); await garder(env, S); return S; }
 
-/* Un client (robinet) : ce qui est en retard. reste = ce qui reste sur chaque reçu (eauAcctOf du relais, le même calcul que js/prive.js). */
+/* Un client (robinet) : ce qu'on peut rappeler aujourd'hui (du : les reçus dont le relevé a 3 jours), tout ce qui reste, et le jour du premier rappel (deb). reste = ce qui reste sur chaque reçu (eauAcctOf du relais, le même calcul que js/prive.js). */
 function compte(L, r, E, day) {
-  const par = E.reste(L, r), B = L.filter(x => x.k === 'releve' && x.rid === r.id && par[x.id] && par[x.id].rest > 0).map(x => ({ id: x.id, rest: par[x.id].rest, due: x.due || plus(x.d || day, 31) })).sort((a, b) => a.due < b.due ? -1 : 1);
-  const P = B.filter(b => b.due < day), pays = L.filter(x => x.k === 'in' && x.rid === r.id).map(x => x.d || '').sort();
-  return { du: P.reduce((t, b) => t + b.rest, 0), reste: B.reduce((t, b) => t + b.rest, 0), due: P.length ? P[0].due : B.length ? B[0].due : '', cle: P.length ? P[P.length - 1].id : '', dpay: pays[pays.length - 1] || '' };
+  const par = E.reste(L, r), B = L.filter(x => x.k === 'releve' && x.rid === r.id && par[x.id] && par[x.id].rest > 0).map(x => ({ id: x.id, rest: par[x.id].rest, due: x.due || plus(x.d || day, 31), deb: x.d ? plus(x.d, PAS) : x.due ? plus(x.due, 1) : day })).sort((a, b) => a.due < b.due ? -1 : 1);
+  const P = B.filter(b => b.deb <= day), pays = L.filter(x => x.k === 'in' && x.rid === r.id).map(x => x.d || '').sort();
+  return { du: P.reduce((t, b) => t + b.rest, 0), reste: B.reduce((t, b) => t + b.rest, 0), due: P.length ? P[0].due : B.length ? B[0].due : '', deb: B.map(b => b.deb).sort()[0] || '', tard: P.some(b => b.due < day), cle: P.length ? P[P.length - 1].id : '', dpay: pays[pays.length - 1] || '' };
 }
 /* Où en est ce client : { st, next }. go = un rappel part maintenant. */
 export function decide(S, x, now) {
   const day = jour(now), c = S.c[x.rid] || {}, n = x.cle && c.cle === x.cle ? c.n || 0 : 0, R = (st, next) => ({ st, next: next || '', n });
   if (!x.reste) return R('ok'); if (x.chef) return R('chef'); if (!x.tels.length) return R('sans'); if (c.stop) return R('stop');
-  if (!x.du) return R('avant', plus(x.due, 1));
+  if (!x.du) return R('avant', x.deb);
   const h = Math.max(0, ...x.tels.map(t => +S.hold[d9(t[0])] || 0)); if (h > now) return R('dit', jour(h));
   if (S.max && n >= S.max) return R('fini');
   const a = [c.last ? plus(jour(c.last), PAS) : '', x.dpay ? plus(x.dpay, PAS) : ''].sort().pop();
@@ -69,16 +73,16 @@ export function clients(L, E, now) {
 }
 
 /* Le vocal, fait une seule fois pour le même nom et le même montant (crédit de la voix) ; gardé dans le coffre privé, donc il s'écoute aussi dans « Messages des clients ». */
-async function voix(env, E, nom, f) {
-  const txt = texteWo(nom, f); let h = 5381; for (const ch of txt) h = (h * 33 ^ ch.codePointAt(0)) >>> 0;
+async function voix(env, E, nom, f, tard) {
+  const txt = texteWo(nom, f, tard); let h = 5381; for (const ch of txt) h = (h * 33 ^ ch.codePointAt(0)) >>> 0;
   const id = 'out-rap-' + h.toString(36) + '-' + txt.length, k = 'ai/eau-media/' + id, o = await env.MEDIA.get(k); if (o) return { id, buf: new Uint8Array(await o.arrayBuffer()), txt };
   const b = await E.say(txt); if (!b || !(b.byteLength > 1000)) return { id: '', buf: null, txt }; const buf = new Uint8Array(b); await env.MEDIA.put(k, buf, { httpMetadata: { contentType: 'audio/mpeg' } }); return { id, buf, txt };
 }
-export async function exemple(env, E, nom, f) { const v = await voix(env, E, nom || 'Moussa', f || 3500); return v; }
+export const exemple = (env, E, tard) => voix(env, E, 'Moussa', 3500, tard);
 const note = (env, e) => env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [Object.assign({ k: 'out', t: Math.floor(Date.now() / 1000), by: 'rappel' }, e)] }), { httpMetadata: { contentType: 'application/json' } }).catch(() => {});
 /* Le vocal chez un client ; pas de voix possible : le même message, écrit. */
-async function vocal(env, E, to, nom, f) {
-  const v = await voix(env, E, nom, f).catch(() => ({ buf: null, txt: texteWo(nom, f) })); let r = null;
+async function vocal(env, E, to, nom, f, tard) {
+  const v = await voix(env, E, nom, f, tard).catch(() => ({ buf: null, txt: texteWo(nom, f, tard) })); let r = null;
   if (v.buf) { r = await E.son(to, v.buf).catch(e => ({ ok: false, why: String(e && e.message || e) })); if (r.ok) { await note(env, { id: r.id, to, text: '', type: 'audio', media: v.id }); return r; } }
   const t = v.txt + '\n\n' + argent(f); r = await E.txt(to, t); if (r.ok) await note(env, { id: r.id, to, text: t }); return r;
 }
@@ -103,7 +107,7 @@ export async function passage(env, E, now) {
     for (const t of x.tels) {
       const nom = E.nom(t[1]), ici = await E.ici(t[0]).catch(() => false); let r;
       if (!ici && S.st !== 'APPROVED') { why = 'le message attend l\'accord de WhatsApp'; continue; }
-      try { r = ici ? await vocal(env, E, t[0], nom, x.du) : await message(env, E, t[0], nom, x); } catch (e) { r = { ok: false, why: String(e && e.message || e).slice(0, 120) }; }
+      try { r = ici ? await vocal(env, E, t[0], nom, x.du, x.tard) : await message(env, E, t[0], nom, x); } catch (e) { r = { ok: false, why: String(e && e.message || e).slice(0, 120) }; }
       if (r.ok) { ok++; comment = ici ? 'vocal' : 'message avec la touche pour écouter'; } else why = r.why || 'refusé par WhatsApp';
     }
     if (ok) fait.push({ x, n: D.n + 1, comment }); else { rate.push({ x, why }); await change(env, Z => { if (av) Z.c[x.rid] = Object.assign({}, av, { stop: (Z.c[x.rid] || {}).stop }); else delete Z.c[x.rid]; }); }
@@ -113,7 +117,7 @@ export async function passage(env, E, now) {
     const nom = z => '• ' + z.x.name + ' : ' + argent(z.x.du);
     await E.dire((fait.length ? '🔔 Rappels de l\'eau partis aujourd\'hui :\n' + fait.map(z => nom(z) + ' (' + (z.n === 1 ? '1er' : z.n + 'e') + ' rappel, ' + z.comment + ')').join('\n') : '') +
       (rate.length ? (fait.length ? '\n\n' : '') + '⚠️ Pas partis :\n' + rate.map(z => nom(z) + ' (' + z.why + ')').join('\n') : '') +
-      (fini.length ? (fait.length || rate.length ? '\n\n' : '') + '👉 Toujours pas payé après ' + S.max + ' rappels (je n\'en envoie plus pour ce reçu) :\n' + fini.map(x => nom({ x })).join('\n') : '') +
+      (fini.length ? (fait.length || rate.length ? '\n\n' : '') + '👉 Toujours pas payé après ' + S.max + ' rappels (je n\'en envoie plus pour ce reçu) :\n' + fini.map(x => nom({ x }) + (x.tard ? ', date limite passée' : ', à payer avant le ' + E.date(x.due))).join('\n') : '') +
       '\n\nUn client a payé ? Notez son paiement : ses rappels s\'arrêtent tout seuls.').catch(() => {});
   }
   return { fait: fait.length, rate: rate.length, fini: fini.length };
@@ -127,7 +131,7 @@ export async function touche(env, E, e, now) {
   const du = C.reduce((s, x) => s + x.du, 0) || C.reduce((s, x) => s + x.reste, 0);
   if (estEcoute(t)) {
     if (!C.length || !du) { await ecrit((nom ? nom + ', t' : 'T') + 'out est payé, il ne vous reste rien à payer. Jërëjëf !'); return true; }
-    const r = await vocal(env, E, e.from, nom, du); return !!r.ok;
+    const r = await vocal(env, E, e.from, nom, du, C.some(x => x.tard)); return !!r.ok;
   }
   await change(env, S => { S.hold[n] = now + 7 * J; });
   await ecrit('Merci' + (nom ? ' ' + nom : '') + '. Cheikh va vérifier votre paiement ; vous n\'aurez plus de rappel en attendant. Jërëjëf !');
@@ -167,8 +171,13 @@ export async function modele(env, E, now) {
   if ((st === 'REJECTED' && S.st !== 'REJECTED') || (!st && (S.tn || 0) + 1 >= 3)) await E.dire('WhatsApp n\'a pas accepté le message du rappel de l\'eau' + (why && why !== 'NONE' ? ' (' + why + ')' : '') + '. Les rappels partent seulement aux clients qui ont écrit depuis moins de 24 heures.').catch(() => {});
   return st;
 }
-/* Une seule fois : le vocal d'exemple chez Cheikh, pour qu'il l'écoute avant de mettre les rappels en marche (seulement s'il a écrit au 76 260 07 92 depuis moins de 24 heures). */
+/* Les deux vocaux (avant et après la date limite) chez Cheikh, pour qu'il les écoute. */
+export async function exemples(env, E) { let ok = 0; for (const tard of [false, true]) { const v = await exemple(env, E, tard); if (v.buf && (await E.son(E.cheikh, v.buf)).ok) ok++; } return ok === 2; }
+export const exemplesFr = () => 'Le premier, avant la date limite : « ' + texteFr('Moussa', 3500) + ' »\n\nLe deuxième, quand la date limite est passée, dit : « La date limite est passée. S\'il vous plaît, essayez de payer vite. »';
+/* Une seule fois par texte du vocal : les exemples chez Cheikh (seulement s'il a écrit au 76 260 07 92 depuis moins de 24 heures). */
 export async function presente(env, E) {
-  const S = await lire(env); if (S.ex || S.on || !(await E.iciCheikh())) return false; const v = await exemple(env, E); if (!v.buf) return false; await change(env, Z => { Z.ex = Date.now(); });
-  await E.son(E.cheikh, v.buf); await E.txt(E.cheikh, '🔔 Voici le rappel vocal pour les clients de l\'eau qui n\'ont pas payé (exemple : Moussa, 3 500 F).\n\nEn français : « ' + texteFr('Moussa', 3500) + ' »\n\nIl n\'est pas encore en marche : aucun client ne l\'a reçu. S\'il est bon, écrivez-moi « mets les rappels en marche », ou touchez « Mettre en marche » dans Mon espace privé › Rappels vocaux.'); return true;
+  const S = await lire(env); if (S.ex === VOCAL || !(await E.iciCheikh())) return false;
+  for (const tard of [false, true]) if (!(await exemple(env, E, tard).catch(() => ({}))).buf) return false; /* la voix ne répond pas : plus tard */
+  await change(env, Z => { Z.ex = VOCAL; }); if (!(await exemples(env, E).catch(() => false))) return false; /* noté avant : jamais deux fois */
+  await E.txt(E.cheikh, '🔔 Voici les rappels vocaux pour les clients de l\'eau qui n\'ont pas payé (exemple : Moussa, 3 500 F).\n\n' + exemplesFr() + '\n\nIls partent 3 jours après le relevé, puis tous les 3 jours.\n\n' + (S.on ? 'Les rappels sont en marche. Pour les arrêter : « arrête les rappels ».' : 'Ils ne sont pas encore en marche : aucun client ne les a reçus. S\'ils sont bons, écrivez-moi « mets les rappels en marche », ou touchez « Mettre en marche » dans Mon espace privé › Rappels vocaux.')); return true;
 }
