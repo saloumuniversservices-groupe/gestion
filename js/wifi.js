@@ -18,7 +18,7 @@
   function can() { try { var o = JSON.parse(localStorage.getItem(KEY()) || 'null'); return !!(o && o.ok); } catch (e) { return false; } }
   /* Gardés tant que le logiciel reste ouvert (v828) : la dernière réponse du relais (MEM : un écran du Wi-Fi rouvert se dessine tout de suite, sans « Chargement… »),
      le changement d'écran en cours (NAV) et la page Wi-Fi vivante (LIVE : une ancienne page ne redessine plus rien). */
-  var MEM = null, NAV = { at: 0, up: 0 }, LIVE = 0;
+  var MEM = null, NAV = { at: 0, up: 0 }, LIVE = 0, PING = null; /* PING : relire la page vivante, quand une fenêtre ouverte avant qu'elle se redessine vient de changer quelque chose (v1071) */
   function check() {
     try { var o = JSON.parse(localStorage.getItem(KEY()) || 'null'); if (o && Date.now() - o.at < (o.ok ? 432e5 : 12e4)) return; } catch (e) {}
     if (!window.firebase || !firebase.auth().currentUser || !window.SU_CLIENTS) return;
@@ -333,7 +333,7 @@
               /* Le nouveau nom partout, tout de suite (le relais le rend ensuite avec les données du routeur). */
               I.q.forEach(function (t) { if (t.id === r.id) { t.client = r.client; t.tel = r.tel; } });
               d.users.forEach(function (u) { if (u.n === r.u) { u.c = nameIn(u.c, r.client); d.com[u.n] = u.c; } });
-              lastSig = ''; a.toast('Ticket ' + r.u + ' donné à ' + r.client); close(); if (done) done(r); render(); if ($('wnQ')) (scr === 'tickets' ? tickets : clients)();
+              lastSig = ''; a.toast('Ticket ' + r.u + ' donné à ' + r.client); close(); if (done) done(r); render(); if (me === LIVE && $('wnQ')) (scr === 'tickets' ? tickets : clients)();
             }).catch(function (e) { ok.disabled = false; a.toast((e && e.error) || 'Impossible, réessayez'); });
           };
         });
@@ -367,11 +367,11 @@
             putV(r); var q1 = I.q.filter(function (t) { return t.id === r.id; })[0], p = ((I.st && I.st.profiles) || []).filter(function (x) { return x.name === r.prof; })[0];
             if (q1) { q1.prof = r.prof; q1.price = r.price; if (p) q1.validity = p.validity; if (r.mode !== 'Crédit') q1.mode = r.mode; if (r.split) q1.split = r.split; else delete q1.split; }
             if (d.up[r.u]) { d.up[r.u] = { p: r.prof, s: 'waiting', e: 'not-yet-running' }; d.prof[r.u] = r.prof; } d.users.forEach(function (u) { if (u.n === r.u) { u.c = prixIn(u.c, r.price); d.com[u.n] = u.c; } });
-            lastSig = ''; a.toast('Ticket ' + r.u + ' : ' + planLabel(r.prof) + (r.price ? ', ' + F0(r.price) : '')); if (document.body.contains(sh)) close(); if (done) done(r); render(); if ($('wnQ')) (scr === 'tickets' ? tickets : clients)(); };
+            lastSig = ''; a.toast('Ticket ' + r.u + ' : ' + planLabel(r.prof) + (r.price ? ', ' + F0(r.price) : '')); if (document.body.contains(sh)) close(); if (done) done(r); render(); if (me === LIVE && $('wnQ')) (scr === 'tickets' ? tickets : clients)(); };
           var non = function (t) { ok.disabled = false; ok.textContent = 'Changer le forfait'; up(); g('cpI').innerHTML = '<div class="wfv-w">' + esc(t) + '</div>'; };
           /* Le routeur vient chercher la demande toutes les 30 secondes. La fenêtre peut être fermée : le changement continue. */
           var wait = function (id) { var t0 = Date.now(); I.fx.push({ id: id, rid: v.id, st: 'attente' }); ok.disabled = true; ok.textContent = 'Le routeur change le forfait…'; g('cpI').innerHTML = '<b>Environ 30 secondes.</b><div>Ne donnez pas encore le ticket. Vous pouvez fermer : le changement continue.</div>';
-            var tk = setInterval(function () { if (me !== LIVE) { clearInterval(tk); return; }
+            var tk = setInterval(function () { if (Date.now() - t0 > 6e5) { clearInterval(tk); tk = 0; return; } /* la page derrière peut se redessiner pendant l'attente : la fenêtre continue (v1071, vrai essai du 01/01/2027) */
               call('/wf/info').then(function (j) { var f = (j && j.fx || []).filter(function (x) { return x.id === id; })[0]; if (!f || tk === 0) return;
                 if (f.st === 'attente') { if (Date.now() - t0 > 18e4) { clearInterval(tk); tk = 0; if (document.body.contains(sh)) { ok.textContent = 'En attente du routeur'; g('cpI').innerHTML = '<b>Le routeur n\'a pas encore répondu.</b><div>Le forfait changera dès qu\'il reviendra. Ne donnez pas encore le ticket.</div>'; } } return; }
                 clearInterval(tk); tk = 0; I.fx = I.fx.filter(function (x) { return x.id !== id; });
@@ -903,7 +903,7 @@
     };
 
     var render = function () {
-      if (me !== LIVE || !$('wnB')) { clearInterval(timer); return; }
+      if (me !== LIVE || !$('wnB')) { clearInterval(timer); if (me !== LIVE && $('wnB') && PING) PING(); return; }
       var due = (d.unpaid || []).filter(function (c) { return String(c.dueDate || '').slice(0, 10) && String(c.dueDate).slice(0, 10) <= dk(); }).length;
       var tl = $('wnTl'); if (tl) { tl.innerHTML = '<button type="button" class="wfn-ib" id="wnRf" aria-label="Actualiser">' + SV('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7') + '</button><button type="button" class="wfn-ib" id="wnBl" aria-label="Créances à payer">' + SV('M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0') + (due ? '<em>' + due + '</em>' : '') + '</button>'; $('wnRf').onclick = function () { a.toast('Actualisation…'); load(); }; $('wnBl').onclick = function () { if (due) finance('debt'); else a.toast('Aucun crédit à payer aujourd\'hui'); }; }
       var tb = $('wnTb'); if (tb) { tb.innerHTML = I.boss ? (scr === 'console' ? '<button type="button" class="wfn-chip2" id="wnAid">Console grise ?</button>' : '') + '<button type="button" class="wfn-chip2' + (scr === 'console' ? ' on' : '') + '" id="wnCon">' + (scr === 'console' ? 'Vue simple' : 'Console complète') + '</button>' : (I.me ? '<small>Vendeur</small>' : ''); var cb = $('wnCon'); if (cb) cb.onclick = function () { var c = scr !== 'console'; try { localStorage.setItem('su_wf_vue2', c ? 'console' : 'simple'); } catch (e) {} go(c ? 'console' : 'home'); };
@@ -934,7 +934,7 @@
       if (j.boss && !arg && !conDone) { conDone = 1; var pv = ''; try { pv = localStorage.getItem('su_wf_vue2') || ''; } catch (e) {} if (pv === 'console' && scr === 'home') { go('console'); return; } }
       /* La page ne bouge pas toute seule (demande du propriétaire, 12/12/2026 : « la page se déplace sans que je la touche ») : on ne redessine
          que si quelque chose a vraiment changé, et la hauteur où l'on se trouve est remise exactement après. */
-      var st0 = j.st || {}, sig = JSON.stringify([(st0.active || []).map(function (x) { return x.u; }), st0.profiles, st0.users, I.q.map(function (x) { return x.id + x.st; }), I.ventes.length, I.ventes.filter(function (x) { return x.wok; }).length, I.ventes.filter(function (x) { return x.wno; }).length, I.ventes.reduce(function (t, x) { return t + (x.chg || []).length + (x.fch || []).length; }, 0), I.rv >= 2, I.fx.map(function (x) { return x.id + x.st; }), j.data && j.data.at, I.sellers, I.rates, I.names, I.vers.map(function (x) { return x.id + x.st; })]);
+      var st0 = j.st || {}, sig = JSON.stringify([(st0.active || []).map(function (x) { return x.u; }), st0.profiles, st0.users, I.q.map(function (x) { return x.id + x.st; }), I.ventes.length, I.ventes.filter(function (x) { return x.wok; }).length, I.ventes.filter(function (x) { return x.wno; }).length, I.ventes.reduce(function (t, x) { return t + (x.chg || []).length + (x.fch || []).length + (x.was || []).length; }, 0), I.rv >= 2, I.fx.map(function (x) { return x.id + x.st; }), j.data && j.data.at, I.sellers, I.rates, I.names, I.vers.map(function (x) { return x.id + x.st; })]);
       if (sig === lastSig && $('wnB') && $('wnB').firstChild) return; lastSig = sig;
       /* Au premier dessin d'un écran (first), rien à remettre : c'est route() qui place la page (en haut, ou là où on l'avait laissée au Retour). */
       var keep = [], el = first ? null : $('wnB'); while (el) { if (el.scrollTop) keep.push([el, el.scrollTop]); el = el.parentElement; } var wy = first ? 0 : window.scrollY;
@@ -945,6 +945,6 @@
     /* Un écran du Wi-Fi rouvert (changement d'écran, Retour) se dessine tout de suite avec la dernière réponse du relais (15 minutes au plus), puis se met à jour. */
     var warm = false; if (MEM && MEM.k === KEY() && Date.now() - MEM.at < 15 * 6e4) { try { use(MEM.j, true); warm = true; } catch (e) { warm = false; } }
     if (!warm) render();
-    load(); timer = setInterval(function () { if (me !== LIVE || !$('wnB')) { clearInterval(timer); return; } load(); }, 30000);
+    PING = load; load(); timer = setInterval(function () { if (me !== LIVE || !$('wnB')) { clearInterval(timer); return; } load(); }, 30000);
   };
 })();
