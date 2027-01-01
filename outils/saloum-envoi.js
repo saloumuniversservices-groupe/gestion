@@ -2508,7 +2508,7 @@ async function waTyping(env, phoneId, id) {
   try { await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: id, typing_indicator: { type: 'text' } }) }); } catch (e) {}
 }
 async function aiHandle(env, m, phoneId) {
-  let replied = false, live = false, C = null;
+  let replied = false, live = false, C = null; const X = {}; /* X : pour la copie chez les responsables (autoIn), une fois que l'assistant a fini, quoi qu'il arrive (v1062) */
   try {
     if (!env.ANTHROPIC_KEY || !env.GCP_SA || !phoneId) return;
     waTyping(env, phoneId, m.id);
@@ -2520,8 +2520,7 @@ async function aiHandle(env, m, phoneId) {
       /* Numéro étranger inconnu (pas un client) : sûrement un fournisseur ou un contact d'affaires → Mandiaye reçoit la traduction, rien ne part sans lui. */
       if (!S && !n.startsWith('221') && !(await aiIsClient(env, n))) S = { id: '', name: (m.name ? m.name + ' ' : '') + '(+' + n + ', pas encore dans le logiciel)', nums: [n] };
       if (S) return await aiSupplierIn(env, m, phoneId, C, S, n); }
-    /* Client Saloum Agro : Cheikh répond lui-même depuis son WhatsApp, l'assistant se tait (demande du propriétaire, 12/12/2026). */
-    try { if (await agroIn(env, m, phoneId, n)) return; } catch (e) {}
+    X.n = n; /* un client : son message sera recopié chez les responsables */
     /* Réponse à un rappel de paiement : si le client conteste, Mandiaye reçoit tout de suite la contestation avec le détail du compte,
        et les relances automatiques s'arrêtent pour ce client jusqu'à ce que Mandiaye vérifie (même si l'assistant n'est pas encore ouvert à tous). */
     const covered = !(C.mode === 'test' && C.test.indexOf(n) < 0);
@@ -2534,8 +2533,8 @@ async function aiHandle(env, m, phoneId) {
     c.phoneId = phoneId; c.name = m.name || c.name || '';
     /* Quelqu'un de l'équipe vient d'écrire lui-même : on ne lui coupe pas la parole (30 minutes). */
     if (c.human && now - c.human < 30 * 60e3) { await aiSave(env, n, c); return; }
-    /* Assistant à l'arrêt : le client est recopié chez Mandiaye et Ablaye, qui répondent par « Répondre » ; l'assistant reprend tout seul quand il remarche (13/12/2026). */
-    try { if (await aiDown(env)) { await aiSave(env, n, c); if (await autoIn(env, m, phoneId, n, c.name)) return; } } catch (e) {}
+    /* Assistant à l'arrêt : les responsables répondent eux-mêmes par « Répondre » (copie à la fin, autoIn) ; l'assistant reprend tout seul quand il remarche (13/12/2026). */
+    try { if (await aiDown(env)) { await aiSave(env, n, c); X.down = true; if (env.WA_TOKEN && !(await autoGet(env)).off) return; } } catch (e) {}
     if (c.day !== day) { c.day = day; c.count = 0; }
     if ((c.count || 0) >= AI_DAY_MAX) {
       /* Ses réponses du jour sont données : l'assistant se tait, rien ne part au client, et l'équipe est prévenue une fois (follow: 2 = pas de petit mot de patience). */
@@ -2554,7 +2553,7 @@ async function aiHandle(env, m, phoneId) {
     let res, D = null;
     {
       const M = m.media ? await aiMedia(env, m).catch(() => null) : null, seen = !!(M && (M.blocks.length || M.heard));
-      if (M && M.heard) c.msgs[c.msgs.length - 1].text = (m.text ? m.text + ' ' : '') + '[vocal] ' + M.heard;
+      if (M && M.heard) { c.msgs[c.msgs.length - 1].text = (m.text ? m.text + ' ' : '') + '[vocal] ' + M.heard; X.heard = M.heard; }
       const what = m.text && !seen ? m.text : (m.text ? m.text + '\n' : '') + (M && M.heard ? '[Message vocal du client, transcription automatique (elle peut être fausse : si elle n\'a pas de sens, dis gentiment que l\'équipe va l\'écouter, handoff=true) : « ' + M.heard + ' »]' : M && M.blocks.length ? '[Le client a envoyé ' + (M.kind === 'pdf' ? 'un document PDF' : 'une photo') + ' (ci-dessus). Regarde-le et réponds à ce qu\'il demande avec les DONNÉES ; si tu ne sais pas ce qu\'il attend, demande-le poliment ; pour un prix ou un diagnostic, handoff=true]' : '')
         || ('[Le client a envoyé ' + (m.type === 'audio' ? 'un message vocal' : m.type === 'image' ? 'une photo' : m.type === 'document' ? 'un document' : 'un message spécial') + ' que tu ne peux ni écouter ni voir : dis-lui gentiment que tu l\'as bien reçu et que l\'équipe va le regarder ; handoff=true sauf si une demande attend déjà]');
       let EX, SL; [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL; const hist = aiHist(c.msgs.slice(0, -1));
@@ -2563,10 +2562,11 @@ async function aiHandle(env, m, phoneId) {
       if (!m.text && !seen && !st.waiting) res.handoff = true;
     }
     await aiWeek(env, { q: 1, h: res.handoff ? 1 : 0, bad: res.mood === 'fâché' ? 1 : 0 });
-    if (res.send && await aiSend(env, phoneId, n, res.reply)) { replied = true; c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
+    X.ask = !!(res.handoff || res.urgent); X.tu = !res.send;
+    if (res.send && await aiSend(env, phoneId, n, res.reply)) { replied = true; X.reply = res.reply; c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
     if (res.ack && D && D._stop) { try { await contestResume(env, C, n, c.name || (D.client && D.client.nom) || ('+' + n)); } catch (e) {} }
     if (res.cancel && st.waiting && !res.handoff) { c.wait = null; st.waiting = false; await aiPend(env, n, null); }
-    const fresh = st.waiting && now - c.wait.at < 30 * 60e3;
+    const fresh = st.waiting && now - c.wait.at < 30 * 60e3; if (st.waiting) X.ask = true; /* sa demande d'avant attend toujours */
     if ((res.handoff && !fresh) || (res.urgent && !(st.waiting && c.wait.urgent))) {
       const who = c.name || ('+' + n), title = (res.urgent ? 'Urgent : ' : '') + 'Un client attend votre réponse : ' + who;
       const V = D && D._valeur, body = (V && V.total ? 'Client depuis ' + V.depuis + ', ' + fmtF(V.total) + ' F déjà apportés. ' : '') + (res.summary || 'Le client a une demande pour vous.') + ' Message : « ' + String(m.text || '').slice(0, 90) + ' »';
@@ -2575,7 +2575,7 @@ async function aiHandle(env, m, phoneId) {
       await aiPend(env, n, { at: now, name: who, title, body, open, urgent: !!res.urgent, b2: open && !!res.urgent });
       /* La réponse proposée part sur le WhatsApp de Mandiaye : rien n'est envoyé au client sans son « OK ». */
       let dv = null; if (res.devis && m.text) { try { dv = await aiDevisTask(env, C, m.text, null, { n, name: who, phone: '+' + n }); } catch (e) {} }
-      if (!dv && res.suggest) { try { await aiTaskNew(env, C, { kind: 'msg', title: (res.urgent ? 'URGENT – ' : '') + 'Réponse à ' + who, preview: (V && V.total ? 'Client depuis ' + V.depuis + ', ' + fmtF(V.total) + ' F déjà apportés.\n' : '') + 'Le client a écrit : « ' + String(m.text || '[' + m.type + ']').slice(0, 300) + ' »\n' + (res.summary ? 'Résumé : ' + res.summary + '\n' : '') + 'Réponse proposée : « ' + res.suggest + ' »', ok: 'l\'envoyer au client', payload: { to: n, name: who, text: res.suggest } }); } catch (e) {} }
+      if (!dv && res.suggest) { try { X.fiche = await aiTaskNew(env, C, { kind: 'msg', title: (res.urgent ? 'URGENT – ' : '') + 'Réponse à ' + who, preview: (V && V.total ? 'Client depuis ' + V.depuis + ', ' + fmtF(V.total) + ' F déjà apportés.\n' : '') + 'Le client a écrit : « ' + String(m.text || '[' + m.type + ']').slice(0, 300) + ' »\n' + (res.summary ? 'Résumé : ' + res.summary + '\n' : '') + 'Réponse proposée : « ' + res.suggest + ' »', ok: 'l\'envoyer au client', payload: { to: n, name: who, text: res.suggest } }); } catch (e) {} }
     }
     if (res.rdv && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(res.rdv) && c.rdvAsk !== res.rdv) {
       c.rdvAsk = res.rdv; const who = c.name || (D && D.client && D.client.nom) || ('+' + n);
@@ -2602,12 +2602,12 @@ async function aiHandle(env, m, phoneId) {
     const why = String(e && e.message || e).slice(0, 300);
     try { await waNote(env, { k: 'ai-erreur', to: m.from, text: why, t: Math.floor(Date.now() / 1000) }); } catch (x) {}
     if (live) {
-      const n = keyOfPhone(m.from), open = C ? aiOpen(C) : true;
+      const n = keyOfPhone(m.from), open = C ? aiOpen(C) : true; X.ask = true;
       try { if (!replied) await aiSend(env, phoneId, n, 'Merci pour votre message. Mandiaye, notre gérant, vous répond ' + (open ? 'dans l\'heure' : (C ? aiNextOpen(C) : 'très vite')) + '.' + AI_SIGN); } catch (x) {}
       const title = 'Un client attend votre réponse : ' + (m.name || ('+' + n)), body = 'L\'assistant n\'a pas pu répondre lui-même, merci de reprendre la discussion. Message : « ' + String(m.text || '').slice(0, 80) + ' »' + (/credit|billing|402|balance/i.test(why) ? '. Pensez à recharger le crédit de l\'assistant.' : '');
       try { if (open) await aiBoss(env, { boss: true }, title, body); await aiPend(env, n, { at: Date.now(), name: m.name || ('+' + n), title, body, open }); } catch (x) {}
     }
-  }
+  } finally { if (X.n) { try { await autoIn(env, m, phoneId, X); } catch (e) {} } }
 }
 async function contestCheck(env, m, n, phoneId, C, covered) {
   if (!m.text || !/^221\d{9}$/.test(n) || !env.ANTHROPIC_KEY) return false;
@@ -7354,12 +7354,12 @@ async function eauMedia(env, id) {
   await env.MEDIA.put(K, f.buf, { httpMetadata: { contentType: f.mime } }); return f;
 }
 /* Un son (vocal) ou une photo envoyé depuis le numéro de l'eau. */
-async function eauSon(env, to, buf, mime) {
+async function eauSon(env, to, buf, mime, cap) {
   const mt = String(mime || 'audio/ogg').split(';')[0], pic = /^image\//.test(mt), ogg = /ogg|opus/.test(mt), fd = new FormData();
   fd.append('messaging_product', 'whatsapp'); fd.append('type', mt); fd.append('file', new Blob([buf], { type: mt }), pic ? 'photo.' + mt.slice(6).replace('jpeg', 'jpg') : ogg ? 'vocal.ogg' : 'reponse.mp3');
   const up = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }), j = await up.json().catch(() => ({}));
   if (!j.id) return { ok: false, id: '', why: clean((j.error && (j.error.error_user_msg || j.error.message)) || 'fichier refusé par WhatsApp', 200) };
-  return eauPost(env, Object.assign({ to }, pic ? { type: 'image', image: { id: j.id } } : { type: 'audio', audio: ogg ? { id: j.id, voice: true } : { id: j.id } }));
+  return eauPost(env, Object.assign({ to }, pic ? { type: 'image', image: cap ? { id: j.id, caption: String(cap).slice(0, 1000) } : { id: j.id } } : { type: 'audio', audio: ogg ? { id: j.id, voice: true } : { id: j.id } }));
 }
 /* La réponse de l'assistant à un vocal de Cheikh. fiche : une courte phrase dite, puis la fiche écrite (il doit la lire avant son « oui »). Pas de voix possible : tout part écrit. */
 async function eauDire(env, text, lang, fiche) {
@@ -7369,7 +7369,7 @@ async function eauDire(env, text, lang, fiche) {
 }
 async function eauFwd(env, s, p) {
   const f = p.media ? await eauMedia(env, p.media).catch(() => null) : null, voc = p.type === 'audio';
-  const r = await eauTxt(env, EAU_BY, '💧 ' + (p.who || p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + (f ? (voc ? '🎤 Message vocal, juste en dessous.' : (p.cap ? p.cap + '\n' : '') + '📷 Photo, juste en dessous.') : p.text) + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre, par écrit ou en vocal.');
+  const r = await eauTxt(env, EAU_BY, '💧 ' + (p.who || p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + (f ? (voc ? '🎤 Message vocal, juste en dessous.' : (p.cap ? p.cap + '\n' : '') + '📷 Photo, juste en dessous.') : p.text) + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre, par écrit, en vocal ou en photo.');
   if (r.ok && r.id) { s.map[r.id] = p.from; s.last = p.from; s.lastAt = Date.now(); }
   if (r.ok && f) { const a = await eauSon(env, EAU_BY, f.buf, f.mime || p.mime).catch(() => ({ ok: false })); if (a.ok && a.id) s.map[a.id] = p.from; if (!a.ok) await eauTxt(env, EAU_BY, (voc ? 'Le vocal' : 'La photo') + ' n\'a pas pu être recopié' + (voc ? '' : 'e') + ' ici : ouvrez « Messages des clients » dans le logiciel (Mon espace privé).'); }
   return r.ok; }
@@ -7407,13 +7407,14 @@ async function eauBridge1(env, evs) {
       if (!to) { let h = false; try { h = await eauCmd(env, s, e); } catch (x) { await eauTxt(env, EAU_BY, 'Pas fait (' + String(x && x.message || x).slice(0, 80) + '). Réessayez.'); h = true; }
         /* Une question, un bonjour… : l'assistant lui répond avec les comptes de l'eau (v943) ; à l'arrêt, l'aide d'avant. */
         if (!h && (e.text || e.media) && !(e.text && await eauBossAi(env, e, s))) await eauTxt(env, EAU_BY, EAU_HELP); continue; }
-      const voc = e.type === 'audio'; /* sa réponse en vocal part au client telle quelle (v1049) */
-      if (!voc && (e.type !== 'text' || !e.text)) { await eauTxt(env, EAU_BY, 'Pour l\'instant, seuls les messages écrits et les vocaux passent au client.'); continue; }
-      const f = voc ? await eauMedia(env, e.media).catch(() => null) : null, r = !voc ? await eauTxt(env, to, e.text) : f ? await eauSon(env, to, f.buf, f.mime || e.mime).catch(() => ({ ok: false, id: '', why: 'le vocal n\'est pas parti, réessayez' })) : { ok: false, id: '', why: 'votre vocal n\'a pas pu être lu, renvoyez-le' };
-      await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: voc ? '' : e.text, type: voc ? 'audio' : undefined, media: f ? e.media : undefined, t: Math.floor(Date.now() / 1000), fail: r.why || undefined, by: 'pont' }] }), { httpMetadata: { contentType: 'application/json' } });
+      const voc = e.type === 'audio', pic = e.type === 'image', med = voc || pic; /* sa réponse en vocal part au client telle quelle (v1049), sa photo aussi, avec les mots écrits dessous (v1062) */
+      if (e.type === 'reaction') continue;
+      if (!med && (e.type !== 'text' || !e.text)) { await eauTxt(env, EAU_BY, 'Seuls les messages écrits, les vocaux et les photos passent au client.'); continue; }
+      const f = med ? await eauMedia(env, e.media).catch(() => null) : null, r = !med ? await eauTxt(env, to, e.text) : f ? await eauSon(env, to, f.buf, f.mime || e.mime, pic ? e.text : '').catch(() => ({ ok: false, id: '', why: (voc ? 'le vocal n\'est pas parti' : 'la photo n\'est pas partie') + ', réessayez' })) : { ok: false, id: '', why: voc ? 'votre vocal n\'a pas pu être lu, renvoyez-le' : 'votre photo n\'a pas pu être lue, renvoyez-la' };
+      await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: voc ? '' : e.text || '', type: med ? e.type : undefined, media: f ? e.media : undefined, t: Math.floor(Date.now() / 1000), fail: r.why || undefined, by: 'pont' }] }), { httpMetadata: { contentType: 'application/json' } });
       if (r.ok) { await eauPost(env, { to: EAU_BY, type: 'reaction', reaction: { message_id: e.id, emoji: '✅' } });
         /* Cheikh parle lui-même à ce client : l'assistant ne lui coupe pas la parole pendant 30 minutes (comme sur le numéro de l'entreprise). */
-        try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] ' + (voc ? '(message vocal)' : e.text) }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
+        try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] ' + (voc ? '(message vocal)' : (pic ? '(photo) ' : '') + (e.text || '')) }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
       else await eauTxt(env, EAU_BY, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why);
       continue;
     }
@@ -7989,42 +7990,15 @@ async function agroIsClient(env, n, text, s) {
   if (s.cl[n] && Date.now() - s.cl[n] < 24 * 3600e3) return true;
   try { const L = (await fsQuery(await saToken(env), 'sales', ['act', 'status'], ['clientKey', n])).filter(x => x.status !== 'annulee'); return L.length > 0 && L.every(x => x.act === 'agro'); } catch (e) { return false; }
 }
-/* Message d'un client : true si c'est Saloum Agro (recopié chez Cheikh, l'assistant ne répond pas). */
-async function agroIn(env, m, phoneId, n) {
-  if (!env.WA_TOKEN) return false;
-  const s = await agroPontGet(env); if (s.off) return false;
-  /* Seulement quand l'assistant est à l'arrêt (demande du propriétaire, 13/12/2026 : « je voulais dire oui ») : sinon l'assistant répond au client agro comme aux autres. */
-  if (!(await aiDown(env).catch(() => false))) return false;
-  if (!(await agroIsClient(env, n, m.text, s))) return false;
-  if (s.seen.indexOf(m.id) >= 0) return true; s.seen.push(m.id);
-  const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document' };
-  let name = m.name || ''; try { const f = await fsGet('clients/' + n, await saToken(env)); if (f && fsVal(f.name)) name = fsVal(f.name); } catch (e) {}
-  const text = (m.text ? m.text : '') + (m.type && m.type !== 'text' ? (m.text ? '\n' : '') + '[' + (KIND[m.type] || 'message') + ' : à voir dans Messages du logiciel]' : '');
-  s.cl[n] = Date.now(); s.pid = phoneId;
-  await agroSend(env, s, phoneId, { from: n, name, text: text || '[message]', t: Date.now() });
-  await agroPontPut(env, s);
-  await agroPush(env, '🥭 ' + (name || ('+' + n)), text, 'agro-' + n);
-  return true;
-}
-/* Message de Cheikh au numéro de l'entreprise : ouvre la fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité. */
+/* Depuis la v1062, les messages des clients agro passent par autoIn() et autoFromBoss() (plus bas), comme ceux de Saloum Automobile. Ici restent les ventes des autres (agroSalesTick) et les copies
+   envoyées avant. Message de Cheikh ou d'Elhadji au numéro de l'entreprise : ouvre la fenêtre, envoie ce qui attendait ; « Répondre » sur une copie d'avant → part au client. true = traité. */
 async function agroFromBoss(env, m, phoneId, me) {
-  me = me || AGRO_BY; const nom = (AGRO_TEAM[me] || {}).nom || 'Cheikh';
+  me = me || AGRO_BY;
   const s = await agroPontGet(env); s.wins[me] = Date.now(); if (me === AGRO_BY) s.win = s.wins[me]; s.pid = phoneId;
   if (s.seen.indexOf(m.id) >= 0) return true;
   const mine = s.pend.filter(p => (p.to || AGRO_BY) === me); if (mine.length) { s.pend = s.pend.filter(p => mine.indexOf(p) < 0); for (const p of mine) { if (!(await agroFwd(env, s, phoneId, p))) s.pend.push(p); } }
   const to = m.ctx ? s.map[m.ctx] : '';
-  if (to) {
-    s.seen.push(m.id);
-    if (m.type !== 'text' || !String(m.text || '').trim()) await agroTxt(env, phoneId, me, 'Pour l\'instant, seuls les messages écrits passent au client.');
-    else {
-      const r = await agroTxt(env, phoneId, to, m.text, nom + ' (pont agro)');
-      if (r.ok) { await agroPost(env, phoneId, { to: me, type: 'reaction', reaction: { message_id: m.id, emoji: '✅' } }); s.cl[to] = Date.now();
-        /* l'autre responsable voit que c'est répondu (pas de double réponse) */
-        for (const o of Object.keys(AGRO_TEAM)) if (o !== me && agroWin(s, o)) { try { await agroTxt(env, phoneId, o, '✅ ' + nom + ' a répondu à ' + eauTel(to) + ' : ' + String(m.text).slice(0, 300)); } catch (e) {} }
-        try { const c = await aiConv(env, to); c.human = Date.now(); c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: '[' + nom + '] ' + m.text }]).slice(-14); await aiSave(env, to, c); } catch (e) {} }
-      else await agroTxt(env, phoneId, me, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : ''));
-    }
-  }
+  if (to) { s.seen.push(m.id); await pontRepond(env, phoneId, me, m, to, eauTel(to), Object.keys(AGRO_TEAM).filter(o => agroWin(s, o))); }
   await agroPontPut(env, s); return !!to;
 }
 /* ----- Messages courts : « vente … » et « dépense … », sans l'assistant ----- */
@@ -8290,17 +8264,37 @@ async function agroSalesTick(env) {
   }
   await agroPontPut(env, s);
 }
-/* ----- Pont Saloum Automobile, seulement quand l'assistant est à l'arrêt (demande du propriétaire, 13/12/2026 : choix « pont, reprise automatique ») -----
-   Le message d'un client (pas agro) est recopié sur le WhatsApp de Mandiaye et d'Ablaye ; l'un fait « Répondre » et sa réponse part au client
-   depuis le numéro de l'entreprise (✅, l'autre est prévenu). Rien ne fait taire l'assistant : dès qu'il remarche, il reprend tout seul (la réponse
-   de Mandiaye ou d'Ablaye est gardée dans la discussion du client pour qu'il sache où on en est). Suivi : R2 `ai/auto-pont.json` (`off: true` arrête). */
-const AUTO_PONT = 'ai/auto-pont.json';
-async function autoTeam() { const C = await aiConf().catch(() => ({})), t = {}; if (C.boss) t[C.boss] = 'Mandiaye'; t[BREF_ABLAYE] = 'Ablaye'; return t; }
-async function autoGet(env) { const o = await env.MEDIA.get(AUTO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.seen = s.seen || []; s.wins = s.wins || {}; s.tplAts = s.tplAts || {}; return s; }
-async function autoPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-40); s.seen = s.seen.slice(-60); await env.MEDIA.put(AUTO_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
-async function autoFwd(env, s, phoneId, p) {
-  const r = await agroTxt(env, phoneId, p.to, '🔧 Saloum Automobile · ' + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ L\'assistant est à l\'arrêt : faites « Répondre » sur ce message pour répondre au client. Il reprendra tout seul dès qu\'il remarche.', 'pont auto');
+/* ----- Les clients du 76 628 96 24 sur le WhatsApp des responsables (Cheikh, 01/01/2027 : « Mandiaye, Elhadji et Ablaye doivent recevoir et répondre aux messages des clients
+   à partir de leur WhatsApp, comme je le fais moi-même, en texte comme en vocal ou photo », « et moi côté Saloum Agro », « Mandiaye doit pouvoir répondre à tout le monde », v1062) -----
+   Saloum Automobile : Mandiaye et Ablaye ; Saloum Agro (agroIsClient) : Cheikh, Elhadji et Mandiaye. Chaque message d'un client (écrit, vocal, photo, document) leur est recopié APRÈS la
+   réponse de l'assistant, avec ce qu'il a répondu ; « Répondre » (sur la ligne, le vocal ou la photo), par écrit, en vocal ou en photo, part au client depuis le numéro de l'entreprise (✅),
+   et les autres responsables de ce client le voient. L'assistant se tait alors 30 minutes avec ce client (aiHuman), et la réponse qu'il avait proposée à Mandiaye ne part plus.
+   Avant (13/12/2026) : seulement quand l'assistant était à l'arrêt, et seulement par écrit. Jamais les fournisseurs (aiSupplierIn) ni l'équipe.
+   Suivi : R2 `ai/auto-pont.json` (`off: true` arrête) ; un message à la fois (tourPrend), sinon deux copies s'effacent. */
+const AUTO_PONT = 'ai/auto-pont.json', PONT_TYP = { audio: '🎤 Message vocal', image: '📷 Photo', video: '🎬 Vidéo', document: '📄 Document', sticker: '🙂 Autocollant' };
+/* kind : 'auto', 'agro', ou rien = tout le monde. */
+async function autoTeam(kind) { const C = await aiConf().catch(() => ({})), t = {}; if (C.boss) t[C.boss] = 'Mandiaye'; if (kind !== 'agro') t[BREF_ABLAYE] = 'Ablaye'; if (kind !== 'auto') Object.keys(AGRO_TEAM).forEach(k => { t[k] = AGRO_TEAM[k].nom; }); return t; }
+async function pontTour(env, id, f) { const me = String(id || '') + '-' + Math.random().toString(36).slice(2, 8); await tourPrend(env, 'pont-clients', me); try { return await f(); } finally { await tourRend(env, 'pont-clients', me); } }
+/* Un vocal, une photo, une vidéo ou un document envoyé depuis le numéro de l'entreprise, noté dans Messages. */
+async function pontFichier(env, phoneId, to, f, o) {
+  const mt = String(f.mime || '').split(';')[0] || 'application/octet-stream', ogg = /ogg|opus/.test(mt), k = /^audio\//.test(mt) ? 'audio' : /^image\/(jpeg|png)$/.test(mt) ? 'image' : /^video\/(mp4|3gpp)$/.test(mt) ? 'video' : o.type === 'sticker' && mt === 'image/webp' ? 'sticker' : 'document';
+  const nom = clean(o.file || '', 80) || ({ audio: ogg ? 'vocal.ogg' : 'vocal.mp3', image: mt === 'image/png' ? 'photo.png' : 'photo.jpg', video: 'video.mp4', sticker: 'image.webp' }[k] || (mt === 'application/pdf' ? 'document.pdf' : 'document')), fd = new FormData();
+  fd.append('messaging_product', 'whatsapp'); fd.append('type', mt); fd.append('file', new Blob([f.buf], { type: mt }), nom);
+  const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }), j = await up.json().catch(() => ({}));
+  if (!j.id) return { ok: false, id: '', why: clean((j.error && (j.error.error_user_msg || j.error.message)) || 'fichier refusé par WhatsApp', 200) };
+  const x = { id: j.id }; if (k === 'audio' && ogg) x.voice = true; if (o.cap && /image|video|document/.test(k)) x.caption = String(o.cap).slice(0, 1000); if (k === 'document') x.filename = nom;
+  return agroPost(env, phoneId, { to, type: k, [k]: x }, { text: o.cap || PONT_TYP[k], type: k, media: j.id, by: o.by });
+}
+async function autoGet(env) { const o = await env.MEDIA.get(AUTO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.seen = s.seen || []; s.wins = s.wins || {}; s.tplAts = s.tplAts || {}; s.cl = s.cl || {}; s.cli = s.cli || {}; return s; }
+/* map : copie → client ; cli : client → { k: son côté (agro, auto), n: son nom } ; cl : quand il a parlé d'agro (agroIsClient, 24 heures). */
+async function autoPut(env, s) { [[s.map, 1500], [s.cli, 600]].forEach(([o, max]) => { const k = Object.keys(o); if (k.length > max) k.slice(0, k.length - max).forEach(x => delete o[x]); }); Object.keys(s.cl).forEach(x => { if (Date.now() - s.cl[x] > 7 * 864e5) delete s.cl[x]; }); s.pend = s.pend.slice(-150); s.seen = s.seen.slice(-200); await env.MEDIA.put(AUTO_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+/* F : le fichier déjà lu (le même pour tout le monde) ; une copie qui attendait le relit. */
+async function autoFwd(env, s, phoneId, p, F) {
+  if (p.media && !F) F = await aiFetchMedia(env, p.media).catch(() => null); const f = p.media && F && F.buf && F.buf.length ? { buf: F.buf, mime: F.mime || p.mime } : null, lab = PONT_TYP[p.type] || '📎 Fichier';
+  const r = await agroTxt(env, phoneId, p.to, (p.kind === 'agro' ? '🥭 Saloum Agro · ' : '🔧 Saloum Automobile · ') + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + [p.text, p.media ? lab + (f ? ', juste en dessous.' : ' : à voir dans Messages du logiciel.') : ''].filter(Boolean).join('\n') +
+    (p.bot ? '\n\n🤖 L\'assistant lui a répondu : « ' + p.bot + ' »' : p.down ? '\n\n🤖 L\'assistant est à l\'arrêt.' : '') + (!p.ask ? '' : (p.bot || p.down ? '\n' : '\n\n') + '👉 Il attend votre réponse' + (p.fiche ? ' : « oui ' + p.fiche + ' » pour envoyer celle que l\'assistant propose juste au-dessus, ou « Répondre » ici avec la vôtre' : '') + '.') + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre, par écrit, en vocal ou en photo.', 'pont auto');
   if (r.ok && r.id) s.map[r.id] = p.from;
+  if (r.ok && f) { const a = await pontFichier(env, phoneId, p.to, f, { type: p.type, file: p.file, by: 'pont auto' }).catch(() => ({ ok: false })); if (a.ok && a.id) s.map[a.id] = p.from; else await agroTxt(env, phoneId, p.to, lab.slice(2).trim() + ' pas recopié ici : ouvrez Messages dans le logiciel.', 'pont auto'); }
   if (r.ok) { s.last = s.last || {}; s.last[p.to] = { t: Date.now(), from: p.from, name: p.name || '' }; } /* le dernier client recopié chez cette personne (v948) */
   return r.ok;
 }
@@ -8312,18 +8306,42 @@ async function pontQueue(env, s, phoneId, p, nom) {
     if (r.ok) s.tplAts[to] = Date.now(); else s.tplErr = r.why;
   }
 }
-/* Message d'un client pendant que l'assistant est à l'arrêt. */
-async function autoIn(env, m, phoneId, n, name) {
-  if (!env.WA_TOKEN) return false; const s = await autoGet(env); if (s.off) return false;
-  if (s.seen.indexOf(m.id) >= 0) return true; s.seen.push(m.id);
-  const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document' }, TM = await autoTeam();
-  const text = (m.text || '') + (m.type && m.type !== 'text' ? (m.text ? '\n' : '') + '[' + (KIND[m.type] || 'message') + ' : à voir dans Messages du logiciel]' : '') || '[message]';
-  for (const to of Object.keys(TM)) { const p = { to, from: n, name, text, t: Date.now() }; if (s.wins[to] && Date.now() - s.wins[to] < 23.5 * 3600e3 && await autoFwd(env, s, phoneId, p)) continue; await pontQueue(env, s, phoneId, p, TM[to]); }
-  await autoPut(env, s);
-  try { await aiBoss(env, { boss: true }, '🔧 ' + (name || ('+' + n)) + ' (assistant à l\'arrêt)', text.slice(0, 160)); } catch (e) {}
+/* Message d'un client, une fois que l'assistant a fini avec lui (aiHandle). X : { n: son numéro, reply: ce que l'assistant a répondu, tu: il n'y avait rien à répondre (« merci »), ask: il attend
+   quelqu'un, fiche: la réponse proposée à Mandiaye, down: assistant à l'arrêt, heard: son vocal, transcrit }. */
+async function autoIn(env, m, phoneId, X) {
+  if (!env.WA_TOKEN || !phoneId || m.type === 'reaction' || m.type === 'unsupported') return false; const n = X.n;
+  const F = m.media ? await aiFetchMedia(env, m.media).catch(() => null) : null; let name = m.name || ''; try { const f = await fsGet('clients/' + n, await saToken(env)); if (f && fsVal(f.name)) name = fsVal(f.name); } catch (e) {}
+  return pontTour(env, m.id, async () => {
+    const s = await autoGet(env); if (s.off) return false; if (s.seen.indexOf(m.id) >= 0) return true; s.seen.push(m.id);
+    const t = String(m.text || '').trim(), kind = await agroIsClient(env, n, t + ' ' + (X.heard || ''), s) ? 'agro' : 'auto', TM = await autoTeam(kind); s.cli[n] = { k: kind, n: name }; if (kind === 'agro') s.cl[n] = Date.now();
+    const bot = String(X.reply || '').replace(AI_SIGN, '').replace(/\s*\n\s*/g, ' ').trim(), base = { kind, from: n, name, text: t || (m.media ? '' : '[message à voir dans Messages du logiciel]'), t: Date.now(), type: m.type || '', bot: bot.length > 500 ? bot.slice(0, 500).replace(/\s+\S*$/, '') + '…' : bot, ask: !!X.ask || (!bot && !X.tu), down: !!X.down };
+    if (m.media) Object.assign(base, { media: m.media, mime: m.mime || '', file: m.file || '' });
+    const fi = X.fiche ? await aiTasks(env).then(T => (T.l || {})[X.fiche]).catch(() => null) : null; /* la réponse proposée, déjà montrée à Mandiaye */
+    for (const to of Object.keys(TM)) { const p = Object.assign({ to }, base); if (fi && fi.shown && TM[to] === 'Mandiaye') p.fiche = fi.id; if (s.wins[to] && Date.now() - s.wins[to] < 23.5 * 3600e3 && await autoFwd(env, s, phoneId, p, F)) continue; await pontQueue(env, s, phoneId, p, TM[to]); }
+    await autoPut(env, s); const dit = t || (PONT_TYP[m.type] || 'message');
+    if (X.down) { try { if (kind === 'agro') await agroPush(env, '🥭 ' + (name || ('+' + n)), dit, 'agro-' + n); await aiBoss(env, { boss: true }, (kind === 'agro' ? '🥭 ' : '🔧 ') + (name || ('+' + n)) + ' (assistant à l\'arrêt)', dit.slice(0, 160)); } catch (e) {} }
+    return true;
+  });
+}
+/* La réponse d'un responsable au client : ce qu'il a écrit, sa voix telle quelle, sa photo (avec les mots dessous), sa vidéo ou son document. */
+async function pontReponse(env, phoneId, to, m, by) {
+  const t = String(m.text || '').trim(); if (m.type === 'text' && t) return agroTxt(env, phoneId, to, t, by);
+  if (!m.media || !/^(audio|image|video|document)$/.test(m.type)) return { ok: false, why: 'écrivez, parlez ou envoyez une photo' };
+  const f = await aiFetchMedia(env, m.media).catch(() => null); if (!f || !f.buf || !f.buf.length) return { ok: false, why: 'votre ' + (m.type === 'audio' ? 'vocal' : 'fichier') + ' n\'a pas pu être lu, renvoyez-le' };
+  return pontFichier(env, phoneId, to, { buf: f.buf, mime: f.mime || m.mime }, { type: m.type, cap: t, file: m.file, by });
+}
+/* « Répondre » d'un responsable (me) : part au client, ✅ ; les autres responsables de ce client (vus = ceux qui ont la fenêtre ouverte) le voient. aiHuman() : l'assistant se tait 30 minutes
+   avec ce client, et la réponse qu'il avait proposée à Mandiaye n'attend plus (jamais deux réponses). */
+async function pontRepond(env, phoneId, me, m, to, qui, vus) {
+  const C = await autoTeam(), nom = C[me] || 'Mandiaye', t = String(m.text || '').trim(), ecrit = m.type === 'text', dit = ecrit ? t : (PONT_TYP[m.type] || 'message') + (t ? ' : ' + t : '');
+  const r = await pontReponse(env, phoneId, to, m, nom + ' (depuis son WhatsApp)').catch(e => ({ ok: false, why: String(e && e.message || e).slice(0, 80) }));
+  if (!r.ok) { await agroTxt(env, phoneId, me, '⚠️ Pas envoyé à ' + qui + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : '.'), 'pont auto'); return false; }
+  await agroPost(env, phoneId, { to: me, type: 'reaction', reaction: { message_id: m.id, emoji: '✅' } });
+  for (const o of vus) if (o !== me) { try { await agroTxt(env, phoneId, o, '✅ ' + nom + ' a répondu à ' + qui + ' : ' + dit.slice(0, 300), 'pont auto'); } catch (e) {} }
+  try { await aiHuman(env, to, ecrit ? t : ''); if (!ecrit) { const c = await aiConv(env, to); c.msgs = (c.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '(' + dit + ')' }]).slice(-14); await aiSave(env, to, c); } } catch (e) {}
   return true;
 }
-/* Message de Mandiaye ou d'Ablaye : ouvre sa fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité.
+/* Message d'un des quatre responsables : ouvre sa fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité.
    Corrigé le 20/12/2026 (le propriétaire, après lecture de la discussion d'Ablaye, v948) :
    1) le 16/12, dès qu'il a écrit, 34 vieux messages de clients lui sont arrivés d'un coup : ce qui attend depuis plus de 24 heures arrive
       maintenant en UN seul résumé (WhatsApp ne laisse plus répondre à ces clients d'ici) ; les messages de moins de 24 heures arrivent un par un, comme avant ;
@@ -8331,8 +8349,9 @@ async function autoIn(env, m, phoneId, n, name) {
       dans les 30 minutes après une copie, sans « Répondre », pendant que l'assistant est à l'arrêt, reçoit l'explication (rien n'est parti, comment faire) ;
    3) son « D'accord » qui fait arriver les messages en attente ne reçoit plus la longue aide « assistant à l'arrêt ». */
 const PONT_OUI = /^\s*(?:oui|non|ok|waaw|annule[rz]?\s+tout)?(?:[\s,;.&]|\d|\bet\b)*$/i, PONT_ACK = /^\s*(?:d['’ ]?accord|bien re[cç]u|re[cç]u|merci|bonjour|bonsoir|salam|c['’ ]?est bon)[\s.!]*$/i;
-async function autoFromBoss(env, m, phoneId, me) {
-  const s = await autoGet(env), TM = await autoTeam(), nom = TM[me] || 'Mandiaye'; s.wins[me] = Date.now();
+async function autoFromBoss(env, m, phoneId, me) { return pontTour(env, m.id, () => autoFromBoss1(env, m, phoneId, me)); }
+async function autoFromBoss1(env, m, phoneId, me) {
+  const s = await autoGet(env); s.wins[me] = Date.now();
   if (s.seen.indexOf(m.id) >= 0) return true;
   const prev = (s.last || {})[me] || null, txt = String(m.text || '').trim(); let done = false;
   const mine = s.pend.filter(p => p.to === me);
@@ -8342,30 +8361,27 @@ async function autoFromBoss(env, m, phoneId, me) {
     if (old.length) {
       const by = {}; old.forEach(p => { (by[p.from] = by[p.from] || { name: p.name || '', n: 0 }).n++; });
       const ks = Object.keys(by), L = ks.slice(0, 20).map(k => '• ' + (by[k].name ? by[k].name + ' · ' : '') + eauTel(k) + (by[k].n > 1 ? ' (' + by[k].n + ' messages)' : ''));
-      const r = await agroTxt(env, phoneId, me, '📋 Pendant que l\'assistant était à l\'arrêt, ' + (old.length > 1 ? old.length + ' messages de clients ont plus de 24 heures : WhatsApp ne laisse plus leur répondre d\'ici.' : '1 message d\'un client a plus de 24 heures : WhatsApp ne laisse plus lui répondre d\'ici.') + '\n' + L.join('\n') + (ks.length > 20 ? '\n… et ' + (ks.length - 20) + ' autres clients' : '') + '\n' + (old.length > 1 ? 'Lisez-les' : 'Lisez-le') + ' dans Messages du logiciel.', 'pont auto');
+      const r = await agroTxt(env, phoneId, me, '📋 ' + (old.length > 1 ? old.length + ' messages de clients vous attendaient depuis plus de 24 heures : WhatsApp ne laisse plus leur répondre d\'ici.' : '1 message d\'un client vous attendait depuis plus de 24 heures : WhatsApp ne laisse plus lui répondre d\'ici.') + '\n' + L.join('\n') + (ks.length > 20 ? '\n… et ' + (ks.length - 20) + ' autres clients' : '') + '\n' + (old.length > 1 ? 'Lisez-les' : 'Lisez-le') + ' dans Messages du logiciel.', 'pont auto');
       if (!r.ok) old.forEach(p => s.pend.push(p));
     }
     for (const p of fresh) { if (!(await autoFwd(env, s, phoneId, p))) s.pend.push(p); }
     if (!m.ctx && m.type === 'text' && PONT_ACK.test(txt) && await aiDown(env).catch(() => false)) { s.seen.push(m.id); done = true; } /* son « D'accord » a fait arriver ce qui attendait : rien d'autre à répondre (assistant à l'arrêt seulement) */
   }
   const to = m.ctx ? s.map[m.ctx] : '';
-  if (!to && !done && prev && Date.now() - prev.t < 30 * 60e3 && m.type !== 'reaction' && !(m.type === 'text' && (PONT_OUI.test(txt) || BREF_RX[me === BREF_ABLAYE ? 'atelier' : 'boss'].test(txt))) && await aiDown(env).catch(() => false)) {
+  if (!to && !done && prev && Date.now() - prev.t < 30 * 60e3 && m.type !== 'reaction' && !(m.type === 'text' && (PONT_OUI.test(txt) || /^\s*(relev|compteur|index|aide)/i.test(txt) || BREF_RX[me === BREF_ABLAYE ? 'atelier' : AGRO_TEAM[me] ? 'agro' : 'boss'].test(txt))) && await aiDown(env).catch(() => false)) {
     s.seen.push(m.id); done = true;
-    await agroTxt(env, phoneId, me, 'ℹ️ Ce message n\'est parti chez aucun client.\nPour répondre à ' + (prev.name || eauTel(prev.from)) + ' (' + eauTel(prev.from) + ') : appuyez longtemps sur son message, touchez « Répondre », puis écrivez votre réponse.\nL\'assistant est à l\'arrêt : pour noter un paiement, un rendez-vous ou une dépense, écrivez « aide ».', 'pont auto');
+    await agroTxt(env, phoneId, me, 'ℹ️ Ce message n\'est parti chez aucun client.\nPour répondre à ' + (prev.name || eauTel(prev.from)) + ' (' + eauTel(prev.from) + ') : appuyez longtemps sur son message, touchez « Répondre », puis écrivez, parlez ou envoyez une photo.\nL\'assistant est à l\'arrêt : pour noter ' + (AGRO_TEAM[me] ? 'une vente, une récolte' : 'un paiement, un rendez-vous') + ' ou une dépense, écrivez « aide ».', 'pont auto');
   }
-  if (to) {
-    s.seen.push(m.id);
-    if (m.type !== 'text' || !String(m.text || '').trim()) await agroTxt(env, phoneId, me, 'Pour l\'instant, seuls les messages écrits passent au client.', 'pont auto');
-    else {
-      const r = await agroTxt(env, phoneId, to, m.text, nom + ' (pont auto)');
-      if (r.ok) { await agroPost(env, phoneId, { to: me, type: 'reaction', reaction: { message_id: m.id, emoji: '✅' } });
-        for (const o of Object.keys(TM)) if (o !== me && s.wins[o] && Date.now() - s.wins[o] < 23.5 * 3600e3) { try { await agroTxt(env, phoneId, o, '✅ ' + nom + ' a répondu à ' + eauTel(to) + ' : ' + String(m.text).slice(0, 300), 'pont auto'); } catch (e) {} }
-        try { const c = await aiConv(env, to); c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: '[' + nom + '] ' + m.text }]).slice(-14); await aiSave(env, to, c); } catch (e) {} }
-      else await agroTxt(env, phoneId, me, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : ''), 'pont auto');
-    }
+  if (to && m.type !== 'reaction') {
+    s.seen.push(m.id); const K = s.cli[to] || {}, TM = await autoTeam(K.k || 'auto');
+    await pontRepond(env, phoneId, me, m, to, (K.n ? K.n + ' · ' : '') + eauTel(to), Object.keys(TM).filter(o => s.wins[o] && Date.now() - s.wins[o] < 23.5 * 3600e3));
+    if (K.k === 'agro') s.cl[to] = Date.now();
   }
-  await autoPut(env, s); return !!to || done;
+  /* L'assistant en marche : il sait à qui la personne pense si elle écrit juste après la copie, sans « Répondre » (pontNote). */
+  if (!to && !done && prev && Date.now() - prev.t < 30 * 60e3) m.pont = prev;
+  await autoPut(env, s); return (!!to && m.type !== 'reaction') || done;
 }
+const pontNote = p => !p ? '' : '\n\nCLIENT RECOPIÉ JUSTE AVANT : un message du client ' + (p.name || 'sans nom') + ' (' + eauTel(p.from) + ') vient de lui être recopié ici. « Dis-lui… » parle de CE client (ecrire_message, si tu as cet outil). S\'il écrit lui-même la réponse, comme s\'il parlait au client, rien n\'est parti : dis-lui en une phrase d\'appuyer longtemps sur le message recopié, de toucher « Répondre » et de renvoyer sa réponse (par écrit, en vocal ou en photo). Si son message parle d\'autre chose, ne parle pas de ce client.';
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {
   const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'conso', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']); /* conso : manquait, « beaucoup plus que d'habitude » ne se voyait qu'au-dessus de 100 m³ (v1047) */
@@ -11100,8 +11116,8 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null, alt2 = '';
   if (!m.media || voice) c.bat = (+c.bat || 0) + 1; /* un nouveau lot de fiches à chaque message écrit ou vocal ; les photos envoyées à la suite restent dans le même (v1010) */
   /* Saloum Agro sans l'assistant (Cheikh, 12/12/2026) : réponse à un client par « Répondre », puis « vente … » / « dépense … » enregistrés tout de suite. */
+  if (n === BREF_ABLAYE || AGRO_TEAM[n]) { let h = false; try { h = await autoFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } if (m.pont) C = Object.assign({}, C, { pont: m.pont }); } /* ses clients : « Répondre » par écrit, en vocal ou en photo (v1062) */
   if (AGRO_TEAM[n]) { let h = false; try { h = await agroFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
-  if (n === BREF_ABLAYE) { let h = false; try { h = await autoFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
   /* Messages courts sans l'assistant : agro (Cheikh, Elhadji) et atelier (Ablaye), seulement quand l'assistant est à l'arrêt (13/12/2026). */
   const BMODE = AGRO_TEAM[n] ? 'agro' : n === BREF_ABLAYE ? 'atelier' : '';
   if (BMODE) {
@@ -11500,6 +11516,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     '- JAMAIS DE DOUBLON (demande du propriétaire) : avant de préparer un ordre, prends le temps de comparer tous les détails avec ce qui existe déjà (lire_donnees, ventes, compte_client, rendez_vous, reparations) : même client, même montant, même jour, mêmes articles, même numéro de reçu. Si c\'est déjà fait, ne le prépare pas : dis ce qui existe déjà. Si une fiche commence par ⚠️, répète l\'avertissement en une phrase et demande de vérifier.\n' +
     '- L\'atelier : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), noter que le diagnostic ou les travaux sont finis (etape_reparation), facturer et clôturer (facturer_reparation), bon de sortie (bon_de_sortie). Ils PRÉPARENT : fait après le « oui ».\n' +
     '- Faire un devis : preparer_devis, avec tout ce qu\'il a dit. Faire passer un message à un ou plusieurs numéros : ecrire_message (un appel par numéro).\n' +
+    '- RÉPONDRE LUI-MÊME À UN CLIENT (01/01/2027) : chaque message d\'un client au numéro de l\'entreprise (écrit, vocal, photo) est recopié sur le WhatsApp des responsables (Saloum Automobile : Mandiaye et Ablaye ; Saloum Agro : Cheikh, Elhadji et Mandiaye), avec ce que tu as répondu. Pour répondre, il appuie longtemps sur ce message, touche « Répondre », puis écrit, parle ou envoie une photo : ça part au client depuis le numéro de l\'entreprise (✅), et tu te tais 30 minutes avec ce client.\n' +
     'ATTITUDE. Tu es là pour exécuter les ordres de Mandiaye, sans exception. Ne réponds jamais seulement « je ne trouve pas » ou « je ne peux pas » : cherche autrement (nom approchant, plaque, numéro, mots dans le désordre), fais ce que tu peux, et propose tout de suite la suite (le client le plus proche, la question qui manque, le chemin dans le logiciel). Un ordre court (« relance Dansokh », « devis pour X ») est un ordre : agis.\n' +
     BOSS_MAP + BOSS_MAP7 +
     'TU APPRENDS ET TU N\'OUBLIES RIEN. Le GUIDE COMPLET DU LOGICIEL ci-dessous décrit tout le logiciel, à jour (il change à chaque nouvelle version) : sers-t\'en pour comprendre chaque fonction et chaque calcul, avant de répondre. Ne cite jamais à Mandiaye les noms techniques du guide (ceux entre `…`, les noms de fichiers ou de champs) : parle avec les mots des touches. Si une question demande une donnée qu\'aucun outil ne donne, lis-la avec lire_donnees. Quand tu découvres une chose utile ou que Mandiaye te corrige, appelle retenir ; quand il change d\'avis, oublier puis retenir. Ta MÉMOIRE ci-dessous passe avant tes habitudes.\n' +
@@ -11507,7 +11524,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     'FORME. Écris seulement ce que la personne doit lire : jamais ta réflexion, jamais une phrase qui parle d\'elle (« il veut… », « je ne vais pas décider à sa place »). WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE (chaque ligne porte sa date entre crochets ; « date inconnue » = écrite avant le 17/12/2026, parfois plusieurs jours avant) :\n' + hist : '') +
-    '\n\nVENTES ET FACTURES DÉJÀ FAITES (17/12/2026 : deux ventes du vendredi 11/12 prises pour des ventes du jour, avec la proposition de les annuler) : une vente annoncée dans le NOUVEAU MESSAGE est une NOUVELLE vente (faire_vente), même si ce client a déjà des factures ; « je rectifie » corrige son message d\'avant, pas une facture enregistrée. Ne propose jamais de modifier, d\'annuler ou de changer la date d\'une facture, d\'une dépense ou d\'un paiement déjà enregistrés, sauf s\'il nomme cette pièce ou demande clairement de la corriger. Une facture d\'un autre jour n\'est jamais une « vente du jour » : regarde sa date (day) avant d\'en parler, et dis toujours la date des pièces que tu cites.' + askNote(C && C.ask, who ? who.name : 'Mandiaye') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' + VOICE_NOTE + '' : '') + ' : ' + txt;
+    '\n\nVENTES ET FACTURES DÉJÀ FAITES (17/12/2026 : deux ventes du vendredi 11/12 prises pour des ventes du jour, avec la proposition de les annuler) : une vente annoncée dans le NOUVEAU MESSAGE est une NOUVELLE vente (faire_vente), même si ce client a déjà des factures ; « je rectifie » corrige son message d\'avant, pas une facture enregistrée. Ne propose jamais de modifier, d\'annuler ou de changer la date d\'une facture, d\'une dépense ou d\'un paiement déjà enregistrés, sauf s\'il nomme cette pièce ou demande clairement de la corriger. Une facture d\'un autre jour n\'est jamais une « vente du jour » : regarde sa date (day) avant d\'en parler, et dis toujours la date des pièces que tu cites.' + askNote(C && C.ask, who ? who.name : 'Mandiaye') + pontNote(C && C.pont) + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' + VOICE_NOTE + '' : '') + ' : ' + txt;
   /* Le gros texte qui ne change pas (consignes + guide) est mis de côté chez Claude (cache) : il coûte dix fois moins à chaque message. */
   const [GUIDE, MEM, TT, LQ] = await Promise.all([bossGuide(env).catch(() => ''), aiConv(env, '_memoire'), aiTasks(env).catch(() => ({ l: {} })), aiConv(env, '_lecons_equipe').catch(() => ({}))]);
   const last = Object.values(TT.l || {}).sort((a, b) => b.id - a.id).slice(0, 15).map(t => '[' + t.id + '] ' + ({ attente: 'attend', faite: 'faite', annulee: 'annulée' }[t.status] || t.status) + ' · ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 140)).join('\n');
@@ -11544,7 +11561,8 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
   const box = T.mbox || []; T.mbox = [];
   await aiSave(env, '_taches', T);
   for (const x of box) { try { await aiFwd(env, phoneId, C.boss, x); } catch (e) {} } /* messages de l'équipe gardés pendant que sa fenêtre WhatsApp était fermée */
-  try { if (await autoFromBoss(env, m, phoneId, C.boss)) return; } catch (e) {} /* « Répondre » à un client recopié pendant que l'assistant était à l'arrêt */
+  try { if (await autoFromBoss(env, m, phoneId, C.boss)) return; } catch (e) {} /* « Répondre » à un client recopié : par écrit, en vocal ou en photo (v1062) */
+  if (m.pont) C = Object.assign({}, C, { pont: m.pont });
   const voice = m.type === 'audio', pic = !!m.media && !voice; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
   if (voice && (!BM || !BM.heard)) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
