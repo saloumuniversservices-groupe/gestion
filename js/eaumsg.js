@@ -104,7 +104,7 @@
       var P = people()[cur], t = chatOf(cur), n = (P && P.n) || t.name || pretty(cur), can = t.lastIn && Date.now() - t.lastIn < 23.5 * 3600e3, last = '', prev = null;
       var body = t.lines.map(function (l) {
         var d = dayLab(l.t), sep = d !== last ? '<div class="wa-day">' + esc(d) + '</div>' : ''; last = d; var nx = !sep && prev === l.me; prev = l.me;
-        var w = !l.me ? '' : l.by === 'assistant' ? 'Assistant (IA)' : l.by === 'pont' ? 'Vous, depuis votre WhatsApp' : '';
+        var w = !l.me ? '' : l.by === 'assistant' ? 'Assistant (IA)' : l.by === 'pont' ? 'Vous, depuis votre WhatsApp' : l.by === 'rappel' ? 'Rappel automatique' : '';
         return sep + '<div class="wa-b ' + (l.me ? 'out' : 'in') + (nx ? ' nx' : '') + (l.fail ? ' ko' : '') + '">' + (w ? '<div class="wa-w">' + w + '</div>' : '') +
           (voc(l) ? V.html(l, { app: 'eau', name: n, av: '<span class="wa-av' + avc(n) + '">' + ini(n) + '</span>' }) + (l.text ? '<div class="wa-x">' + bold(l.text) + '</div>' : '') : (voir(l) ? '<button type="button" class="wa-md" data-m="' + esc(l.media) + '">' + PIC + '<span>Voir la photo</span></button>' : l.me && l.type === 'document' ? '<div class="wa-w">Document PDF</div>' : '') + (l.text || !voir(l) ? '<div class="wa-x' + (l.text ? '' : ' it') + '">' + bold(kind(l)) + '</div>' : '')) +
           '<div class="wa-h">' + esc(hour(l.t)) + (l.me && !l.fail ? ' ' + tick(l) : '') + '</div>' + (l.loc && l.fail ? V.foot(l) : l.fail ? '<div class="wa-e">Non parti : ' + esc(l.fail) + '</div>' : '') + '</div>';

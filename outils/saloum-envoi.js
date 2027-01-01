@@ -7440,8 +7440,12 @@ async function eauRoute(env, evs) {
   if (!cl.length) return;
   for (const n of new Set(cl.map(e => String(e.from || '')).filter(x => /^\d{8,15}$/.test(x)))) await env.MEDIA.put('ai/eau-in/' + n, String(Date.now()), { httpMetadata: { contentType: 'text/plain' } }).catch(() => {}); /* il vient d'écrire : pendant 24 heures, son reçu peut partir en photo (eauIci, v1053) */
   let on = !!(env.ANTHROPIC_KEY && env.GCP_SA && env.WA_TOKEN);
+  /* Rappels (v1058) : « j'ai payé », « fey naa » écrit par un client = ses rappels attendent ; les deux touches du rappel marchent même quand l'assistant est à l'arrêt. */
+  for (const e of cl) if (e.type === 'text') { try { await (await RAP()).dit(env, e); } catch (x) {} }
   if (on) { try { const s = await eauPontGet(env); on = !s.aiOff && !(await aiDown(env)); } catch (e) { on = false; } }
-  if (!on) return eauBridge(env, cl);
+  if (!on) { const tp = cl.filter(e => e.type === 'button' && EAU_TOUCHE.test(e.text || '')), au = cl.filter(e => tp.indexOf(e) < 0);
+    for (const e of tp) { if (env.AI_Q) { try { await env.AI_Q.send({ eau: e }); continue; } catch (x) {} } await eauAi(env, e); }
+    return au.length ? eauBridge(env, au) : undefined; }
   for (const e of cl) { if (env.AI_Q) { try { await env.AI_Q.send({ eau: e }); continue; } catch (x) {} } await eauAi(env, e); }
 }
 /* Le compte d'un client de l'eau, lu d'après son numéro (phone ou phone2 de son robinet) : seulement ses propres robinets, reçus et paiements.
@@ -7469,10 +7473,10 @@ function eauAcctOf(L, r, me) {
     const st = x => { const m = map[x.id]; if (x.first) return 'premier relevé, non facturé'; if (x.hist && !m) return 'repris des fiches d\'avant'; if (!m) return x.paid ? 'payé' : 'à payer';
       return !m.rest ? 'payé' : m.paid ? 'payé ' + fmtF(m.paid) + ' F, reste ' + fmtF(m.rest) + ' F' : 'à payer'; };
     const payeur = me && d9(r.phone2) === me && r.name2 ? r.name2 : '';
-    return { titulaire: r.name || '', qui_ecrit: payeur ? payeur + ' (2e numéro du robinet)' : r.name || '',
+    return Object.defineProperty({ titulaire: r.name || '', qui_ecrit: payeur ? payeur + ' (2e numéro du robinet)' : r.name || '',
       facture_en_tout: f, paye_en_tout: p, reste_a_payer: Math.max(0, f - p), avance: Math.max(0, p - f),
       derniers_releves: rels.slice(0, 4).map(x => Object.assign(me ? {} : { id: x.id }, { date: eauD(x.d), ancien_index: x.first ? null : x.prev, nouvel_index: x.cur, consommation: x.first ? null : x.conso, montant: x.first ? 0 : Math.round(+x.amount || 0), date_limite: eauD(x.due), etat: st(x) })),
-      derniers_paiements: P.slice(0, 4).map(x => Object.assign(me ? {} : { id: x.id, paye_par: x.by || '' }, { date: eauD(x.d), montant: Math.round(+x.amount || 0), moyen: x.mode || '' })) };
+      derniers_paiements: P.slice(0, 4).map(x => Object.assign(me ? {} : { id: x.id, paye_par: x.by || '' }, { date: eauD(x.d), montant: Math.round(+x.amount || 0), moyen: x.mode || '' })) }, 'reste_par', { value: map }); /* reste de chaque reçu, pour les rappels (v1058) ; caché : ni l'assistant ni le client ne le reçoivent */
   }
 }
 /* Tous les comptes de l'eau, pour Cheikh seulement (le propriétaire, 20/12/2026, capture du 76 260 07 92 : à « Slt » et « Qu'est-ce que tu peux faire pour moi »,
@@ -7517,6 +7521,8 @@ const EAU_BOSS_TOOLS = [
   { name: 'retirer_eau', description: 'Fiche pour retirer un reçu (relevé), un paiement ou une ligne de la caisse (id des DONNÉES), comme « Retirer » dans le logiciel. Une copie est gardée.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'envoyer_eau', description: 'Reçu d\'eau ou ticket d\'un paiement en PDF : a=moi part tout de suite sur le WhatsApp de Cheikh (pour l\'imprimer ou le transférer) ; a=client = fiche, renvoyé au client après son « oui ». Sans id : le dernier du client.', input_schema: { type: 'object', properties: {
     quoi: { type: 'string', enum: ['recu', 'ticket_paiement'] }, id: { type: 'string' }, client_id: { type: 'string' }, client: { type: 'string' }, a: { type: 'string', enum: ['moi', 'client'] } }, required: ['quoi', 'a'] } },
+  { name: 'rappels_eau', description: 'Les rappels vocaux automatiques (en wolof) aux clients de l\'eau qui n\'ont pas payé après la date limite, tous les 3 jours : etat (en marche ou pas, qui a reçu quoi, prochain rappel), ecouter (le vocal d\'exemple lui est envoyé tout de suite) ; fiche pour : marche, arret, nombre (3, 5, ou 0 = jusqu\'au paiement), arret_client / reprise_client (un seul client).', input_schema: { type: 'object', properties: {
+    action: { type: 'string', enum: ['etat', 'ecouter', 'marche', 'arret', 'nombre', 'arret_client', 'reprise_client'] }, nombre: { type: 'number' }, client_id: { type: 'string' }, client: { type: 'string' } }, required: ['action'] } },
   { name: 'ticket_wifi', description: 'Wi-Fi Ngayen Daour (comme Tickets Wi-Fi › Vente) : vendre des tickets en espèces, Wave, Orange Money, gratuit, ou à crédit (la créance est notée : nom du client obligatoire, jour où il paiera) ; ou noter qu\'un crédit vendu dans le logiciel est payé (action credit_paye, id de wifi.logiciel.credits_a_encaisser) ; ou donner un ticket vendu mais JAMAIS CONNECTÉ à un autre client quand le premier a changé d\'avis (action autre_client : ticket ou ancien_client, et client = le nouveau ; liste : wifi.logiciel.jamais_connectes), sans faire une nouvelle vente ; ou dire si l\'argent Wave des ventes des vendeurs est arrivé sur le Wave Business de Cheikh (wave_recu, avec tout=true s\'il dit que tout est arrivé ; wave_pas_recu pour une seule vente : le vendeur doit alors remettre l\'argent ; liste : wifi.logiciel.wave_a_verifier).', input_schema: { type: 'object', properties: {
     action: { type: 'string', enum: ['vendre', 'credit_paye', 'autre_client', 'wave_recu', 'wave_pas_recu'] }, tout: { type: 'boolean', description: 'wave_recu : tous les paiements de la liste sont arrivés' }, ticket: { type: 'string', description: 'numéro du ticket (autre_client)' }, ancien_client: { type: 'string', description: 'autre_client : à qui il était' }, forfait: { type: 'string', description: 'nom exact dans wifi.forfaits' }, nombre: { type: 'number' }, prix: { type: 'number', description: 'seulement si différent du prix du forfait' }, client: { type: 'string' },
     moyen: { type: 'string', enum: ['Espèces', 'Wave', 'Orange Money', 'Crédit', 'Gratuit'] }, paiements: WF_PAIE, payer_le: { type: 'string', description: 'AAAA-MM-JJ, pour un crédit' }, telephone: { type: 'string' }, vente_id: { type: 'string' } }, required: ['action'] } },
@@ -7534,6 +7540,7 @@ function eauBossSys(D) {
     '- mouvement_eau : dépense de l\'eau (tuyau, réparation, facture…), autre entrée d\'argent, panne ou réparation, note (une photo jointe peut être gardée avec).\n' +
     '- modifier_eau, retirer_eau : corriger ou retirer un paiement, un reçu ou une ligne de la caisse déjà notés.\n' +
     '- envoyer_eau : lui envoyer un reçu ou le ticket d\'un paiement en PDF (a=moi, pour l\'imprimer ou le transférer), ou le renvoyer au client (a=client).\n' +
+    '- rappels_eau : les rappels vocaux automatiques en wolof. Un client dont la date limite est passée reçoit un rappel, puis tous les 3 jours (3 au plus par reçu, réglable) ; il s\'arrête dès qu\'il paie, et attend quand le client dit avoir payé. WhatsApp ne laisse pas envoyer un vocal à quelqu\'un qui n\'a pas écrit depuis 24 heures : il reçoit alors un message avec la touche « Écouter le message », et le vocal part quand il la touche. Dans le logiciel : Mon espace privé › Rappels vocaux.\n' +
     '- ticket_wifi : vendre des tickets Wi-Fi (espèces, Wave, Orange Money, gratuit, ou à crédit = la créance est notée avec le nom du client et le jour où il paiera), noter qu\'un crédit vendu dans le logiciel est payé, et donner un ticket jamais connecté à un autre client (autre_client) ; chercher_ticket_wifi : trouver un ticket dans la console. Les vendeurs vendent aussi leurs tickets en écrivant à ce numéro.\n' +
     '- Tous les messages des clients de l\'eau (écrits, vocaux, photos) lui sont recopiés ici : pour répondre à un client, il fait « Répondre » sur son message, par écrit ou en vocal (sa voix part telle quelle), ou il ouvre « Messages des clients » dans le logiciel. Quand tu marches, tu réponds toi-même à leurs messages écrits, avec leur compte, et la copie lui montre ta réponse ; à un vocal ou une photo d\'un client, c\'est lui qui répond.\n' +
     '- Un client sans numéro WhatsApp : son reçu ne vient plus sur le WhatsApp de Cheikh, il s\'imprime dans le logiciel (Robinets d\'eau › « Imprimer les reçus des clients sans numéro », ou « Imprimer » sur la ligne du client dans « Faire le relevé »). S\'il te demande un reçu, envoyer_eau a=moi marche toujours. Quand Cheikh te parle en vocal, tu lui réponds en vocal.\n' +
@@ -7605,6 +7612,7 @@ const eauDay = v => { const t = eauToday(); return /^\d{4}-\d{2}-\d{2}$/.test(v 
 async function eauBossPrep(env, name, I, B, e, s) {
   const L = B.L, rob = (all) => { const l = all ? L.filter(x => x.k === 'robinet') : B.robs; return l.find(x => x.id === I.client_id) || (I.client ? eauFind(l, I.client) : null); };
   const tel = v => v === '-' ? '' : eauNz(v), telBad = v => v != null && v !== '' && v !== '-' && !/^\d{10,15}$/.test(eauNz(v));
+  if (name === 'rappels_eau') return eauRapPrep(env, I, rob);
   if (name === 'paiement_eau') {
     const r = rob(); if (!r) return { msg: 'Je ne trouve pas ce client dans vos robinets : dites-moi son nom exact.' };
     const v = Math.round(+I.montant || 0); if (!(v > 0)) return { msg: 'Combien ' + r.name + ' a-t-il payé ?' };
@@ -7778,6 +7786,8 @@ async function eauAi(env, e) {
     if (!txt || ['text', 'button', 'interactive'].indexOf(e.type) < 0) return await eauBridge(env, [e]); /* vocal, photo… : Cheikh le voit */
     const K = 'eau-' + n, c = await aiConv(env, K), now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
     c.seen = c.seen || []; if (c.seen.indexOf(e.id) >= 0) return; c.seen = c.seen.concat([e.id]).slice(-40);
+    /* « Écouter le message » / « J'ai déjà payé » sous le rappel (v1058) : fait tout de suite, sans l'assistant. */
+    if (e.type !== 'text' && EAU_TOUCHE.test(txt)) { await aiSave(env, K, c); if (await (await RAP()).touche(env, rapE(env), e).catch(() => false)) return; }
     c.msgs = (c.msgs || []).filter(x => now - x.t < 3 * 864e5); c.msgs.push({ r: 'client', t: now, text: txt }); c.msgs = c.msgs.slice(-14);
     if (c.day !== day) { c.day = day; c.count = 0; }
     /* Cheikh lui parle lui-même, ou ses réponses du jour sont données : le message va à Cheikh. */
@@ -8455,6 +8465,43 @@ async function eauPhotoTpl(env, voir) {
 }
 /* Le client a écrit au 76 260 07 92 depuis moins de 24 heures (ai/eau-in/<numéro>, posé par eauRoute) : la photo part sans attendre l'accord de Meta (v1053). */
 const eauIci = async (env, to) => { try { const o = await env.MEDIA.get('ai/eau-in/' + to); return !!o && Date.now() - (+(await o.text()) || 0) < 23.5 * 3600e3; } catch (e) { return false; } };
+/* Rappels vocaux automatiques des clients de l'eau qui n'ont pas payé (Cheikh, 01/01/2027 : « un rappel automatique pour tous les clients qui n'ont pas payé, chaque 3 jours, en vocal », v1058).
+   Toute la règle est dans outils/rappel-eau.js (envoyé avec le relais, essayé par outils/essai-rappel.js) ; ici, seulement ses outils, son passage (toutes les 5 minutes, scheduled) et
+   l'adresse de la page (/wa/eau/rappels : seulement le compte de Cheikh ; GET = l'état, GET ?voix=1 = l'exemple à écouter, POST = { on }, { max }, { rid, stop }). */
+const RAP = () => import('./rappel-eau.js'), EAU_TOUCHE = /^\s*([ée]couter le message|j.ai d[ée]j[àa] pay[ée])\s*$/i;
+function rapE(env) {
+  const win = async () => Date.now() - (+(await eauPontGet(env)).win || 0) < 23.5 * 3600e3;
+  const E = { contact: EAU_CONTACT, cheikh: EAU_BY, nom: eauNom, date: eauD, dests: eauDests, robs: L => eauOrd(L.filter(x => x.k === 'robinet' && !x.off)), reste: (L, r) => eauAcctOf(L, r, '').reste_par,
+    lignes: async () => { const L = await fsQuery(await saToken(env), 'prive', EAU_F, ['t', 'eau']), g = L.find(x => x.k === 'reglage'); if (g && g.tel) E.contact = contact(g.tel); return L; },
+    say: t => elSay(env, t, 'wo'), son: (to, b) => eauSon(env, to, b, 'audio/mpeg'), txt: (to, t) => eauTxt(env, to, t), post: b => eauPost(env, b), ici: to => eauIci(env, to), iciCheikh: win, passer: e => eauBridge(env, [e]),
+    dire: async t => { if (await win().catch(() => false)) { const r = await eauTxt(env, EAU_BY, t); if (r.ok) return; } await eauTell(env, [{ name: 'Rappels de l\'eau', from: 'rappel', text: t }]); },
+    meta: async (m, p, b) => { const r = await fetch('https://graph.facebook.com/v21.0/' + String(env.WA_WABA_ID || '29092714053755614').replace(/\D/g, '') + '/' + p, { method: m, headers: Object.assign({ Authorization: 'Bearer ' + env.WA_TOKEN }, b ? { 'Content-Type': 'application/json' } : {}), body: b ? JSON.stringify(b) : undefined }), j = await r.json().catch(() => ({}));
+      return { ok: r.ok, j, why: r.ok ? '' : clean((j.error && (j.error.error_user_msg || j.error.message)) || 'refusé par Meta', 200) }; } };
+  return E;
+}
+async function eauRapTick(env) { if (!env.WA_TOKEN || !env.GCP_SA) return; const M = await RAP(), E = rapE(env); await M.modele(env, E).catch(() => {}); await M.presente(env, E).catch(() => {}); await M.passage(env, E); }
+async function eauRapRoute(req, env, url, origin) {
+  let who; try { who = await verify((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '')); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
+  if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
+  try {
+    const M = await RAP(), E = rapE(env);
+    if (req.method === 'GET' && url.searchParams.get('voix')) { const v = await M.exemple(env, E); return v.buf ? new Response(v.buf, { headers: Object.assign({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600' }, cors(origin)) }) : out({ error: 'la voix ne répond pas pour l\'instant' }, 503, origin); }
+    if (req.method === 'POST') { const b = await req.json().catch(() => ({})); await M.regler(env, { on: b.on, max: b.max, rid: b.rid ? String(b.rid) : '', stop: b.stop }); }
+    return out(Object.assign({ ok: true, fr: M.texteFr('Moussa', 3500), wo: M.texteWo('Moussa', 3500) }, await M.etat(env, E)), 200, origin);
+  } catch (e) { return out({ error: clean(String(e && e.message || e), 120) }, 500, origin); }
+}
+/* L'assistant de Cheikh : « où en sont les rappels », « mets les rappels en marche », « pas de rappel pour Omar »… */
+async function eauRapPrep(env, I, rob) {
+  const M = await RAP(), E = rapE(env), F = (op, t) => ({ label: 'Rappels vocaux de l\'eau', T: { kind: 'eauact', op: 'rappel', payload: op, preview: t } }), a = I.action;
+  if (a === 'ecouter') { const v = await M.exemple(env, E), r = v.buf ? await eauSon(env, EAU_BY, v.buf, 'audio/mpeg') : { ok: false }; return r.ok ? { info: '🔔 Voici le rappel (exemple : Moussa, 3 500 F). En français : « ' + M.texteFr('Moussa', 3500) + ' »' } : { msg: 'Le vocal n\'a pas pu être fait pour l\'instant. Réessayez plus tard.' }; }
+  if (a === 'arret_client' || a === 'reprise_client') { const r = rob(); if (!r) return { msg: 'Pour quel client ? Dites-moi son nom exact.' }; const st = a === 'arret_client'; return F({ rid: r.id, stop: st, name: r.name }, '🔔 ' + r.name + ' : ' + (st ? 'plus aucun rappel, même s\'il n\'a pas payé.' : 'les rappels reprennent pour lui.')); }
+  const S = await M.etat(env, E), du = S.clients.filter(x => x.du > 0 && ['go', 'attend', 'paye'].indexOf(x.st) >= 0);
+  if (a === 'marche') return S.on ? { msg: 'Les rappels sont déjà en marche.' } : F({ on: true }, '🔔 Mettre les rappels vocaux en marche\nUn client dont la date limite est passée reçoit un rappel, puis tous les 3 jours' + (S.max ? ', ' + S.max + ' fois au plus par reçu' : ', jusqu\'au paiement') + '. Dès qu\'il paie, ça s\'arrête.\n' + (du.length ? 'En retard aujourd\'hui : ' + du.map(x => x.name + ' (' + fmtF(x.du) + ' F)').join(', ') + '.' : 'Personne n\'est en retard aujourd\'hui.'));
+  if (a === 'arret') return S.on ? F({ on: false }, '🔔 Arrêter tous les rappels vocaux de l\'eau.') : { msg: 'Les rappels sont déjà à l\'arrêt.' };
+  if (a === 'nombre') { const n = [0, 3, 5].indexOf(+I.nombre) >= 0 ? +I.nombre : null; return n == null ? { msg: 'Combien de rappels par reçu : 3, 5, ou jusqu\'au paiement ?' } : F({ max: n }, '🔔 Rappels par reçu : ' + (n ? n + ' au plus' : 'tous les 3 jours, jusqu\'au paiement') + '.'); }
+  const mot = { go: 'rappel au prochain passage', attend: 'prochain rappel', paye: 'vient de payer une partie, prochain rappel', avant: 'pas encore en retard, rappel', dit: 'dit avoir payé, on attend jusqu\'au', fini: 'tous ses rappels sont partis', stop: 'vous avez arrêté ses rappels', sans: 'pas de numéro WhatsApp', chef: 'responsable, jamais de rappel' };
+  return { info: '🔔 Rappels vocaux : ' + (S.on ? 'en marche' : 'à l\'arrêt') + (S.modele === 'APPROVED' ? '' : ' (le message attend encore l\'accord de WhatsApp)') + '.\n' + (S.clients.length ? S.clients.slice(0, 30).map(x => '• ' + x.name + ' : ' + fmtF(x.du || x.reste) + ' F, ' + mot[x.st] + (x.next && x.st !== 'go' ? ' ' + (x.st === 'dit' ? '' : 'le ') + eauD(x.next) : '') + (x.n ? ' (' + x.n + ' parti' + (x.n > 1 ? 's' : '') + ')' : '')).join('\n') : 'Tout le monde a payé.') };
+}
 /* Un reçu ou un ticket de paiement envoyé à un client se voit dans sa discussion (« Messages des clients », v1053), avec ses ✓✓, comme tout message ; la photo est gardée dans le coffre privé.
    Avant, rien ne disait dans la discussion qu'un reçu était parti. Pas ce qui part chez Cheikh, ni du numéro de l'entreprise. Rend le nom de la photo gardée. */
 async function eauNote(env, phoneId, to, id, text, img) {
@@ -8583,6 +8630,7 @@ async function eauExec(env, T) { return T && T.kind === 'eauact' ? eauActDo(env,
 async function eauActDo(env, T) {
   const P = T.payload || {}, now = Date.now(), nid = () => 'wa' + now.toString(36) + Math.random().toString(36).slice(2, 6);
   try {
+    if (T.op === 'rappel') { await (await RAP()).regler(env, P); return 'Fait : ' + (P.rid ? (P.stop ? 'plus de rappel pour ' : 'les rappels reprennent pour ') + P.name : typeof P.on === 'boolean' ? 'les rappels vocaux de l\'eau sont ' + (P.on ? 'en marche' : 'à l\'arrêt') : P.max ? P.max + ' rappels au plus par reçu' : 'rappels tous les 3 jours, jusqu\'au paiement') + '.'; }
     if (T.op === 'wifi') { /* tickets Wi-Fi : vendus au nom de Cheikh, le responsable ; T.vend = un vendeur qui vend depuis son WhatsApp (wfVend, v1044) : à son nom, ses ventes seulement */
       const s = await wfLoad(env), V = T.vend || null, me = V ? V.me : String(env.WF_BOSS || EAU_OWNER).toLowerCase(), to = V ? V.to : EAU_BY; if (V && !s.sellers.includes(me)) return 'Pas fait : vous n\'êtes plus dans la liste des vendeurs.';
       if (P.act === 'donner') { const Lg = await wfLedger(env, s), r = (Lg.v || []).find(x => x.id === P.id); if (!r || (V && r.by !== me)) return 'Pas fait : cette vente est introuvable.'; const was = r.client;
@@ -12399,7 +12447,7 @@ async function ticketsSite(req, url) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(eauProfil(env).catch(() => {})); ctx.waitUntil(eauPhotoTpl(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(eauProfil(env).catch(() => {})); ctx.waitUntil(eauPhotoTpl(env).catch(() => {})); ctx.waitUntil(eauRapTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.eau) await eauAi(env, b.eau); else if (b.eauBoss) await eauBridge(env, [b.eauBoss]); else if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
@@ -12413,6 +12461,7 @@ export default {
     if (url.pathname.startsWith('/wf/')) return wfRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/wa/hook/')) return waHook(req, env, url, ctx);
+    if (url.pathname === '/wa/eau/rappels') return eauRapRoute(req, env, url, origin);
     if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin, ctx);
     if (url.pathname.startsWith('/push/')) return pushRoutes(req, env, url, origin);
     // Lecture d'une photo de l'atelier avec CORS (pour la mettre dans un PDF ou la partager).

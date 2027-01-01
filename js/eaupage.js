@@ -2,7 +2,7 @@
    Refaite le 31/12/2026 (Cheikh, deux captures de son téléphone : « il faut voir comment organiser cette page pour qu'elle soit plus propre, mieux accessible ;
    le message qui dit que c'est seulement moi, ce n'est pas important », v1054). Tout ce qui sert tient sur le premier écran du téléphone :
    1) l'argent dans un seul cadre : ce que les clients doivent (touché : la liste de ceux qui doivent), puis Entrées, Sorties, Reste en caisse sur une ligne (touchés : leur détail) ;
-   2) « Faire le relevé » en grand, puis quatre cases : Robinets et comptes, Messages des clients, Nouveau client, Prix de l'eau ;
+   2) « Faire le relevé » en grand, puis les cases : Robinets et comptes, Messages des clients, Nouveau client, Prix de l'eau, Rappels vocaux (v1058) ;
    3) ce qui attend, une ligne chacun : reçus à imprimer, reçus pas encore partis ;
    4) la liste, avec sa recherche et « + Ajouter » juste au-dessus d'elle ; rangée par jour, le montant et l'état à droite.
    js/prive.js garde les clients, les calculs, l'écriture et les fenêtres : SU_EAUPAGE.shell(lecture, onglets), .draw(o), .cash(o, k). */
@@ -30,7 +30,7 @@
       '<div class="ep-cash"><button type="button" id="epIn"><small>Entrées</small><b>' + F(o.tin) + '</b></button><button type="button" id="epOut"><small>Sorties</small><b>' + F(o.tout) + '</b></button><button type="button" id="epBal"><small>Reste en caisse</small><b>' + F(o.tin - o.tout) + '</b></button></div></div>' +
       '<div class="ep-act' + (o.RO ? ' ro' : '') + '">' + (o.RO ? '' : tile('eRel', I.doc, 'Faire le relevé', 'Compteurs et reçus', ' main')) +
       tile('eRob', I.team, 'Robinets et comptes', pl(o.nb, 'client(s)')) +
-      (o.RO ? '' : tile('eMsg', I.chat, 'Messages des clients', 'Lire et répondre') + tile('eNew', I.user, 'Nouveau client', 'Son robinet') + tile('eReg', I.tag, 'Prix de l\'eau', a.fmt(o.prix) + ' F / ' + a.esc(o.unit))) + '</div>' +
+      (o.RO ? '' : tile('eMsg', I.chat, 'Messages des clients', 'Lire et répondre') + tile('eNew', I.user, 'Nouveau client', 'Son robinet') + tile('eReg', I.tag, 'Prix de l\'eau', a.fmt(o.prix) + ' F / ' + a.esc(o.unit)) + tile('eRap', window.SU_RAPPEL.ic, 'Rappels vocaux', '<span id="epRapS">' + window.SU_RAPPEL.sub() + '</span>', ' wide')) + '</div>' +
       (o.nPrt ? todo('ePrt', I.print, pl(o.nPrt, 'reçu(s)') + ' à imprimer', o.nPrt > 1 ? 'Clients sans numéro' : 'Client sans numéro', 'Imprimer') : '') +
       (o.nSnd ? todo('eSnd', I.send, pl(o.nSnd, 'reçu(s)') + ' pas encore parti' + (o.nSnd > 1 ? 's' : ''), 'Sur WhatsApp', 'Envoyer') : '');
   }
@@ -64,6 +64,7 @@
     put(k, top(o)); put(l, o.L.length ? rows(o, o.L) : '<div class="empty">' + (o.q ? 'Aucun résultat pour « ' + A().esc(o.q) + ' ».' : o.RO ? 'Rien pour l\'instant.' : 'Rien pour l\'instant. Touchez « + Ajouter ».') + '</div>');
     /* Rebranché à chaque fois : les touches suivent les données du moment. */
     Object.keys(o.act).forEach(function (i) { if ($(i)) $(i).onclick = o.act[i]; });
+    if ($('eRap')) $('eRap').onclick = function () { window.SU_RAPPEL.open(); }; /* js/rappels.js (v1058) */
     ['epIn', 'epOut', 'epBal'].forEach(function (i, n) { $(i).onclick = function () { cash(o, ['in', 'out', ''][n]); }; });
     l.onclick = function (e) { var b = e.target.closest('button[data-id]'); if (b) o.open(b.dataset.id); };
   }

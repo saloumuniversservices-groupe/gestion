@@ -9,7 +9,7 @@ name: Mise à jour du relais Cloudflare
 on:
   push:
     branches: [main]
-    paths: ['outils/saloum-envoi.js', 'outils/photo-recu.js','.github/workflows/relais.yml']
+    paths: ['outils/saloum-envoi.js', 'outils/photo-recu.js', 'outils/rappel-eau.js', '.github/workflows/relais.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,7 @@ jobs:
       SCRIPT: saloum-envoi
       FILE: outils/saloum-envoi.js
       PHOTO: outils/photo-recu.js # dessine la photo du reçu d'eau (v1048), envoyé avec le relais
+      RAPPEL: outils/rappel-eau.js # les rappels vocaux de l'eau (v1058), envoyé avec le relais
     steps:
       - name: Pas de clé Cloudflare, rien à faire
         if: env.CF_TOKEN == ''
@@ -35,7 +36,7 @@ jobs:
           node-version: 20
       - name: Le relais n'a pas d'erreur
         if: env.CF_TOKEN != ''
-        run: node --check "$FILE" && node --check "$PHOTO" && node outils/essai-console.js "$FILE"
+        run: node --check "$FILE" && node --check "$PHOTO" && node outils/essai-rappel.js && node outils/essai-console.js "$FILE"
       - name: Envoyer le relais chez Cloudflare (liaisons et secrets gardés)
         if: env.CF_TOKEN != ''
         run: |
@@ -66,7 +67,8 @@ jobs:
           curl -sS -X PUT -H "$auth" "$api/accounts/$acc/workers/scripts/$SCRIPT" \
             -F "metadata=@meta.json;type=application/json" \
             -F "saloum-envoi.js=@$FILE;type=application/javascript+module" \
-            -F "photo-recu.js=@$PHOTO;type=application/javascript+module" -o rep.json
+            -F "photo-recu.js=@$PHOTO;type=application/javascript+module" \
+            -F "rappel-eau.js=@$RAPPEL;type=application/javascript+module" -o rep.json
           if [ "$(jq -r .success rep.json)" != "true" ]; then echo "Cloudflare a refusé :"; jq -c .errors rep.json; exit 1; fi
           echo "Relais envoyé. Version : $(jq -r '.result.etag // .result.id // "?"' rep.json)"
           # Vérifier que rien n'a disparu.
