@@ -7333,7 +7333,8 @@ const EAU_SON = /^(audio\/|image\/(jpeg|png|webp)$)/;
 /* L'état de chaque message envoyé depuis le numéro de l'eau (✓✓ livré, ✓✓ bleu lu, micro bleu écouté, v1050) : un tout petit fichier par état, tout est dans son nom
    (`ai/eau-st/<heure>-<état>-<message>`), donc deux états qui arrivent ensemble ne s'effacent pas ; la liste seule suffit pour les lire. */
 const EAU_ETAT = { delivered: 'd', read: 'r', played: 'p', failed: 'f' };
-const eauEtatPut = (env, e) => env.MEDIA.put('ai/eau-st/' + Date.now() + '-' + EAU_ETAT[e.status] + '-' + encodeURIComponent(e.id), e.err || '1', { httpMetadata: { contentType: 'text/plain' } });
+const eauEtatPut = async (env, e) => { await env.MEDIA.put('ai/eau-st/' + Date.now() + '-' + EAU_ETAT[e.status] + '-' + encodeURIComponent(e.id), e.err || '1', { httpMetadata: { contentType: 'text/plain' } });
+  if (e.status === 'failed') { try { await eauPayEchec(env, e.id); } catch (x) {} } }; /* le reçu d'un paiement pas arrivé chez le client vient chez Cheikh (v1073) */
 async function eauEtats(env, since) {
   const N = { d: 'delivered', r: 'read', p: 'played', f: 'failed' }, L = (await r2All(env, 'ai/eau-st/').catch(() => [])).map(o => ({ key: o.key, m: /^(\d+)-([drpf])-(.+)$/.exec(String(o.key).split('/')[2] || '') })).filter(x => x.m && +x.m[1] > since);
   return Promise.all(L.map(async x => { const e = { k: 'status', id: decodeURIComponent(x.m[3]), status: N[x.m[2]], t: Math.floor(+x.m[1] / 1000) }; if (x.m[2] === 'f') { const o = await env.MEDIA.get(x.key).catch(() => null); if (o) e.err = clean(await o.text(), 160); } return e; }));
@@ -7544,7 +7545,8 @@ function eauBossSys(D) {
     '- rappels_eau : les rappels vocaux automatiques en wolof. Un client qui n\'a pas payé reçoit un rappel le 3e jour après son relevé (sans attendre la date limite), puis tous les 4 jours jusqu\'au paiement (réglable : 3 ou 5 au plus par reçu) ; il s\'arrête dès qu\'il paie, et attend quand le client dit avoir payé. WhatsApp ne laisse pas envoyer un vocal à quelqu\'un qui n\'a pas écrit depuis 24 heures : il reçoit alors un message avec la touche « Écouter le message », et le vocal part quand il la touche. Dans le logiciel : Mon espace privé › Rappels vocaux.\n' +
     '- ticket_wifi : vendre des tickets Wi-Fi (espèces, Wave, Orange Money, gratuit, ou à crédit = la créance est notée avec le nom du client et le jour où il paiera), noter qu\'un crédit vendu dans le logiciel est payé, donner un ticket jamais connecté à un autre client (autre_client) et changer le forfait d\'un ticket jamais connecté (changer_forfait) ; chercher_ticket_wifi : trouver un ticket dans la console. Les vendeurs vendent aussi leurs tickets en écrivant à ce numéro.\n' +
     '- Tous les messages des clients de l\'eau (écrits, vocaux, photos) lui sont recopiés ici : pour répondre à un client, il fait « Répondre » sur son message, par écrit ou en vocal (sa voix part telle quelle), ou il ouvre « Messages des clients » dans le logiciel. Quand tu marches, tu réponds toi-même à leurs messages écrits, avec leur compte, et la copie lui montre ta réponse ; à un vocal ou une photo d\'un client, c\'est lui qui répond.\n' +
-    '- Un client sans numéro WhatsApp : son reçu ne vient plus sur le WhatsApp de Cheikh, il s\'imprime dans le logiciel (Robinets d\'eau › « Imprimer les reçus des clients sans numéro », ou « Imprimer » sur la ligne du client dans « Faire le relevé »). S\'il te demande un reçu, envoyer_eau a=moi marche toujours. Quand Cheikh te parle en vocal, tu lui réponds en vocal.\n' +
+    '- Le reçu d\'un paiement part tout seul chez le client dès que le paiement est noté ; client sans numéro WhatsApp, ou numéro qui ne reçoit pas WhatsApp : ce reçu arrive sur le WhatsApp de Cheikh.\n' +
+    '- Le reçu du RELEVÉ d\'un client sans numéro WhatsApp ne vient plus sur le WhatsApp de Cheikh, il s\'imprime dans le logiciel (Robinets d\'eau › « Imprimer les reçus des clients sans numéro », ou « Imprimer » sur la ligne du client dans « Faire le relevé »). S\'il te demande un reçu, envoyer_eau a=moi marche toujours. Quand Cheikh te parle en vocal, tu lui réponds en vocal.\n' +
     '- Un chiffre à la fin du nom d\'un client (« Omar Ndiaye 2 ») distingue seulement deux clients du même nom : garde-le avec Cheikh, dans tes réponses et dans client_eau ; il ne s\'écrit jamais sur le reçu, le ticket ou le message du client. Deux clients du même nom et Cheikh ne dit pas lequel : demande-lui.\n' +
     'COMMENT FAIRE :\n' +
     '1) Chaque action passe par son outil, qui prépare une fiche ; c\'est son « oui » qui enregistre. Ne dis jamais que c\'est fait. Plusieurs actions dans son message = tous les outils dans la même réponse.\n' +
@@ -7634,7 +7636,7 @@ async function eauBossPrep(env, name, I, B, e, s) {
     return { label: 'Paiement de l\'eau', T: { kind: 'eauact', op: 'pay', payload: { rid: r.id, amount: v, mode, d, by, tell },
       preview: '💰 ' + r.name + ' a payé ' + fmtF(v) + ' F en ' + mode + ', le ' + eauD(d) + (by !== r.name ? '\nPayé par : ' + by : '') + '\nIl devait : ' + fmtF(a.reste_a_payer) + ' F' + (a.avance ? ' (avance déjà donnée : ' + fmtF(a.avance) + ' F)' : '') +
         '\nAprès ce paiement : ' + (rest > 0 ? 'il restera ' + fmtF(rest) + ' F à payer.' : adv ? 'tout est payé, avance de ' + fmtF(adv) + ' F pour le prochain reçu.' : 'tout est payé.') +
-        (dup ? '\n⚠️ Le même montant est déjà noté pour lui ce jour-là : si c\'est le même, répondez « non ».' : '') + (tell ? '\n' + (eauDests(r).length ? 'Le ticket « PAIEMENT REÇU » partira sur son WhatsApp.' : 'Pas de numéro : le ticket « PAIEMENT REÇU » s\'imprime dans le logiciel (Robinets d\'eau).') : '') } };
+        (dup ? '\n⚠️ Le même montant est déjà noté pour lui ce jour-là : si c\'est le même, répondez « non ».' : '') + (tell ? '\n' + (eauDests(r).length ? 'Le reçu « PAIEMENT REÇU » partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : le reçu « PAIEMENT REÇU » arrivera ici, chez vous.') : '') } };
   }
   if (name === 'releve_eau') {
     const idx = +String(I.index == null ? '' : I.index).replace(',', '.'); if (I.index == null || I.index === '' || !(idx >= 0)) return { msg: 'Quel chiffre montre le compteur ?' };
@@ -7716,7 +7718,7 @@ async function eauBossPrep(env, name, I, B, e, s) {
     if (rc && x.first) return { msg: 'C\'est un premier relevé non facturé : il n\'y a pas de reçu à envoyer.' };
     const r = L.find(z => z.id === x.rid) || x, R = B.R;
     if (I.a === 'moi') { const ttl = rc ? 'reçu d\'eau de ' + (r.name || x.name) + ' du ' + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA' : 'ticket du paiement de ' + r.name + ' du ' + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA';
-      const pdf = rc ? eauPdf(x, R) : eauPayPdf(R, r, +x.amount || 0, x.mode, x.d, x.by, eauRestAt(L, r, x));
+      const pdf = rc ? eauPdf(x, R, eauAcctOf(L, r, '').reste_par[x.id]) : eauPayPdf(R, L, r, x);
       const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true, { title: ttl, fn: (rc ? 'recu-eau-' : 'paiement-eau-') + (x.d || '') + '.pdf' }).catch(() => false);
       return { info: ok ? (rc ? 'Le reçu' : 'Le ticket') + ' de ' + (r.name || x.name) + ' est juste au-dessus : vous pouvez le transférer ou l\'imprimer.' : (rc ? 'Le reçu' : 'Le ticket') + ' n\'a pas pu partir. Réessayez dans un instant.' }; }
     const to = eauDests(r); if (!to.length) return { msg: r.name + ' n\'a pas de numéro WhatsApp : imprimez ' + (rc ? 'son reçu' : 'son ticket') + ' dans le logiciel (Robinets d\'eau), ou donnez-moi son numéro.' };
@@ -8427,13 +8429,20 @@ function eauNom(n) {
   const s = String(n || '').trim(), r = s.replace(/\s*\(\s*(?:n\s*[°ºo.]?\s*)?\d{1,2}\s*\)$|\s*-\s*\d{1,2}$|\s+(?:n[°ºo.]\s*|n(?=\d)|num[ée]ro\s+|#\s*)?\d{1,2}$|([^\d\s.,\/])\d{1,2}$/i, '$1').trim();
   return /[a-zà-ÿ]{2}/i.test(r) ? r : s;
 }
-function eauPdf(x, R) {
+/* m = où en est ce relevé ({ paid, rest }, eauAcctOf().reste_par[id]) : déjà payé, en tout ou en partie, le reçu le dit (v1073 ; comme suite() de js/releve.js). */
+const eauMF = n => fmtF(n).replace(/[\u00a0\u202f]/g, ' ') + ' FCFA';
+function eauBas(m, x) {
+  const lim = ['Date limite de paiement', eauD(x.due)]; if (!m || !(m.paid > 0)) return [lim];
+  return m.rest > 0 ? [['Déjà payé', eauMF(m.paid)], ['RESTE À PAYER : ' + eauMF(m.rest), '', 'n'], lim] : [['REÇU PAYÉ', '', 'n']];
+}
+const eauBillTitle = (x, m) => 'reçu d\'eau du ' + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA' + (m && !m.rest ? ', tout est payé' : (m && m.paid > 0 ? ', déjà payé ' + fmtF(m.paid) + ' FCFA, reste ' + fmtF(m.rest) + ' FCFA' : '') + ' à payer avant le ' + eauD(x.due));
+function eauPdf(x, R, m) {
   /* Ticket de 80 mm, noir et blanc, comme les fiches de novembre et les tickets du Wi-Fi (demande du propriétaire, 10/12/2026) : imprimable sur l'imprimante thermique. */
   const U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, F = n => fmtF(n) + ' FCFA', K = [0, 0, 0];
   const rows = [['Client', eauNom(x.name)]]; /* pas de numéro (rang ou robinet) sur le reçu, demande du propriétaire du 10/12/2026 */
   if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
   else { rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
-    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ['Date limite de paiement', eauD(x.due)]); } /* plus de « Délai de paiement : le 15 de chaque mois » (Cheikh, 01/01/2027, v1056) ; pareil dans billT() de js/prive.js */
+    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ...eauBas(m, x)); } /* plus de « Délai de paiement : le 15 de chaque mois » (Cheikh, 01/01/2027, v1056) ; pareil dans billT() de js/prive.js */
   /* Papier de 80 mm : la tête n'imprime que 72 mm, donc la page fait 72 mm de large et rien ne déborde (demande du propriétaire, 10/12/2026). Décoré, mais seulement en noir (demande du propriétaire, 10/12/2026) : cadre arrondi, bandeau du titre, vagues d'eau, montant encadré, « Jërëjëf ». */
   return eauTicket('REÇU D\'EAU', 'Relevé du ' + eauD(x.d), R.nom || EAU_NOM, rows);
 }
@@ -8442,7 +8451,8 @@ function eauPdf(x, R) {
 function eauTicket(title, sub1, sub2, rows) {
   const K = [0, 0, 0], W = [255, 255, 255], m = pdfDoc(72, 200), wid = (t, st, sz) => { m.font(st, sz, K); return m.width(String(t)); };
   m.font('normal', 10, K); const subL = m.split(String(sub2 || ''), 64);
-  const L = rows.map(rw => { const big = /^MONTANT|^PAY/.test(rw[0]), ls = big ? 12.5 : 10.5, lv = big ? 12.5 : 11.5, v = String(rw[1]);
+  const L = rows.map(rw => { if (rw[2] === 'n') { let z = 13; while (z > 7 && wid(rw[0], 'bold', z) > 62) z -= 0.25; return { l: rw[0], n: true, z, h: 12 }; } /* la bande noire : « RESTE À PAYER … », « TOUT EST PAYÉ » (v1073) */
+    const big = /^MONTANT|^PAY/.test(rw[0]), gros = /^PAY/.test(rw[0]), ls = gros ? 14 : big ? 12.5 : 10.5, lv = gros ? 15 : big ? 12.5 : 11.5, v = String(rw[1]);
     const fit = wid(rw[0], big ? 'bold' : 'normal', ls) + wid(v, 'bold', lv) + 4 <= (big ? 61 : 65);
     let vl = [v]; if (!fit) { m.font('bold', lv, K); vl = m.split(v, big ? 61 : 65); }
     return { l: rw[0], v: vl, big, fit, ls, lv, h: big ? (fit ? 13 : 13 + 6 * vl.length) : (fit ? 8 : 8 + 5.6 * vl.length) }; });
@@ -8455,12 +8465,14 @@ function eauTicket(title, sub1, sub2, rows) {
   D.font('normal', 10, K); subL.forEach(t => { D.text(t, 36, y, { align: 'center' }); y += 4.8; });
   wave(y); y += 8;
   L.forEach((r, ri) => {
-    if (r.big) { D.rrect(2.5, y - 6, 67, r.h - 3, 1.8, null, K, 1); D.font('bold', r.ls, K); D.text(r.l, 5, y); D.font('bold', r.lv, K);
-      if (r.fit) D.text(r.v[0], 67, y, { align: 'right' }); else r.v.forEach((t, i) => D.text(t, 67, y + 6 * (i + 1), { align: 'right' })); }
+    const c = r.big && r.fit ? 0.8 : 0, o = ri && !L[ri - 1].big ? 1 : 0;
+    if (r.n) { D.rrect(2.5, y + o - 5.5, 67, 9.5, 1.8, K); D.font('bold', r.z, W); D.text(r.l, 36, y + o + 0.9, { align: 'center' }); y += r.h; return; }
+    if (r.big) { y += 1.5; /* le cadre ne touche plus la ligne du dessus (v1073) */ D.rrect(2.5, y - 6, 67, r.h - 3, 1.8, null, K, 1); D.font('bold', r.ls, K); D.text(r.l, 5, y + c); D.font('bold', r.lv, K);
+      if (r.fit) D.text(r.v[0], 67, y + c, { align: 'right' }); else r.v.forEach((t, i) => D.text(t, 67, y + 6 * (i + 1), { align: 'right' })); }
     else { D.font('normal', r.ls, K); D.text(r.l, 3.5, y); D.font('bold', r.lv, K);
       if (r.fit) D.text(r.v[0], 68.5, y, { align: 'right' }); else r.v.forEach((t, i) => D.text(t, 68.5, y + 5.6 * (i + 1), { align: 'right' }));
-      if (!(L[ri + 1] || {}).big) dash(y + r.h - 5.2); } /* pas de trait juste au-dessus du cadre du montant (v1052) */
-    y += r.h; });
+      const nx = L[ri + 1]; if (nx && !nx.big && !nx.n) dash(y + r.h - 5.2); } /* pas de trait juste avant un cadre, une bande ou la vague */
+    y += r.h - (r.big ? 1.5 : 0); });
   y -= 2; wave(y); y += 7.5; D.font('bold', 13, K); D.text('Jërëjëf !', 36, y, { align: 'center' });
   const pdf = D.output(); pdf.T = { title, sub1, sub2, rows }; return pdf; /* T : les mêmes lignes, pour la photo (eauPhoto) */
 }
@@ -8545,7 +8557,7 @@ async function eauNote(env, phoneId, to, id, text, img) {
 async function eauPhoto(env, phoneId, to, nm, title, T, tel, ecrit) {
   const libre = phoneId === EAU_PID && (to === EAU_BY ? Date.now() - (+(await eauPontGet(env)).win || 0) < 23.5 * 3600e3 : !!ecrit || await eauIci(env, to));
   if (!libre && (await eauPhotoTpl(env, true)) !== 'APPROVED') return false;
-  const img = await eauImg({ title: clean(T.title, 40), sub1: clean(T.sub1, 60), sub2: clean(T.sub2, 90), rows: (Array.isArray(T.rows) ? T.rows : []).slice(0, 12).map(r => [clean(r && r[0], 60), clean(r && r[1], 80)]) }); if (!img) return false;
+  const img = await eauImg({ title: clean(T.title, 40), sub1: clean(T.sub1, 60), sub2: clean(T.sub2, 90), rows: (Array.isArray(T.rows) ? T.rows : []).slice(0, 12).map(r => [clean(r && r[0], 60), clean(r && r[1], 80), r && r[2] === 'n' ? 'n' : '']) }); if (!img) return false;
   const G = 'https://graph.facebook.com/v21.0/' + phoneId, H = { Authorization: 'Bearer ' + env.WA_TOKEN }, fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'image/png'); fd.append('file', new Blob([img], { type: 'image/png' }), 'recu-eau.png');
   const mid = (await (await fetch(G + '/media', { method: 'POST', headers: H, body: fd })).json().catch(() => ({}))).id || ''; if (!mid) return false;
   const L = [clean(nm, 60) || 'cher client', title, contact(tel)], b = libre ? { type: 'image', image: { id: mid, caption: fill(EAU_IMG_TEXT, L) } } : { type: 'template', template: { name: EAU_IMG, language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'image', image: { id: mid } }] }, { type: 'body', parameters: L.map(t => ({ type: 'text', text: t })) }] } };
@@ -8603,9 +8615,12 @@ async function eauDo(env, P) {
     /* Le reçu part à chaque numéro du client (jusqu'à 2, chacun avec son nom : le père et le fils…) ; sans numéro, il s'imprime depuis le logiciel
        (Cheikh, 31/12/2026 : « je ne veux plus recevoir les relevés sur mon numéro », v1052 ; avant, il partait chez lui). */
     if (!x.first && !(+x.amount > 0)) note = ' Rien consommé : pas de reçu à payer envoyé.';
-    else if (!x.first) { const nz =v => String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), T = [[nz(x.phone), x.name], [nz(x.phone2), x.name2 || x.name]].filter(t => /^\d{10,15}$/.test(t[0])), pdf = eauPdf(x, R), got = [];
+    else if (!x.first) { const nz =v => String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), T = [[nz(x.phone), x.name], [nz(x.phone2), x.name2 || x.name]].filter(t => /^\d{10,15}$/.test(t[0])), got = [];
       if (!T.length) note = EAU_IMPR;
-      else { for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1]).catch(() => false)) got.push(t[1]); } if (got.length) x.sent = Date.now();
+      else { /* il avait une avance : elle est déjà retirée sur ce reçu (v1073) */
+        let m = null; try { m = eauAcctOf(await fsQuery(tok, 'prive', EAU_FB, ['t', 'eau']), { id: x.rid, name: x.name }, '').reste_par[id] || null; } catch (e) {}
+        const pdf = eauPdf(x, R, m), title = eauBillTitle(x, m);
+        for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1], false, { title }).catch(() => false)) got.push(t[1]); } if (got.length) x.sent = Date.now();
         note = got.length ? ' Le reçu est parti sur le WhatsApp de ' + got.join(' et ') + '.' : ' Le reçu n\'a pas pu partir sur WhatsApp : envoyez-le depuis le logiciel (Mon espace privé).'; } }
     if (x.sent) await fsCommitTx(tok, null, [fsUpd(root, 'prive/' + id, { sent: x.sent })]).catch(() => {});
     return (P.rob ? 'Nouveau client ' + x.name + ' ajouté à vos robinets' + (x.phone ? '' : ' (sans numéro : ajoutez-le plus tard dans Mon espace privé si vous l\'avez)') + '. ' : '') + 'Fait : relevé de ' + x.name + ' enregistré' + (x.first ? ' (premier relevé, non facturé).' : ' : ' + x.conso + ' ' + (x.unit || 'm³') + ', ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due) + '.') + note;
@@ -8623,17 +8638,34 @@ const eauOrd = l => l.slice().sort((x, y) => (eauNumOf(x) - eauNumOf(y)) || ((+x
 const eauReg = L => { const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', fixe: 0, nom: EAU_NOM }, L.find(x => x.k === 'reglage') || {}); if (!R.nom || /^Service de distribution d/.test(R.nom)) R.nom = EAU_NOM; return R; };
 /* À qui envoyer : les numéros du client (jusqu'à 2, chacun avec son nom) ; vide = personne, à imprimer (comme dests() de js/prive.js). */
 function eauDests(r) { const T = [[eauNz(r.phone), r.name], [eauNz(r.phone2), r.name2 || r.name]].filter(t => /^\d{10,15}$/.test(t[0])); if (T.length > 1 && T[0][0] === T[1][0]) T.pop(); return T; }
-/* Ticket « PAIEMENT REÇU » (comme payPdf() de js/prive.js). */
-function eauPayPdf(R, r, v, mode, d, by, rest) {
-  const F = n => fmtF(n) + ' FCFA';
-  return eauTicket('PAIEMENT REÇU', 'Eau · ' + eauD(d), R.nom || EAU_NOM, [['Client', eauNom(r.name)], ['Payé par', eauNom(by || r.name)], ['Date', eauD(d)], ['Moyen', mode || ''], ['MONTANT REÇU', F(v)], [rest > 0 ? 'Reste à payer' : 'Compte', rest > 0 ? F(rest) : 'Tout est payé']]);
+/* Reçu d'un paiement d'eau, revu (Cheikh, 01/01/2027 : « les reçus après les paiements d'eau, il faut le revoir », v1073) : vous deviez, payé, reste à payer avec sa date limite, ou l'avance ;
+   plus de date ni de nom écrits deux fois. Les mêmes règles que etat(), paie() et dit() de js/releve.js : ils changent ensemble (outils/essai-recu.js le vérifie).
+   eauPayEtat : le compte juste avant et juste après le paiement y ; L = toutes les lignes de l'eau. */
+function eauPayEtat(L, r, y) {
+  const all = L.filter(z => z.k === 'releve' && z.rid === r.id), ids = {}; all.forEach(z => { ids[z.id] = 1; });
+  const v = Math.round(+y.amount || 0), k = z => String(z.d || '') + String(+z.at || 0), ky = k(y), me = z => y.id && z.id ? z.id === y.id : z.at === y.at && +z.amount === +y.amount;
+  const B = all.filter(x => !x.first && !x.hist && !x.paidBefore && +x.amount > 0 && ((y.rel && x.id === y.rel) || k(x) <= ky)).sort((p, q) => k(p) > k(q) ? 1 : -1);
+  const av = L.filter(z => z.k === 'in' && (z.rid === r.id || (z.rel && ids[z.rel])) && !me(z) && k(z) <= ky).reduce((s, z) => s + Math.round(+z.amount || 0), 0), pour = []; let t = 0, due = '';
+  B.forEach(x => { const a = t; t += Math.round(+x.amount); if (av < t && av + v > a) pour.push(x.d || ''); if (!due && av + v < t) due = x.due || ''; });
+  return { du: Math.max(0, t - av), reste: Math.max(0, t - av - v), avance: Math.max(0, av + v - t), pour, due };
 }
-/* Ce qui restait juste après un paiement déjà noté (comme payPrint() de js/prive.js). */
-function eauRestAt(L, r, y) {
-  const k = z => String(z.d || '') + String(+z.at || 0), rels = L.filter(z => z.k === 'releve' && z.rid === r.id), ids = {}; rels.forEach(z => { ids[z.id] = 1; });
-  const P = L.filter(z => z.k === 'in' && (z.rid === r.id || (z.rel && ids[z.rel]))), done = P.filter(z => k(z) <= k(y)).reduce((t, z) => t + (+z.amount || 0), 0) + (P.some(z => z.id === y.id) ? 0 : +y.amount || 0);
-  const bills = rels.filter(z => !z.first && (z.d || '') <= (y.d || '')).reduce((t, z) => t + (z.paidBefore ? 0 : Math.round(+z.amount || 0)), 0); return Math.max(0, bills - done);
+const eauPayO = (r, y) => ({ nom: eauNom(r.name), par: eauNom(y.by || r.name), mode: y.mode || '', v: Math.round(+y.amount || 0), d: y.d || '' });
+function eauPayRows(e, o) {
+  const F = eauMF, D = eauD, R = [['Client', o.nom]], p = e.pour, n = p.length; if (o.par && o.par !== o.nom) R.push(['Payé par', o.par]);
+  if (n) R.push(n > 2 ? ['Relevés', n + ', depuis le ' + D(p[0])] : [n > 1 ? 'Relevés du' : 'Relevé du', p.map(D).join(' et ')]);
+  if (e.du > 0) R.push(['Vous deviez', F(e.du)]);
+  if (o.mode) R.push(['Moyen de paiement', o.mode]);
+  R.push(['PAYÉ', F(o.v)], [e.reste > 0 ? 'RESTE À PAYER : ' + F(e.reste) : 'TOUT EST PAYÉ', '', 'n']);
+  if (e.reste > 0 && e.due) R.push(['Date limite de paiement', D(e.due)]);
+  if (e.avance > 0) R.push(['Avance (prochain reçu)', F(e.avance)]);
+  return R;
 }
+function eauPayDit(e, o) {
+  const F = eauMF; return 'paiement reçu : ' + F(o.v) + (o.par && o.par !== o.nom ? ' (payé par ' + o.par + ')' : '') + (e.reste > 0 ? ', il vous reste ' + F(e.reste) + ' à payer' + (e.due && e.due >= (o.d || '') ? ' avant le ' + eauD(e.due) : '') :
+    ', tout est payé' + (e.avance > 0 ? ', avance de ' + F(e.avance) + ' pour le prochain reçu' : ''));
+}
+/* Le reçu (PDF, et ses lignes pour la photo) d'un paiement y noté pour le robinet r. */
+const eauPayPdf = (R, L, r, y) => { const o = eauPayO(r, y); return eauTicket('PAIEMENT REÇU', 'Le ' + eauD(o.d), R.nom || EAU_NOM, eauPayRows(eauPayEtat(L, r, y), o)); };
 /* Envoie un PDF à tous les numéros du client (sans numéro : rien ne part, il s'imprime). mk(forMe, nom) = le titre du message (vide = celui du reçu). */
 async function eauToAll(env, r, pdf, x, R, mk, fn) {
   const T = eauDests(r), got = [];
@@ -8641,7 +8673,41 @@ async function eauToAll(env, r, pdf, x, R, mk, fn) {
   for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1], false, { title: mk ? mk(false, t[1]) : '', fn }).catch(() => false)) got.push(t[1]); }
   return { n: got.length, note: got.length ? ' Parti sur le WhatsApp de ' + got.join(' et ') + '.' : ' L\'envoi sur WhatsApp n\'a pas marché : renvoyez-le depuis le logiciel (Mon espace privé).' };
 }
-const eauPayTitle = (r, x, rest) => (forMe, nm) => (forMe ? 'paiement de ' + r.name + ' : ' : 'paiement reçu : ') + fmtF(x.amount) + ' FCFA' + (x.by && [eauNom(nm), eauNom(r.name)].indexOf(eauNom(x.by)) < 0 ? ' (payé par ' + eauNom(x.by) + ')' : '') + (rest > 0 ? ', reste ' + fmtF(rest) + ' FCFA' : ', tout est payé');
+const eauPayTitle = (L, r, y) => () => eauPayDit(eauPayEtat(L, r, y), eauPayO(r, y));
+/* « Le reçu doit partir chez le client automatiquement une fois payé » (Cheikh, 01/01/2027, v1073). Un paiement noté garde `recu: 'attente'` jusqu'à ce que son reçu soit parti ('parti', `sent`).
+   Le logiciel l'envoie tout de suite ; pas de réseau à ce moment-là, téléphone éteint, envoi raté : ce passage (toutes les 5 minutes, scheduled) l'envoie à sa place, 3 minutes après le paiement
+   au plus tôt (le téléphone a le temps de le faire), jamais deux fois (eau-log/ dit s'il est déjà parti). 3 essais au plus ; plus de 3 jours : rien.
+   « Si le client n'a pas de WhatsApp, il part directement sur mon numéro » (même jour) : pas de numéro, ou WhatsApp répond que ce numéro ne reçoit rien (eauPayEchec) = le reçu arrive chez Cheikh (eauPayMoi).
+   Seulement le reçu d'un paiement : celui du relevé d'un client sans numéro s'imprime toujours, sans passer chez lui (sa demande du 31/12/2026). */
+async function eauEnvoyes(env, de, max) { /* ce qui est parti du numéro de l'eau depuis `de`, le plus récent d'abord */
+  const a = (await r2All(env, 'eau-log/').catch(() => [])).filter(o => +(/^eau-log\/(\d+)/.exec(o.key) || [])[1] >= de).sort((x, y) => x.key < y.key ? 1 : -1).slice(0, max || 300), E = [];
+  for (const j of await Promise.all(a.map(async o => { try { const f = await env.MEDIA.get(o.key); return f ? JSON.parse(await f.text()) : null; } catch (e) { return null; } }))) { ((j && j.ev) || []).forEach(e => { if (e.k === 'out') E.push(Object.assign({}, e, { text: String(e.text || '').replace(/[\u00a0\u202f]/g, ' ') })); }); }
+  return E;
+}
+const eauPayMot = y => 'paiement reçu : ' + eauMF(y.amount);
+const eauDejaParti = async (env, y, T) => (await eauEnvoyes(env, Math.max(0, +y.at || 0) - 5000)).some(e => !e.fail && T.some(t => t[0] === String(e.to)) && e.text.indexOf(eauPayMot(y)) >= 0);
+const eauPayMoi = (env, R, L, r, y, why) => eauSend(env, EAU_BY, eauPayPdf(R, L, r, y), y, R, 'Cheikh', true, { title: r.name + ' (' + (why || 'pas de numéro WhatsApp') + '), ' + eauPayDit(eauPayEtat(L, r, y), eauPayO(r, y)).replace('il vous reste', 'il lui reste'), fn: 'paiement-eau-' + (y.d || '') + '.pdf' }).catch(() => false);
+/* WhatsApp dit après coup que le message n'est pas arrivé (numéro sans WhatsApp…) : si c'était le reçu d'un paiement de ces 3 derniers jours, il vient chez Cheikh, une seule fois. */
+async function eauPayEchec(env, id) {
+  const now = Date.now(), e = (await eauEnvoyes(env, now - 3 * 864e5, 120)).find(x => x.id === id); if (!e || !/paiement reçu : /.test(e.text) || String(e.to) === EAU_BY) return false;
+  const tok = await saToken(env), L = await fsQuery(tok, 'prive', EAU_FB.concat(['recu']), ['t', 'eau']), r = L.find(x => x.k === 'robinet' && eauDests(x).some(t => t[0] === String(e.to))); if (!r) return false;
+  const y = L.filter(x => x.k === 'in' && x.rid === r.id && x.recu !== 'moi' && now - (+x.at || 0) < 3 * 864e5 && e.text.indexOf(eauPayMot(x)) >= 0).sort((p, q) => (+q.at || 0) - (+p.at || 0))[0]; if (!y) return false;
+  await fsCommitTx(tok, null, [fsUpd(FS.replace('https://firestore.googleapis.com/v1/', ''), 'prive/' + y.id, { recu: 'moi' })]);
+  return eauPayMoi(env, eauReg(L), L, r, y, 'pas arrivé sur son WhatsApp');
+}
+async function eauPayTick(env) {
+  if (!env.WA_TOKEN || !env.GCP_SA) return; const tok = await saToken(env), now = Date.now(), W = (await fsQuery(tok, 'prive', EAU_FB.concat(['recu', 'recuN']), ['recu', 'attente'])).filter(x => x.t === 'eau' && x.k === 'in' && now - (+x.at || 0) > 18e4); if (!W.length) return;
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), L = await fsQuery(tok, 'prive', EAU_FB, ['t', 'eau']), R = eauReg(L), note = (y, o) => fsCommitTx(tok, null, [fsUpd(root, 'prive/' + y.id, o)]);
+  for (const y of W.slice(0, 20)) {
+    const r = L.find(z => z.id === y.rid), T = r ? eauDests(r) : [], n = (+y.recuN || 0) + 1;
+    if (!r || now - y.at > 3 * 864e5) { await note(y, { recu: 'non' }); continue; }
+    if (T.length && await eauDejaParti(env, y, T)) { await note(y, { recu: 'parti', sent: now }); continue; }
+    await note(y, n >= 3 ? { recuN: n, recu: 'non' } : { recuN: n }); /* noté avant l'envoi : une panne au milieu ne le renvoie pas sans fin */
+    if (!T.length) { if (await eauPayMoi(env, R, L, r, y)) await note(y, { recu: 'moi' }); continue; }
+    const o = await eauToAll(env, r, eauPayPdf(R, L, r, y), y, R, eauPayTitle(L, r, y), 'paiement-eau-' + (y.d || '') + '.pdf').catch(() => ({ n: 0 }));
+    if (o.n) await note(y, { recu: 'parti', sent: now }); else if (n >= 3 && await eauPayMoi(env, R, L, r, y, 'pas parti sur son WhatsApp')) await note(y, { recu: 'moi' });
+  }
+}
 /* Une ligne lisible pour une fiche : reçu, paiement ou ligne de la caisse. */
 function eauLine(x, L) {
   const rr = x.rel ? L.find(z => z.id === x.rel) : null, r = x.rid ? L.find(z => z.id === x.rid) : null, nm = (r && r.name) || (rr && rr.name) || x.name || '';
@@ -8690,10 +8756,12 @@ async function eauActDo(env, T) {
     const mk = (id, d) => ({ update: { name: root + '/prive/' + id, fields: toFs(d).mapValue.fields }, currentDocument: { exists: false } });
     if (T.op === 'pay') {
       const r = byId(P.rid); if (!r || r.k !== 'robinet') return 'Pas fait : ce client n\'est plus dans vos robinets.';
-      const id = nid(), d = { owner: EAU_OWNER, t: 'eau', k: 'in', title: 'Eau · ' + r.name, amount: P.amount, mode: P.mode, d: P.d, at: now, rid: r.id, by: P.by || r.name, wa: true };
+      const id = nid(), d = { owner: EAU_OWNER, t: 'eau', k: 'in', title: 'Eau · ' + r.name, amount: P.amount, mode: P.mode, d: P.d, at: now, rid: r.id, by: P.by || r.name, wa: true }; if (P.tell) d.recu = 'attente'; /* son reçu (eauPayTick) */
       await fsCommitTx(tok, null, [mk(id, d)]);
-      const a = eauAcctOf(L.concat([Object.assign({ id }, d)]), r, ''), rest = a.reste_a_payer; let note = '';
-      if (P.tell) { try { note = (await eauToAll(env, r, eauPayPdf(R, r, P.amount, P.mode, P.d, d.by, rest), d, R, eauPayTitle(r, d, rest), 'paiement-eau-' + P.d + '.pdf')).note.replace('Parti', 'Le ticket est parti').replace('imprimez-le', 'imprimez son ticket'); } catch (e) { note = ' Le ticket n\'a pas pu partir : imprimez-le depuis le logiciel.'; } }
+      const y = Object.assign({ id }, d), L2 = L.concat([y]), a = eauAcctOf(L2, r, ''), rest = a.reste_a_payer; let note = '';
+      if (P.tell) { const T = eauDests(r); let o = { n: 0, note: '' }; try { o = T.length ? await eauToAll(env, r, eauPayPdf(R, L2, r, y), d, R, eauPayTitle(L2, r, y), 'paiement-eau-' + P.d + '.pdf') : { n: await eauPayMoi(env, R, L2, r, y) ? 1 : 0, note: ' Pas de numéro WhatsApp : son reçu est juste au-dessus.' }; } catch (e) {}
+        if (o.n) await fsCommitTx(tok, null, [fsUpd(root, 'prive/' + id, { recu: T.length ? 'parti' : 'moi', sent: Date.now() })]).catch(() => {});
+        note = o.n ? o.note.replace('Parti', 'Le reçu est parti') : ' Le reçu n\'est pas parti tout de suite : il repart tout seul dans quelques minutes.'; }
       return 'Fait : paiement de ' + fmtF(P.amount) + ' F de ' + r.name + ' noté (' + P.mode + ', ' + eauD(P.d) + '). ' + (rest > 0 ? 'Il lui reste ' + fmtF(rest) + ' F à payer.' : a.avance ? 'Tout est payé, avance de ' + fmtF(a.avance) + ' F.' : 'Tout est payé.') + note;
     }
     if (T.op === 'mv') {
@@ -8734,8 +8802,8 @@ async function eauActDo(env, T) {
     }
     if (T.op === 'send') {
       const x = byId(P.id); if (!x) return 'Pas fait : introuvable.'; const r = byId(x.rid) || x;
-      if (x.k === 'releve') { const o = await eauToAll(env, r, eauPdf(x, R), x, R, null, 'recu-eau-' + (x.d || '') + '.pdf'); if (o.n) await fsCommitTx(tok, null, [fsUpd(root, 'prive/' + x.id, { sent: now })]).catch(() => {}); return 'Reçu de ' + (r.name || x.name) + ' du ' + eauD(x.d) + ' :' + o.note; }
-      const rest = eauRestAt(L, r, x), o = await eauToAll(env, r, eauPayPdf(R, r, +x.amount || 0, x.mode, x.d, x.by, rest), x, R, eauPayTitle(r, x, rest), 'paiement-eau-' + (x.d || '') + '.pdf');
+      if (x.k === 'releve') { const m = eauAcctOf(L, r, '').reste_par[x.id], o = await eauToAll(env, r, eauPdf(x, R, m), x, R, () => eauBillTitle(x, m), 'recu-eau-' + (x.d || '') + '.pdf'); if (o.n) await fsCommitTx(tok, null, [fsUpd(root, 'prive/' + x.id, { sent: now })]).catch(() => {}); return 'Reçu de ' + (r.name || x.name) + ' du ' + eauD(x.d) + ' :' + o.note; }
+      const o = await eauToAll(env, r, eauPayPdf(R, L, r, x), x, R, eauPayTitle(L, r, x), 'paiement-eau-' + (x.d || '') + '.pdf');
       return 'Ticket du paiement de ' + r.name + ' du ' + eauD(x.d) + ' :' + o.note;
     }
     return 'Pas fait : je ne sais pas faire cela.';
@@ -12587,7 +12655,7 @@ async function ticketsSite(req, url) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(eauProfil(env).catch(() => {})); ctx.waitUntil(eauPhotoTpl(env).catch(() => {})); ctx.waitUntil(eauRapTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(eauProfil(env).catch(() => {})); ctx.waitUntil(eauPhotoTpl(env).catch(() => {})); ctx.waitUntil(eauPayTick(env).catch(() => {})); ctx.waitUntil(eauRapTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.eau) await eauAi(env, b.eau); else if (b.eauBoss) await eauBridge(env, [b.eauBoss]); else if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);

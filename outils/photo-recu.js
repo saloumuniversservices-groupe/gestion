@@ -85,7 +85,8 @@ export function photoRecu(t) {
   const coupe = (s, f, p, w) => { const o = []; net(s).split(' ').forEach(m => { const n = o.length ? o[o.length - 1] + ' ' + m : m; if (o.length && larg(n, f, pt(p)) <= w * K) o[o.length - 1] = n; else o.push(m); }); return o; };
   const sub = t.sub2 ? coupe(t.sub2, 'n', 10, 64) : [];
   const L = [].concat(t.rows || []).map(r => {
-    const l = net(r[0]), v = net(r[1]), big = /^MONTANT|^PAY/.test(l), ls = big ? 12.5 : 10.5, lv = big ? 12.5 : 11.5, w = big ? 61 : 65;
+    if (r[2] === 'n') return { l: net(r[0]), n: true, h: 12 }; /* la bande noire : « RESTE À PAYER … », « TOUT EST PAYÉ » (v1073) */
+    const l = net(r[0]), v = net(r[1]), big = /^MONTANT|^PAY/.test(l), gros = /^PAY/.test(l), ls = gros ? 14 : big ? 12.5 : 10.5, lv = gros ? 15 : big ? 12.5 : 11.5, w = big ? 61 : 65;
     const fit = larg(l, big ? 'b' : 'n', pt(ls)) + larg(v, 'b', pt(lv)) <= (w - 4) * K, vl = fit ? [v] : coupe(v, 'b', lv, w);
     return { l, v: vl, big, fit, ls, lv, w, h: big ? (fit ? 13 : 13 + 6 * vl.length) : (fit ? 8 : 8 + 5.6 * vl.length) };
   });
@@ -96,11 +97,12 @@ export function photoRecu(t) {
   D.box(mm(0.65), mm(1.15), 70.7 * K, (H - 2.3) * K, 3.35 * K, 0.7 * K); D.box(mm(3), mm(4), 66 * K, 11 * K, 2 * K);
   let y = 21.5; T(t.title, 36, 11.8, 'b', 15, 'c', 62, 255); T(t.sub1, 36, y, 'b', 11.5, 'c', 64); y += 5; sub.forEach(s => { T(s, 36, y, 'n', 10, 'c', 64); y += 4.8; }); wave(y); y += 8;
   L.forEach((r, i) => {
-    if (r.big) D.box(mm(2), mm(y - 6.5), 68 * K, (r.h - 2) * K, 2.3 * K, K);
-    T(r.l, r.big ? 5 : 3.5, y, r.big ? 'b' : 'n', r.ls, 'l', r.w); const x = r.big ? 67 : 68.5;
-    if (r.fit) T(r.v[0], x, y, 'b', r.lv, 'r'); else r.v.forEach((s, n) => T(s, x, y + (r.big ? 6 : 5.6) * (n + 1), 'b', r.lv, 'r', r.w));
-    if (!r.big && !(L[i + 1] || {}).big) dash(y + r.h - 5.2); /* le trait juste avant le cadre du montant se mélangeait avec lui */
-    y += r.h;
+    if (r.n) { const o = i && !L[i - 1].big ? 1 : 0; D.box(mm(2.5), mm(y + o - 5.5), 67 * K, 9.5 * K, 1.8 * K); T(r.l, 36, y + o + 0.9, 'b', 13, 'c', 62, 255); y += r.h; return; }
+    if (r.big) { y += 1.5; D.box(mm(2), mm(y - 6.5), 68 * K, (r.h - 2) * K, 2.3 * K, K); } /* le cadre ne touche plus la ligne du dessus (v1073) */
+    const c = r.big && r.fit ? 0.8 : 0; /* au milieu du cadre */ T(r.l, r.big ? 5 : 3.5, y + c, r.big ? 'b' : 'n', r.ls, 'l', r.w); const x = r.big ? 67 : 68.5;
+    if (r.fit) T(r.v[0], x, y + c, 'b', r.lv, 'r'); else r.v.forEach((s, n) => T(s, x, y + (r.big ? 6 : 5.6) * (n + 1), 'b', r.lv, 'r', r.w));
+    const s = L[i + 1]; if (!r.big && s && !s.big && !s.n) dash(y + r.h - 5.2); /* pas de trait juste avant un cadre, une bande ou la vague : ils se mélangeaient */
+    y += r.h - (r.big ? 1.5 : 0);
   });
   y -= 2; wave(y); T('Jërëjëf !', 36, y + 7.5, 'b', 13, 'c');
   return D.png();

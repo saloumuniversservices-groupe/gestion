@@ -198,5 +198,37 @@
     var s = String(n || '').trim(), r = s.replace(/\s*\(\s*(?:n\s*[°ºo.]?\s*)?\d{1,2}\s*\)$|\s*-\s*\d{1,2}$|\s+(?:n[°ºo.]\s*|n(?=\d)|num[ée]ro\s+|#\s*)?\d{1,2}$|([^\d\s.,\/])\d{1,2}$/i, '$1').trim();
     return /[a-zà-ÿ]{2}/i.test(r) ? r : s;
   }
-  window.SU_RELEVE = { open: open, sendAll: sendAll, nom: nom, busy: function (id) { return !!BUSY[id]; } };
+  /* Le reçu d'un paiement d'eau, revu (Cheikh, 01/01/2027 : « les reçus après les paiements d'eau, il faut le revoir », v1073). Avant : la date écrite deux fois, le nom du client aussi,
+     et ni ce qu'il devait, ni le relevé payé, ni la date limite de ce qui reste, ni son avance. Maintenant il se lit comme un calcul : vous deviez, payé, reste à payer (ou « tout est payé »).
+     etat : le compte juste avant et juste après le paiement y ; ses autres paiements paient ses relevés du plus ancien au plus récent (comme acct() de js/prive.js) ; un paiement noté plus tard
+     n'y change rien, donc le reçu réimprimé dit toujours la même chose. pour = les relevés que ce paiement paie ; due = la date limite du plus ancien relevé pas fini de payer.
+     paie : les lignes du reçu ([nom, valeur], ou [texte, '', 'n'] = la bande noire) ; dit : la même chose dans le message WhatsApp. F écrit un montant, D une date.
+     Mêmes règles dans le relais (eauPayEtat, eauPayRows, eauPayDit) ; ils changent ensemble (outils/essai-recu.js le vérifie). */
+  function etat(rels, pays, y) {
+    var v = Math.round(+y.amount || 0), k = function (z) { return (z.d || '') + String(+z.at || 0); }, ky = k(y), me = function (z) { return y.id && z.id ? z.id === y.id : z.at === y.at && +z.amount === +y.amount; };
+    var B = rels.filter(function (x) { return !x.first && !x.hist && !x.paidBefore && +x.amount > 0 && ((y.rel && x.id === y.rel) || k(x) <= ky); }).sort(function (p, q) { return k(p) > k(q) ? 1 : -1; });
+    var av = pays.filter(function (z) { return !me(z) && k(z) <= ky; }).reduce(function (s, z) { return s + Math.round(+z.amount || 0); }, 0), t = 0, pour = [], due = '';
+    B.forEach(function (x) { var a = t; t += Math.round(+x.amount); if (av < t && av + v > a) pour.push(x.d || ''); if (!due && av + v < t) due = x.due || ''; });
+    return { du: Math.max(0, t - av), reste: Math.max(0, t - av - v), avance: Math.max(0, av + v - t), pour: pour, due: due };
+  }
+  function paie(e, o, F, D) {
+    var R = [['Client', o.nom]], p = e.pour, n = p.length; if (o.par && o.par !== o.nom) R.push(['Payé par', o.par]);
+    if (n) R.push(n > 2 ? ['Relevés', n + ', depuis le ' + D(p[0])] : [n > 1 ? 'Relevés du' : 'Relevé du', p.map(D).join(' et ')]);
+    if (e.du > 0) R.push(['Vous deviez', F(e.du)]);
+    if (o.mode) R.push(['Moyen de paiement', o.mode]);
+    R.push(['PAYÉ', F(o.v)], [e.reste > 0 ? 'RESTE À PAYER : ' + F(e.reste) : 'TOUT EST PAYÉ', '', 'n']);
+    if (e.reste > 0 && e.due) R.push(['Date limite de paiement', D(e.due)]);
+    if (e.avance > 0) R.push(['Avance (prochain reçu)', F(e.avance)]);
+    return R;
+  }
+  function dit(e, o, F, D) {
+    return 'paiement reçu : ' + F(o.v) + (o.par && o.par !== o.nom ? ' (payé par ' + o.par + ')' : '') + (e.reste > 0 ? ', il vous reste ' + F(e.reste) + ' à payer' + (e.due && e.due >= (o.d || '') ? ' avant le ' + D(e.due) : '') :
+      ', tout est payé' + (e.avance > 0 ? ', avance de ' + F(e.avance) + ' pour le prochain reçu' : ''));
+  }
+  /* Le reçu du relevé, imprimé ou renvoyé après un paiement : il ne demande plus toute la somme. m = { paid, rest } de ce relevé. */
+  function suite(m, x, F, D) {
+    var lim = ['Date limite de paiement', D(x.due)]; if (!m || !(m.paid > 0)) return [lim];
+    return m.rest > 0 ? [['Déjà payé', F(m.paid)], ['RESTE À PAYER : ' + F(m.rest), '', 'n'], lim] : [['REÇU PAYÉ', '', 'n']];
+  }
+  window.SU_RELEVE = { open: open, sendAll: sendAll, nom: nom, etat: etat, paie: paie, dit: dit, suite: suite, busy: function (id) { return !!BUSY[id]; } };
 })();
