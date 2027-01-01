@@ -3403,6 +3403,30 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
 @media (max-width:379px){.db-top .db-al2 .db-alb-n{top:4px}.db-top .db-al2 .db-alb:has(.db-alb-n:not([hidden])) .db-alb-t{margin-top:18px}}
 /* Fiche du client, « Achats » : sur téléphone, la facture prend toute la largeur, « Retour d'articles » passe dessous (v1067). */
 @media (max-width:640px){.item.cl-ach:has(>.btn){flex-wrap:wrap}.item.cl-ach:has(>.btn)>.grow{flex:1 1 100%}.item.cl-ach>.btn{margin-left:auto}}
+/* Bénéfice réel sur téléphone : une petite carte (Cheikh, 01/01/2027, photo : « cette carte est trop grande », v1072). Le montant, sa phrase, la barre et ses chiffres ; les ventes sont dans la case juste dessous, l'encaissé et le reste dans « Voir le détail ». */
+@media (max-width:899px){
+  .db-t.db-real-t{grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:12px 14px 13px;border-radius:18px;align-items:center}
+  .db-real-t .hr-a{display:contents}
+  .db-real-t .hr-l{grid-column:1;grid-row:1;font-size:14px}
+  .db-t.db-real-t .db-rd{grid-column:2;grid-row:1;margin:0;align-self:center;padding:2px 5px 2px 11px;font-size:12.5px}
+  .db-t.db-real-t b{grid-column:1;grid-row:2;font-size:clamp(24px,7.4vw,32px);line-height:1.2}
+  .db-real-t .hr-lg{grid-column:2;grid-row:2;width:68px;height:26px;min-height:0;align-self:end}
+  .db-real-t .hr-s{grid-column:1/-1;grid-row:3;max-width:none;font-size:13px}
+  .db-real-t .hr-c{grid-column:1/-1;grid-row:4;gap:7px;margin-top:9px;padding:0;border-top:0}
+  .db-real-t .hr-c:empty{display:block;min-height:48px}
+  .db-real-t .hr-v{display:none}
+  .db-real-t .hr-bar{height:8px}
+  .db-real-t .hr-k{display:flex;justify-content:space-between;gap:5px 10px;font-size:12px;line-height:1.3}
+  .db-real-t .hr-k>span{grid-template-columns:8px auto;gap:0 5px}
+  .db-real-t .hr-k i{width:8px;height:8px}
+  .db-real-t .hr-k strong{grid-column:1/-1;font-size:13.5px;white-space:nowrap}
+}
+/* Quatre chiffres sur un téléphone : deux par ligne, le nom et le montant côte à côte. */
+@media (max-width:520px){
+  .db-real-t .hr-k:has(>span:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .db-real-t .hr-k:has(>span:nth-child(4))>span{display:flex;flex-wrap:wrap}
+  .db-real-t .hr-k:has(>span:nth-child(4)) strong{font-size:13px}
+}
 /* Le compte d'un vendeur de tickets Wi-Fi, comme les cartes du tableau de bord (Cheikh, 01/01/2027, v1070) : grande carte verte, cases blanches avec icône, le reste dans des cartes. */
 .sheet:has(>.wfv-db){background:#f4f8f2}
 .sheet:has(>.wfv-db)>.sheet-head{background:#f4f8f2}
