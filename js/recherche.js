@@ -435,7 +435,7 @@
     a.sheet('<h2>' + esc(title) + '</h2>' + body, function (el) { var sh = el.closest('.sheet'); if (sh) sh.classList.add('pv-sheet'); mount(el); });
   }
   /* Rend une promesse : true quand l'impression s'est ouverte. */
-  function printPdf(pdf, fname) { fname = window.SU_PRINT.name(fname); return window.SU_PRINT.print(pdf, function () { printOld(pdf, fname); }); }
+  function printPdf(pdf, fname) { if (pdf && typeof pdf.output === 'function') pdf = pdf.output('blob'); fname = window.SU_PRINT.name(fname); return window.SU_PRINT.print(pdf, function () { printOld(pdf, fname); }); }
   function printOld(pdf, fname) {
     var u = URL.createObjectURL(pdf), phone =/Android|iPhone|iPad/i.test(navigator.userAgent);
     if (phone) { var w = window.open(u, '_blank'); if (!w) window.SU_DOCS.saveBlob(pdf, fname); A().toast('Le PDF s\'ouvre : menu ⋮ puis Imprimer'); setTimeout(function () { URL.revokeObjectURL(u); }, 60e3); return; }

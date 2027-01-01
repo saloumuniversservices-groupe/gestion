@@ -725,5 +725,5 @@
       return g.finish(o.no || 'Diagnostic');
     });
   }
-  window.SU_DOCS = { diagnosis: diagnosis, reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, clientOrder: clientOrder, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, lotOf: lotOf, lotRows: lotRows, lotPay: lotPay, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { pdfLib: loadPdf, diagnosis: diagnosis, reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, clientOrder: clientOrder, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, lotOf: lotOf, lotRows: lotRows, lotPay: lotPay, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

@@ -31,21 +31,35 @@
   function when(t) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(t)); }
   function stTxt(x) { return x.st === 'cree' ? '✅ Prêt à utiliser' : x.st === 'refuse' ? '❌ Refusé par le routeur' : '⏳ En attente du routeur'; }
 
-  /* Ticket pour l'imprimante thermique (80 mm), noir et blanc, comme les reçus d'eau. */
-  function ticketPdf(x) {
-    var J = window.jspdf && window.jspdf.jsPDF; if (!J) return null;
-    var d = new J({ unit: 'mm', format: [80, 120] }), W = 72, X = 4, y = 8, c = X + W / 2;
-    d.setLineWidth(0.6); d.roundedRect(X, 3, W, 114, 3, 3);
-    d.setFillColor(0, 0, 0); d.rect(X, 3, W, 13, 'F'); d.setTextColor(255, 255, 255); d.setFont('helvetica', 'bold'); d.setFontSize(14); d.text('TICKET WI-FI', c, 11.5, { align: 'center' });
-    d.setTextColor(0, 0, 0); y = 22; d.setFontSize(11); d.text('Ngayen Daour', c, y, { align: 'center' }); y += 6;
-    d.setFont('helvetica', 'normal'); d.setFontSize(9.5); d.text('Forfait : ' + x.prof + (x.validity ? ' (' + x.validity + ')' : ''), c, y, { align: 'center' }); y += 9;
-    var box = function (lab, val) { d.setFontSize(9.5); d.setFont('helvetica', 'normal'); d.text(lab, c, y, { align: 'center' }); y += 2; d.setLineWidth(0.8); d.roundedRect(X + 8, y, W - 16, 12, 2, 2); d.setFont('helvetica', 'bold'); d.setFontSize(20); d.text(String(val), c, y + 8.8, { align: 'center' }); y += 18; };
-    box('Nom d\'utilisateur', x.u); box('Mot de passe', x.p);
-    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.text('Réseau : ' + SSID, c, y, { align: 'center' }); y += 5; d.text('Page : ' + LOGIN, c, y, { align: 'center' }); y += 6;
-    d.setFont('helvetica', 'bold'); d.setFontSize(11.5); d.text(x.price ? A().fmt(x.price) + ' FCFA' : 'Gratuit', c, y, { align: 'center' }); y += 6;
-    d.setFont('helvetica', 'normal'); d.setFontSize(8.5); if (x.client) { d.text('Client : ' + x.client, c, y, { align: 'center' }); y += 4.5; } d.text(when(x.at), c, y, { align: 'center' }); y += 5;
-    d.text('Un ticket = un seul appareil. Jërëjëf !', c, y, { align: 'center' });
-    return d;
+  /* Ticket pour l'imprimante thermique (Cheikh, 01/01/2027, photo du ticket ouvert sur son ordinateur : « ces touches doivent marcher aussi », v1057) :
+     le même ticket que celui affiché, avec son QR code, dessiné 3 fois plus fin, sur un papier de 72 mm (la largeur que la tête imprime).
+     Avant, l'outil qui fait les PDF n'était pas chargé ici et le document n'était pas un vrai fichier : « Imprimer » ne faisait rien, sans le dire. */
+  function ticketPdf(t) {
+    return Promise.all([ticketImg(t, 3), window.SU_DOCS.pdfLib()]).then(function (r) {
+      var c = r[0], J = r[1], h = 72 * c.height / c.width, d = new J({ unit: 'mm', format: [72, h] });
+      d.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, 72, h, undefined, 'FAST'); return d.output('blob');
+    });
+  }
+  /* Copier un texte : dit « Copié » seulement quand c'est vrai. */
+  function copy(txt, ok) {
+    var old = function () {
+      var z = document.createElement('textarea'), r = false; z.value = txt; z.setAttribute('readonly', ''); z.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(z); z.select();
+      try { r = document.execCommand('copy'); } catch (e) {} z.remove(); A().toast(r ? ok : 'Cet appareil ne permet pas de copier');
+    };
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return old();
+    navigator.clipboard.writeText(txt).then(function () { A().toast(ok); }, old);
+  }
+  /* WhatsApp : sur téléphone, la photo du ticket et son texte partent par Partager. Sur ordinateur, la discussion s'ouvre avec le texte déjà écrit,
+     et la photo est copiée, à coller (Ctrl + V) ; avant, Windows ouvrait sa propre fenêtre de partage, souvent sans WhatsApp. say(texte) : le mot sous les touches. */
+  function toWa(t, say) {
+    var n = String(t.tel || '').replace(/\D/g, ''), c = t.cv, url, go = function () { if (!window.open(url, '_blank')) location.href = url; };
+    if (n.length === 9) n = '221' + n; url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(waText(t));
+    if (!c || !c.toBlob) return go();
+    var png = new Promise(function (ok, ko) { c.toBlob(function (b) { if (b) ok(b); else ko(); }, 'image/png'); });
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent)) { png.then(function (b) { if (navigator.canShare && window.SU_PRINT) window.SU_PRINT.share(b, 'ticket-' + t.u + '.png', 'image/png', waText(t)); else go(); }, go); return; }
+    var w = n ? 'WhatsApp s\'ouvre chez ' + (t.client || 'le client') + ', avec le texte du ticket.' : 'WhatsApp s\'ouvre avec le texte du ticket : choisissez la personne.';
+    if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) { say(w); return go(); }
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(function () { say(w + ' Pour envoyer aussi la photo du ticket : dans la discussion, faites Ctrl + V.'); go(); }, function () { say(w); go(); });
   }
   function waText(x) { return 'Votre ticket Wi-Fi Ngayen Daour\nForfait : ' + x.prof + '\nNom d\'utilisateur : ' + x.u + '\nMot de passe : ' + x.p + '\nRéseau : ' + SSID + '\nUn ticket = un seul appareil. Jërëjëf !'; }
 
@@ -122,9 +136,10 @@
   /* Image du ticket, comme l'application (576 × 650 px, imprimante 80 mm) : en-tête, identifiant, mot de passe, client, offre, QR code. */
   function loadQr() { if (window.qrcode) return Promise.resolve(window.qrcode); return new Promise(function (ok) { var sc = document.createElement('script'); sc.src = 'js/vendor/qrcode.js'; sc.onload = function () { ok(window.qrcode); }; sc.onerror = function () { ok(null); }; document.head.appendChild(sc); }); }
   function loginUrl(t) { return 'http://' + LOGIN + '/qr/login.html?u=' + encodeURIComponent(t.u) + '&p=' + encodeURIComponent(t.p); }
-  function ticketImg(t) {
+  function ticketImg(t, z) {
+    z = z || 1;
     return loadQr().then(function (Q) {
-      var W = 576, H = 650, c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d');
+      var W = 576, H = 650, c = document.createElement('canvas'); c.width = W * z; c.height = H * z; var g = c.getContext('2d'); g.scale(z, z);
       g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(12, 12, W - 24, H - 24); g.fillStyle = '#111';
       var fit = function (s, x, y, max, size, bold, al) { g.textAlign = al || 'left'; var z = size; do { g.font = (bold ? 'bold ' : '') + z + 'px sans-serif'; z--; } while (g.measureText(s).width > max && z > 11); g.fillText(s, x, y); };
       fit('NGAYEN DAOUR', W / 2, 58, W - 40, 27, 1, 'center'); fit('SOUNIOU FIERTE', W / 2, 91, W - 40, 22, 1, 'center'); fit('TICKET WI-FI', W / 2, 124, W - 40, 20, 1, 'center');
@@ -133,7 +148,7 @@
       fit(planLabel(t.prof) + (t.price ? ' · ' + fcfa(t.price) : ''), 28, y, W - 56, 20, 1);
       var qs = t.client ? 190 : 210, qy = t.client ? 316 : 278;
       if (Q) { var q = Q(0, 'M'); q.addData(loginUrl(t)); q.make(); var n = q.getModuleCount(), cs = qs / (n + 2), x0 = (W - qs) / 2; g.fillStyle = '#fff'; g.fillRect(x0, qy, qs, qs); g.fillStyle = '#000';
-        for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(Math.floor(x0 + (k + 1) * cs), Math.floor(qy + (r + 1) * cs), Math.ceil(cs), Math.ceil(cs)); }
+        for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(Math.floor((x0 + (k + 1) * cs) * z) / z, Math.floor((qy + (r + 1) * cs) * z) / z, Math.ceil(cs * z) / z, Math.ceil(cs * z) / z); }
       g.fillStyle = '#111'; fit('Scannez le QR code pour vous connecter', W / 2, 550, W - 32, 15, 1, 'center'); fit('Wi-Fi Ngayen Daour', W / 2, 578, W - 32, 15, 0, 'center');
       return c;
     });
@@ -349,7 +364,7 @@
       dlg(client(c) || 'Sans nom client', h0, '<button type="button" class="wfn-db1" id="wnCp">Copier l\'ID</button>' + (pend ? '<button type="button" class="wfn-db2" id="wnSee">Voir le ticket</button>' : '') + (can1 ? '<button type="button" class="wfn-db1 wfn-dbg" id="wnGv">Donner à un autre client</button>' : ''), function (sh) {
         /* Donné : cette fenêtre se refait avec le nouveau nom, et le ticket s'ouvre par-dessus, prêt à imprimer ou à envoyer ; le Retour y ramène. */
         var gb = sh.querySelector('#wnGv'); if (gb) gb.onclick = function () { give(rowOf(n), function () { sh.querySelector('.wfn-dl').innerHTML = lines(); sh.querySelector('.wfn-dlg h2').textContent = client(c) || 'Sans nom client'; pend = I.q.filter(function (x) { return x.u === n; })[0]; if (pend) open(pend); }); };
-        sh.querySelector('#wnCp').onclick = function () { try { navigator.clipboard.writeText(n); a.toast(n + ' copié'); } catch (x) {} };
+        sh.querySelector('#wnCp').onclick = function () { copy(n, n + ' copié'); };
         var sv = sh.querySelector('#wnSee'); if (sv) sv.onclick = function () { open(pend); };
       });
     };
@@ -416,16 +431,16 @@
     var open = function (x, all) {
       if (!x) return; all = all || [x];
       a.sheet('<div class="wfn wfn-sh"><h2>' + (all.length > 1 ? 'Derniers tickets' : 'Ticket Wi-Fi') + '</h2>' + all.map(function (t) { return '<div class="wfn-res"><div class="wfn-img" data-img="' + esc(t.id) + '"></div><div class="wfn-cl" data-st="' + esc(t.id) + '">' + stTxt(t) + '</div>' +
-        '<div class="wfn-btns"><button type="button" class="wfn-btn or" data-pr="' + esc(t.id) + '">Imprimer</button><button type="button" class="wfn-btn" data-wa="' + esc(t.id) + '">WhatsApp</button><button type="button" class="wfn-btn" data-cp="' + esc(t.id) + '">Copier</button></div>' + (libre(rowOf(t.u)) ? '<button type="button" class="wfn-btn" data-gv="' + esc(t.id) + '" style="display:block;width:100%;margin-top:8px">Donner à un autre client</button>' : '') + '</div>'; }).join('') + '</div>', function (sh) {
+        '<div class="wfn-btns"><button type="button" class="wfn-btn or" data-pr="' + esc(t.id) + '">Imprimer</button><button type="button" class="wfn-btn" data-wa="' + esc(t.id) + '">WhatsApp</button><button type="button" class="wfn-btn" data-cp="' + esc(t.id) + '">Copier</button></div><div class="wfn-say" data-say="' + esc(t.id) + '" hidden></div>' + (libre(rowOf(t.u)) ? '<button type="button" class="wfn-btn" data-gv="' + esc(t.id) + '" style="display:block;width:100%;margin-top:8px">Donner à un autre client</button>' : '') + '</div>'; }).join('') + '</div>', function (sh) {
         var get = function (id) { return all.filter(function (t) { return t.id === id; })[0]; };
         var img = function (t) { ticketImg(t).then(function (c) { var b = sh.querySelector('[data-img="' + t.id + '"]'); if (b) { c.style.width = '100%'; c.style.height = 'auto'; b.innerHTML = ''; b.appendChild(c); t.cv = c; } }); };
         all.forEach(img);
         [].forEach.call(sh.querySelectorAll('[data-gv]'), function (b) { b.onclick = function () { var t = get(b.dataset.gv); give(rowOf(t.u), function (r) { t.client = r.client; t.tel = r.tel; t.mode = r.mode; img(t); }); }; });
-        [].forEach.call(sh.querySelectorAll('[data-pr]'), function (b) { b.onclick = function () { var t = get(b.dataset.pr), p = ticketPdf(t); if (p) window.SU_FIND.printPdf(p, 'ticket-wifi-' + t.u + '.pdf'); }; });
-        [].forEach.call(sh.querySelectorAll('[data-wa]'), function (b) { b.onclick = function () { var t = get(b.dataset.wa), n = String(t.tel || '').replace(/\D/g, ''); if (n.length === 9) n = '221' + n;
-          if (t.cv && navigator.canShare && t.cv.toBlob) { t.cv.toBlob(function (bl) { var f = new File([bl], 'ticket-' + t.u + '.png', { type: 'image/png' }); if (navigator.canShare({ files: [f] })) navigator.share({ files: [f], text: waText(t) }).catch(function () {}); else window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(waText(t)), '_blank'); }); return; }
-          window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(waText(t)), '_blank'); }; });
-        [].forEach.call(sh.querySelectorAll('[data-cp]'), function (b) { b.onclick = function () { try { navigator.clipboard.writeText(waText(get(b.dataset.cp))); a.toast('Copié'); } catch (e) {} }; });
+        [].forEach.call(sh.querySelectorAll('[data-pr]'), function (b) { b.onclick = function () {
+          if (b.disabled) return; var t = get(b.dataset.pr), fin = function () { b.disabled = false; b.textContent = 'Imprimer'; }; b.disabled = true; b.textContent = 'Ouverture…';
+          ticketPdf(t).then(function (p) { return window.SU_FIND.printPdf(p, 'ticket-wifi-' + t.u + '.pdf'); }).then(fin, function () { fin(); a.toast('L\'impression n\'a pas pu s\'ouvrir : réessayez'); }); }; });
+        [].forEach.call(sh.querySelectorAll('[data-wa]'), function (b) { b.onclick = function () { var t = get(b.dataset.wa); t.tel = t.tel || (rowOf(t.u) || {}).tel || ''; toWa(t, function (m) { var e = sh.querySelector('[data-say="' + t.id + '"]'); if (e) { e.textContent = m; e.hidden = false; e.scrollIntoView({ block: 'nearest' }); } }); }; });
+        [].forEach.call(sh.querySelectorAll('[data-cp]'), function (b) { b.onclick = function () { copy(waText(get(b.dataset.cp)), 'Ticket copié : identifiant et mot de passe'); }; });
         var tk = setInterval(function () { if (!document.body.contains(sh)) { clearInterval(tk); return; } if (all.every(function (t) { return t.st !== 'attente'; })) { clearInterval(tk); return; }
           call('/wf/info').then(function (j) { (j.q || []).forEach(function (n) { all.forEach(function (t) { if (t.id === n.id) { t.st = n.st; var e = sh.querySelector('[data-st="' + t.id + '"]'); if (e) e.textContent = stTxt(t); } }); }); }).catch(function () {}); }, 8000);
       });
