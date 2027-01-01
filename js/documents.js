@@ -74,12 +74,12 @@
         Promise.all([
           db.collection('sales').where('day', '>=', m + '-01').where('day', '<=', m + '-31').get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }),
           db.collection('ownerData').doc('old-sales-' + m).get().then(function (d) { return d.exists ? (d.data().list || []) : []; }).catch(function () { return []; })
-        ]).then(function (r) {
+        ]).then(function (r) { return window.SU_CRED.load(r[0]).then(function () { return r; }); }).then(function (r) {
           if (st.month !== m) return;
           var out = r[0].map(function (s) {
             var cl = s.client || {}, left = s.pay === 'credit' ? null : 0;
             return { tag: 'FAC', no: s.no || '', who: cl.name || '', day: s.day, sub: [cl.phone, s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'].filter(Boolean).join(' · '), amt: s.total || 0,
-              badge: s.status === 'annulee' ? ['Annulée', 'grey'] : s.pay === 'credit' ? ['À crédit', 'warn'] : ['Payée', ''], hay: norm([s.no, cl.name, cl.phone, s.total, (s.items || []).map(function (i) { return i.name; }).join(' ')].join(' ')), left: left,
+              badge: s.status === 'annulee' ? ['Annulée', 'grey'] : s.pay === 'credit' ? [window.SU_CRED.txt(s), window.SU_CRED.txt(s) === 'Payée' ? '' : 'warn'] : ['Payée', ''], hay: norm([s.no, cl.name, cl.phone, s.total, (s.items || []).map(function (i) { return i.name; }).join(' ')].join(' ')), left: left,
               open: function () { view(function () { return D.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour ' + (cl.name || '') + ',\nVoici votre facture ' + s.no + '.' + sign, cl.phone || ''); } };
           }).concat(r[1].map(function (o) {
             var day = String(o.date || '').slice(0, 10), due = +o.due || 0;

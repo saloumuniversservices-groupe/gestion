@@ -47,8 +47,9 @@
     npAt = Date.now();
     npP = Promise.all([rg('payments'), rg('returns')]).then(function (r) {
       var m = {};
-      r[0].forEach(function (d) { var p = d.data(); m[p.saleId] = (m[p.saleId] || 0) + (+p.amount || 0); });
-      r[1].forEach(function (d) { var x = d.data(); if (x.refundMode === 'avoir') m[x.saleId] = (m[x.saleId] || 0) + (+x.amount || 0); });
+      var K = function (id) { return 'saau-' + window.SU_REF0(id); };
+      r[0].forEach(function (d) { var p = d.data(), k = K(p.saleId); m[k] = (m[k] || 0) + (+p.amount || 0); });
+      r[1].forEach(function (d) { var x = d.data(), k = K(x.saleId); if (x.refundMode === 'avoir') m[k] = (m[k] || 0) + (+x.amount || 0); });
       return m;
     }).catch(function () { npP = null; return {}; });
     return npP;
@@ -56,7 +57,7 @@
   function withNewPays(list) {
     return newPays().then(function (m) {
       return list.map(function (r) {
-        var got = m['saau-' + r.Ref] || 0, due = +r.due || 0; if (!(got > 0) || !(due > 0)) return r;
+        var got = m['saau-' + window.SU_REF0(r.Ref)] || 0, due = +r.due || 0; if (!(got > 0) || !(due > 0)) return r;
         var cut = Math.min(got, due), x = {}; Object.keys(r).forEach(function (k) { x[k] = r[k]; });
         x.paid_amount = (+r.paid_amount || 0) + cut; x.due = due - cut; x.payment_status = x.due > 0 ? 'partial' : 'paid'; x._newPaid = cut;
         return x;
@@ -287,6 +288,25 @@
       return l;
     }).catch(function () { l.forEach(function (x) { if (x._credit) { x.paid_amount = null; x.payment_status = ''; } }); return l; });
   }
+  /* « À crédit » dit toujours où en est la facture (Mandiaye, 01/01/2027 : « le client a déjà payé mais il garde toujours le montant dû », v1067) : « Payée », « Reste 35 000 F » ou « À payer »,
+     avec le même calcul que Toutes les ventes. txt(s) pour le texte ; html(s, classe) dans une liste, puis mark(boîte) une fois la liste dessinée ; load(liste) pour savoir avant de dessiner. */
+  var CR = {};
+  window.addEventListener('su-facture', function () { CR = {}; });
+  window.SU_CRED = {
+    txt: function (s) { var c = CR[s.id]; return !c ? 'À crédit' : c.due <= 0 ? 'Payée' : c.paid > 0 ? 'Reste ' + A().fmt(c.due) + ' F' : 'À payer'; },
+    html: function (s, cls) { var c = CR[s.id]; return '<span data-cr="' + A().esc(s.id) + '" data-crt="' + Math.round(+s.total || 0) + '"' + (cls ? ' class="' + cls + (c && c.due <= 0 ? '' : ' warn') + '"' : '') + '>' + window.SU_CRED.txt(s) + '</span>'; },
+    load: function (l) {
+      var a = A(), now = Date.now(), z = (l || []).filter(function (s) { return s && s.id && s.pay === 'credit' && s.status !== 'annulee' && !(CR[s.id] && now - CR[s.id].at < 60e3); }).map(function (s) { return { _credit: true, _id: s.id, GrandTotal: +s.total || 0 }; });
+      if (!z.length) return Promise.resolve(false);
+      return Promise.resolve((a.agroOnly && a.agroOnly() ? creditPaidAgro : creditPaid)(z)).then(function () { z.forEach(function (x) { if (x.payment_status) CR[x._id] = { due: x.due, paid: x.paid_amount, at: Date.now() }; }); return true; });
+    },
+    mark: function (box) {
+      var L = [].slice.call((box || document).querySelectorAll('[data-cr]')); if (!L.length) return;
+      window.SU_CRED.load(L.map(function (n) { return { id: n.dataset.cr, pay: 'credit', total: +n.dataset.crt }; })).then(function () {
+        L.forEach(function (n) { var c = CR[n.dataset.cr]; if (!c) return; n.textContent = window.SU_CRED.txt({ id: n.dataset.cr }); if (n.classList.contains('badge')) n.classList.toggle('warn', c.due > 0); });
+      });
+    }
+  };
   /* Les retours faits dans le logiciel (collection returns), dans l'onglet « Retours de ventes », avec la facture et les pièces exactes ; la ligne ouvre le bon d'avoir. */
   var RSTAT = { attente: 'À confirmer', ok: 'Remboursé', annule: 'Annulé' };
   /* Un retour confirmé « Avoir » n'est pas de l'argent rendu (v995 ; avant, la liste disait « Remboursé » alors que la fiche du client disait « on lui doit … ») : on regarde ce qui reste

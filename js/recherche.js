@@ -77,6 +77,7 @@
   /* Rubrique gardée à jour : en attente (« Recherche en cours… ») jusqu'à la première lecture. */
   function keep(k, mk, put) { if (subs[k]) return; subs[k] = 1; var d0 = D; d0.wait++; var first = true, done = function () { if (first) { first = false; d0.wait--; } };
     mk().onSnapshot(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); put(l); done(); changed(); }, function () { subs[k] = 0; done(); changed(); }); }
+  var NP = null; /* payé depuis sur les factures d'avant décembre 2026 (SU_OLD.newPays) */
   function load() {
     var a = A(), db = a.db, ok = function (k) { return allowed(catOf(k)); }, jobs = [];
     /* Autre personne connectée sur le même appareil : on oublie tout ce qui a été lu pour la précédente. */
@@ -90,7 +91,7 @@
     if (a.can(GARAGE)) keep('m', function () { return a.live('mechanics'); }, function (l) { D.m = l; });
     if (a.S.owner && fresh('st', 300e3)) jobs.push(getCol(db.collection('staff')).then(function (l) { D.st = l; }));
     if (ok('r') && fresh('r', 300e3)) jobs.push(getCol(db.collection('repairs').orderBy('createdAt', 'desc').limit(600)).then(function (l) { D.r = l; }));
-    if (ok('f') && fresh('f', 300e3)) jobs.push(getCol(db.collection('sales').orderBy('day', 'desc').limit(400)).then(function (l) { D.sales = l; }));
+    if (ok('f') && fresh('f', 300e3)) jobs.push(getCol(db.collection('sales').orderBy('day', 'desc').limit(400)).then(function (l) { D.sales = l; if (window.SU_CRED) window.SU_CRED.load(l).then(function (ok) { if (ok) changed(); }); }));
     if (!jobs.length) return Promise.resolve();
     var d0 = D; d0.wait++; return Promise.all(jobs).then(function () { d0.wait--; changed(); }, function () { d0.wait--; changed(); });
   }
@@ -147,16 +148,18 @@
       D.sales.concat(Object.keys(D.byNo).map(function (id) { return D.byNo[id]; })).forEach(function (s) {
         if (seenS[s.id]) return; seenS[s.id] = 1; var cl = s.client || {};
         if (!((nums && norm(s.no).indexOf(n) >= 0) || (q.length >= 3 && has(cl.name)) || (d.length >= 6 && phoneHit(cl.phone)))) return;
-        var st = s.status === 'annulee' ? 'annulée' : PAYL[s.pay] || s.pay || '';
+        var st = s.status === 'annulee' ? 'annulée' : s.pay === 'credit' && window.SU_CRED ? window.SU_CRED.txt(s) : PAYL[s.pay] || s.pay || '';
         out.push([norm(s.no) === n ? 0 : 1, s.day || '', row('f', esc(s.no || 'Vente') + ' · ' + fmt(s.total || 0) + ' F', [frDay(s.day), cl.name || 'Client au comptoir', st].filter(Boolean).join(' · ')), function () { saleSheet(s); }]);
       });
-      /* Factures de l'ancien logiciel (gardées dans la fiche de chaque client) */
+      /* Factures de l'ancien logiciel (gardées dans la fiche de chaque client) ; ce qui a été payé depuis est retiré (v1067). */
+      if (!NP && window.SU_OLD) { NP = {}; window.SU_OLD.newPays().then(function (m) { NP = m || {}; changed(); }); }
+      var restH = function (h) { return Math.max(0, (+h.r || 0) - ((NP || {})['saau-' + window.SU_REF0(h.n)] || 0)); };
       var byName = wide && q.length >= 3;
       D.c.forEach(function (c) {
         var mine = qr || (byName && rank(c.name, q) < 2); (c.hist || []).forEach(function (h) {
           if (!((nums && n.length >= 3 && norm(h.n).indexOf(n) >= 0) || mine)) return;
           var p = String(h.d || '').split('/'), day = p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : '';
-          out.push([norm(h.n) === n ? 0 : 1, day, row('o', esc(h.n) + ' · ' + fmt(h.t || 0) + ' F', [h.d, c.name, h.r > 0 ? 'reste ' + fmt(h.r) + ' F' : 'payée'].filter(Boolean).join(' · ')), function () { oldSheet(h.n, h.d); }]);
+          out.push([norm(h.n) === n ? 0 : 1, day, row('o', esc(h.n) + ' · ' + fmt(h.t || 0) + ' F', [h.d, c.name, restH(h) > 0 ? 'reste ' + fmt(restH(h)) + ' F' : 'payée'].filter(Boolean).join(' · ')), function () { oldSheet(h.n, h.d); }]);
         });
       });
     }
@@ -477,7 +480,7 @@
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day) + (atH && frDay(s.day) ? ' à ' + atH : ''), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
       (s.status === 'annulee' ? (/^Réunie dans/.test(s.cancelReason || '') ? '<div class="note" style="margin-top:10px"><div><b>' + esc(s.cancelReason) + '</b><br>Ces articles sont payés avec la facture de sortie de l\'atelier. Ils ne sont pas sortis deux fois du stock.</div></div>' : '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>') : docBar(null, { cancel: canX, tk: true })) +
       '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.qty(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div>' + (i.warranty ? '<div class="small" style="color:#24561c">🛡 Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
-      (+s.discount > 0 ? '<div class="item"><span class="grow muted" id="fsRm">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div><div id="fsV"></div><div id="fsR"></div>' +
+      (+s.discount > 0 ? '<div class="item"><span class="grow muted" id="fsRm">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span id="fsPm">' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div><div id="fsV"></div><div id="fsR"></div>' +
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
       (s.service && s.serviceNo && window.SU_SERVICES && window.SU_SERVICES.vis() ? '<a class="btn ghost full" id="fsSv" href="#/services/' + encodeURIComponent(s.service) + '">Voir le service ' + esc(s.serviceNo) + '</a>' : '') +
       (s.clientKey && window.SU_CLIENTS && window.SU_CLIENTS.editKey && (a.S.owner || a.can(['comptable'])) ? '<button class="btn ghost full" id="fsM">Modifier le client</button>' : '') +
@@ -512,6 +515,7 @@
             pb.innerHTML = '<div class="card list" style="margin-top:6px">' + (K ? (K.fr ? K.frais.map(function (f) { return '<div class="item"><span class="grow muted">' + esc(f.l.replace('par vous', 'par lui')) + '</span><span>− ' + F(f.m) + '</span></div>'; }).join('') + '<div class="item"><b class="grow">Total à remettre</b><b>' + F(K.net) + '</b></div>' : '') + K.argent.map(function (x) { return '<div class="item"><span class="grow">' + esc(D.lotPay(x)) + '</span><b>' + F(x.m) + '</b></div>'; }).join('') + (K.argent.length > 1 ? '<div class="item"><b class="grow">Total remis</b><b>' + F(K.paid) + '</b></div>' : '') : '<div class="item"><span class="grow">Déjà payé</span><b>' + F(paid + rd) + '</b></div>') + (av ? '<div class="item"><span class="grow">Avoir (retour)</span><b>' + F(av) + '</b></div>' : '') + (rd ? '<div class="item"><span class="grow">Argent rendu au client</span><b>− ' + F(rd) + '</b></div>' : '') +
               '<div class="item"><b class="grow">' + (kl < 0 ? 'En sa faveur' : K ? 'Reste à remettre' : 'Reste à payer') + '</b><b style="font-size:18px;color:' + ((K ? kl : left) > 0 ? '#b3261e' : kl < 0 ? '#2c7a22' : 'inherit') + '">' + F(K ? Math.abs(kl) : left) + '</b></div></div>' +
               (K && kl <= 0 && left > 0 ? '<div class="note" style="margin-top:8px">Rien à encaisser : les frais à sa charge paient le reste. Pour les noter aussi dans Dépenses : Chargements › « A remis l\'argent », avec 0 F.</div>' : left > 0 && CL && CL.paySheet && a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']) ? '<button class="btn full" id="fsPay" style="margin-top:8px">Le client a payé</button><div id="fsAv"></div>' : left <= 0 ? '<div class="note" style="margin-top:8px">Cette facture est payée en entier.</div>' : '');
+            var pm = el.querySelector('#fsPm'); if (pm && left <= 0 && s.pay === 'credit') pm.textContent = 'Payée'; /* plus « À crédit » sur une facture soldée (v1067) */
             var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { go(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
             /* Avoir du client (retour confirmé « Avoir » sur une facture déjà payée, v934) : il paie cette facture, en touchant deux fois (le relais l'écrit). */
             var avb = pb.querySelector('#fsAv'); if (avb && s.clientKey && CL.waCall && navigator.onLine) CL.waCall('/wa/avoir', { action: 'info', key: s.clientKey }).then(function (j) {

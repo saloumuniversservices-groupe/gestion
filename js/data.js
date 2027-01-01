@@ -4,6 +4,9 @@
    - Ensuite : comptage (3 lectures) + écoute en direct des fiches modifiées.
    - La copie est rangée par compte ; elle est effacée à la déconnexion ou si l'accès est retiré.
    Interrupteur : actif pour tous ; pour l'arrêter sur un appareil, localStorage su_lite = '0'. */
+/* Le numéro d'une facture d'avant décembre 2026 d'après sa copie à crédit : « saau-SL_12 », et aussi « saau-SL_12-0312 » (copie refaite le 03/12/2026) → « SL_12 ».
+   Sans ça, un paiement noté sur une copie refaite n'était pas compté dans Toutes les ventes ni dans « Achats » du client (Mandiaye, 01/01/2027, v1067). */
+window.SU_REF0 = function (id) { return String(id || '').replace(/^saau-/, '').trim().replace(/-\d{4}$/, ''); };
 /* Listes datées : la plus récente toujours en haut, dans tout le logiciel (le propriétaire, 25/12/2026, v1003).
    SU_NEUF(liste, f) rend une copie rangée de la plus récente à la plus ancienne ; f(ligne) = sa date (texte AAAA-MM-JJ, nombre ou date de la base), sinon date, d, day ou at.
    Même date : la dernière notée en haut ; sans date : en bas. La liste d'origine ne change jamais (les calculs gardent leur ordre). */

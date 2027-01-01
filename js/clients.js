@@ -139,7 +139,7 @@
       el.innerHTML = '<div class="grid4"><div class="card kpi"><div class="t">À relancer</div><div class="v">' + queue.length + '</div><div class="small muted">' + a.fmt(tot) + ' F en tout</div></div><div class="card kpi"><div class="t">Relancés maintenant</div><div class="v ok">' + done + '</div></div></div>' +
         (auto && i === 0 ? '<div class="card pad stack"><b>Envoi automatique WhatsApp</b><div class="small muted">Le message court et aimable part tout seul depuis le numéro des rappels, à chacun des ' + queue.length + ' client(s) de la liste. Les clients répondent au ' + esc(W.reply) + '.</div><button class="btn full wa" id="rlAll">Envoyer à tous automatiquement (' + queue.length + ')</button><div class="small muted" id="rlAllSt"></div></div>' : '') +
         '<div class="card"><div class="card-h">Client ' + (i + 1) + ' sur ' + queue.length + '</div><div style="padding:12px 14px" class="stack">' +
-        '<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b style="font-size:17px">' + esc(c.name) + '</b><div class="small muted">' + esc(prettyPhone(c.key)) + ' · ' + c.open.length + ' facture(s) · plus ancienne : ' + c.late + ' jours' + (c.last ? ' · dernière relance le ' + esc(new Intl.DateTimeFormat('fr-FR').format(new Date(c.last))) : '') + '</div></div><b style="font-size:20px;color:var(--orange)">' + a.fmt(c.due) + ' F</b></div>' +
+        '<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b style="font-size:17px">' + esc(c.name) + '</b><div class="small muted">' + esc(prettyPhone(c.key)) + ' · ' + plur(c.open.length, 'facture') + ' · plus ancienne : ' + c.late + ' jours' + (c.last ? ' · dernière relance le ' + esc(new Intl.DateTimeFormat('fr-FR').format(new Date(c.last))) : '') + '</div></div><b style="font-size:20px;color:var(--orange)">' + a.fmt(c.due) + ' F</b></div>' +
         '<div class="note" style="white-space:pre-line">' + esc(msg) + '</div>' +
         '<button class="btn full wa" id="rlGo">Envoyer le rappel (numéro de l\'entreprise)</button>' +
         '<div class="row" style="gap:8px"><button class="btn ghost grow" id="rlPdf">Envoyer aussi le relevé PDF</button><button class="btn ghost grow" id="rlNext">Passer ce client</button></div></div></div>';
@@ -612,7 +612,7 @@
         g = g.slice().sort(function (x, y) { return (real(y) - real(x)) || ((cl[y].histN || 0) - (cl[x].histN || 0)); });
         return '<div class="card" data-g="' + gi + '"><div class="card-h"><span>' + esc(personOf(cl[g[0]])) + '</span><span class="muted small">' + g.length + ' fiches</span></div><div class="list">' + g.map(function (k, i) {
           var c = cl[k], car = carOfDoc(c);
-          return '<label class="item" style="gap:10px;align-items:flex-start"><input type="checkbox" data-k="' + esc(k) + '" checked style="margin-top:3px"><div class="grow"><b>' + esc(c.name) + '</b><div class="small muted">' + esc(real(k) ? prettyPhone(k) : 'sans téléphone') + (car ? ' · ' + esc([car.plate, car.desc].filter(Boolean).join(' ')) : '') + (c.histN ? ' · ' + c.histN + ' facture(s), ' + a.fmt(c.histTotal || 0) + ' F' : '') + '</div></div><span class="small"><input type="radio" name="main' + gi + '" value="' + esc(k) + '"' + (i === 0 ? ' checked' : '') + '> principale</span></label>';
+          return '<label class="item" style="gap:10px;align-items:flex-start"><input type="checkbox" data-k="' + esc(k) + '" checked style="margin-top:3px"><div class="grow"><b>' + esc(c.name) + '</b><div class="small muted">' + esc(real(k) ? prettyPhone(k) : 'sans téléphone') + (car ? ' · ' + esc([car.plate, car.desc].filter(Boolean).join(' ')) : '') + (c.histN ? ' · ' + plur(c.histN, 'facture') + ', ' + a.fmt(c.histTotal || 0) + ' F' : '') + '</div></div><span class="small"><input type="radio" name="main' + gi + '" value="' + esc(k) + '"' + (i === 0 ? ' checked' : '') + '> principale</span></label>';
         }).join('') + '</div><div class="row" style="gap:8px;padding:10px 14px;flex-wrap:wrap"><button class="btn sm" data-merge="' + gi + '">Fusionner : même client</button><button class="btn sm ghost" data-diff="' + gi + '">Ce sont des personnes différentes</button></div></div>';
       }).join('') + (G.length > 80 ? '<div class="note small">… et ' + (G.length - 80) + ' autre(s) groupe(s) : ils apparaîtront ensuite.</div>' : '') : '<div class="card"><div class="empty">Aucun doublon à vérifier.</div></div>';
       el.querySelectorAll('[data-merge]').forEach(function (b) { b.onclick = function () {
@@ -641,7 +641,7 @@
   function viewClient(key) {
     var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [], cl = {}, grp = [key], docs = [], vehs = [], started = false, rdvs = {}, quos = {};
     a.shell('clients', '<div class="stack" id="cv"><div class="card"><div class="empty">Chargement…</div></div></div>');
-    var pvSt = {}, inG = function (k) { return grp.indexOf(k) >= 0; }, avD = 0, avAsk = 0; /* avD : avoir à utiliser (retours « Avoir » sur des factures déjà payées), lu une fois par le relais (v934) */
+    var KS = null /* fenêtre d'une case ouverte */, pvSt = {}, inG = function (k) { return grp.indexOf(k) >= 0; }, avD = 0, avAsk = 0; /* avD : avoir à utiliser (retours « Avoir » sur des factures déjà payées), lu une fois par le relais (v934) */
     var draw = function () {
       var el = document.getElementById('cv'); if (!el || !debts) return;
       var mine = debts.sales.filter(function (s) { return inG(s.clientKey || keyOf(s.client && s.client.phone)) && s.status !== 'annulee'; });
@@ -650,7 +650,6 @@
       var cars = carsOf(docs, vehs.filter(function (v) { return inG(v.clientKey); }));
       var name = (info && personOf(info)) || (mine[0] && mine[0].client && mine[0].client.name) || (sales[0] && sales[0].client && sales[0].client.name) || (orders[0] && orders[0].name) || 'Client';
       var due = mine.reduce(function (t, s) { return t + s.left; }, 0), open = mine.filter(function (s) { return s.left > 0; });
-      var bought = sales.filter(function (s) { return s.status !== 'annulee'; }).reduce(function (t, s) { return t + (s.total || 0); }, 0);
       /* Même compte que dans la liste : factures de l'ancien logiciel + factures du nouveau (pas les annulées) ; client depuis sa première facture. */
       var nf = histCount(docs) + sales.filter(function (s) { return s.status !== 'annulee'; }).length, first = 0;
       docs.forEach(function (c) { var t = firstOf(c); if (t && (!first || t < first)) first = t; });
@@ -667,6 +666,38 @@
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       var QL = Object.keys(quos).map(function (k) { return quos[k]; }).sort(function (x, y) { return qDate(y) - qDate(x); });
       var RV = Object.keys(rdvs).map(function (k) { return rdvs[k]; }).sort(function (x, y) { var dx = x.date || (x.createdAt ? new Date(x.createdAt).toISOString().slice(0, 10) : ''), dy = y.date || (y.createdAt ? new Date(y.createdAt).toISOString().slice(0, 10) : ''); return (dy + (y.time || '')).localeCompare(dx + (x.time || '')); });
+      /* Règle : un même chiffre partout. Ce qui a été payé (ou rendu en avoir) dans le nouveau logiciel sur une ancienne facture
+         s'ajoute à son « payé » et se retire de son « dû », comme dans « Factures à crédit » et dans Toutes les ventes. */
+      var gotNew = {}; (debts.pays || []).forEach(function (p) { if (/^saau-/.test(p.saleId || '')) { var k = window.SU_REF0(p.saleId); gotNew[k] = (gotNew[k] || 0) + (+p.amount || 0); } });
+      (debts.rets || []).forEach(function (r0) { if (r0.refundMode === 'avoir' && /^saau-/.test(r0.saleId || '')) { var k = window.SU_REF0(r0.saleId); gotNew[k] = (gotNew[k] || 0) + (+r0.amount || 0); } });
+      var HA = ((info && info.hist) || []).map(function (h0) {
+        var cut = Math.min(gotNew[window.SU_REF0(h0.n)] || 0, Math.max(0, +h0.r || 0)); if (!(cut > 0)) return h0;
+        var h = Object.assign({}, h0, { p: (+h0.p || 0) + cut, r: (+h0.r || 0) - cut }); h.s = h.r > 0 ? 'Partiel' : ''; return h;
+      });
+      /* Une vente à crédit dans « Achats » : payée (et comment), ou ce qui reste ; plus jamais « À crédit » tout court quand elle est soldée (v1067). */
+      var LF = {}; debts.sales.forEach(function (s) { LF[s.id] = s; });
+      var F1 = function (n) { return '<span style="white-space:nowrap">' + a.fmt(n) + ' F</span>'; }; /* un montant ne se coupe jamais en deux lignes */
+      var crTxt = function (s) { var d = LF[s.id]; if (s.pay !== 'credit' || s.status === 'annulee' || !d) return esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay || '');
+        if (d.left > 0) return '<b style="color:#b3261e;white-space:nowrap">reste ' + a.fmt(d.left) + ' F</b>'; var M = []; pays.forEach(function (p) { var m = p.saleId === s.id && p.amount > 0 && !p.rend ? (p.mode === 'avoir' ? 'Avoir' : (window.SU_CAISSE || { PAY: {} }).PAY[p.mode] || p.mode) : ''; if (m && M.indexOf(m) < 0) M.push(m); });
+        return '<b style="color:#2c7a22">payée</b>' + (M.length ? ' · ' + esc(M.join(' + ')) : ''); };
+      /* Achats : une seule liste (comptoir et historique ensemble), les plus récents d'abord. Préparée avant la page : la case du haut, sa fenêtre et la carte
+         disent toujours le même nombre et le même total (Mandiaye, 01/01/2027, v1067 : la case disait « 1 vente, 360 000 F », la carte « 2 · 2 765 000 F »). */
+      var ACH = (function () {
+          var hist = (info && info.hist) || [];
+          var A1 = sales.slice(0, 300).map(function (s, i) {
+            var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
+            return [t ? +t : 0, '<div class="item cl-ach"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + F1(s.total) + ' · ' + crTxt(s) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc((s.items || []).map(function (i) { return i.name + ' ×' + a.qty(i.qty); }).join(', ')) + '</div></div>' +
+              (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour d\'articles</button>' : '') + '</div>'];
+          });
+          var A2 = HA.slice(0, 400).map(function (h) {
+            var d = String(h.d || '').split('/'), t = d.length === 3 ? +new Date(+d[2], +d[1] - 1, +d[0], 12) : 0;
+            return [t, '<button type="button" class="item" data-oh="' + esc(h.n) + '" data-od="' + esc(h.d) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(h.n) + '</b> · ' + F1(h.t) + '<div class="small muted">' + esc(h.d) + ' · payé ' + F1(h.p) + (h.s && !/compl/i.test(h.s) ? ' · ' + esc(h.s) : '') + '</div></div>' + (h.r > 0 ? '<span class="badge warn">dû ' + a.fmt(h.r) + ' F</span>' : '<span class="badge grey">payée</span>') + '<span class="db-go">›</span></button>'];
+          });
+          var all = A1.concat(A2).sort(function (x, y) { return y[0] - x[0]; }), tot = sales.reduce(function (t2, s) { return t2 + (s.status === 'annulee' ? 0 : s.total || 0); }, 0) + ((info && info.histTotal) || 0);
+          return { tot: tot, rows: all.map(function (x) { return x[1]; }), fin: hist.length > 400 ? '<div class="item small muted">… et ' + plur(hist.length - 400, 'facture') + ' de plus, d\'avant décembre 2026</div>' : '' };
+      })(), nAn = sales.filter(function (s) { return s.status === 'annulee'; }).length;
+      var DUE = window.SU_NEUF(open, dateOf).map(function (s) { var tot = s.legacy ? (s.oldTotal || s.total) : s.total, d = dateOf(s); return '<div class="item" data-sale="m' + mine.indexOf(s) + '" role="button" tabindex="0" style="cursor:pointer"><div class="grow"><b>' + esc(s.no) + '</b> <span class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d)) + '</span><div class="small muted">montant ' + a.fmt(Math.round(tot)) + ' F · payé ' + a.fmt(Math.round(tot - s.left)) + ' F · ' + plur(Math.floor((Date.now() - d) / 864e5), 'jour') + '</div></div><b style="color:#c1502a">' + a.fmt(Math.round(s.left)) + ' F</b></div>'; }).join('');
+      var ORD = orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('');
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(waOf(key, info) || key), info && info.email, info && info.address].concat(info && catOf(info) === 'entreprise' ? [info.company && info.company !== info.name ? info.company : '', info.ninea ? 'NINEA ' + info.ninea : '', info.rccm ? 'RCCM ' + info.rccm : '', info.contact ? 'contact : ' + info.contact : ''] : info && catOf(info) === 'garagiste' ? [info.garage, info.quartier, info.remise > 0 ? 'remise ' + info.remise + ' %' : ''] : []).filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div>' +
         '<div class="cl-meta" style="margin-top:6px">' + catChip(info || { name: name }, catOf(info || { name: name })) + (cars.length ? chip('car', plur(cars.length, 'véhicule')) : '') + (nf ? chip('doc', plur(nf, 'facture')) : '') + (QL.length ? chip('doc', QL.length + ' devis') : '') + (RV.length ? chip('cal', RV.length + ' rendez-vous') : '') + (first ? chip('cal', 'client depuis ' + esc(sinceTxt(first))) : '') + '</div></div><div class="row">' +
@@ -679,12 +710,12 @@
         /* Client qui a contesté après un rappel : plus de relance jusqu'à la vérification de Mandiaye. */
         (info && info.relanceStop ? '<div class="note" style="display:block;border-color:#df403b"><b>Relances arrêtées : le client conteste</b> (' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(+info.relanceStopAt || Date.now()))) + ')<br>' + esc(info.contestSummary || '') + (info.contestText ? '<br><span class="muted">Son message : « ' + esc(String(info.contestText).slice(0, 300)) + ' »</span>' : '') +
           ((a.S.owner || (a.S.staff && a.S.staff.role === 'direction')) ? '<div class="small muted" style="margin:6px 0">Vérifiez le relevé ci-dessous. Si tout est juste, reprenez les relances.</div><button class="btn sm" id="cRelGo">Reprendre les relances</button>' : '') + '</div>' : '') +
-        '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
-        (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#2c7a22">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">déjà versé avant</div></div>' : '') +
-        (avcT > 0 ? '<div class="card kpi"><div class="t">Avance à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avcT) + ' F</div><div class="small muted">reçue, pas encore sur une facture</div></div>' : '') +
-        (avD > 0 ? '<div class="card kpi"><div class="t">Avoir à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avD) + ' F</div><div class="small muted">retour d\'articles : on lui doit cet argent</div></div>' : '') +
-        '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
-        '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
+        '<div class="grid4 cv-k"><div class="card kpi" data-kd="due"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + (open.length ? plur(open.length, 'facture') + ' à payer' : 'rien à payer') + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
+        (advOf(info) > 0.5 ? '<div class="card kpi" data-kd="adv"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#2c7a22">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">déjà versé avant</div></div>' : '') +
+        (avcT > 0 ? '<div class="card kpi" data-kd="avc"><div class="t">Avance à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avcT) + ' F</div><div class="small muted">reçue, pas encore sur une facture</div></div>' : '') +
+        (avD > 0 ? '<div class="card kpi" data-kd="avo"><div class="t">Avoir à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avD) + ' F</div><div class="small muted">retour d\'articles : on lui doit cet argent</div></div>' : '') +
+        '<div class="card kpi" data-kd="ach"><div class="t">Achats</div><div class="v">' + a.fmt(ACH.tot) + ' F</div><div class="small muted">' + plur(nf, 'facture') + '</div></div>' +
+        (orders.length ? '<div class="card kpi" data-kd="ord"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div>' : '') + '</div>' +
         /* L'avoir d'un retour : il paie son prochain achat, ou on lui rend l'argent (Mandiaye, 24/12/2026, v995). */
         (avD > 0 ? '<div class="note cl-av"><span class="grow"><b>On lui doit ' + a.fmt(avD) + ' F</b> après un retour d\'articles. Il peut les dépenser à la caisse. Si vous lui avez déjà rendu l\'argent, dites-le ici.</span>' + (rendCan() ? '<button type="button" class="btn sm" id="cRend">J\'ai rendu l\'argent</button>' : '') + '</div>' : '') +
         (avcT > 0 && due > 0 && AVC.canUse() ? '<div class="note cl-av"><span class="grow"><b>Il a une avance de ' + a.fmt(avcT) + ' F</b> et il doit ' + a.fmt(due) + ' F. S\'il dit que c\'est pour ça, utilisez-la. En attendant, il ne reçoit pas de rappel.</span><button type="button" class="btn sm" id="cAvU">Utiliser son avance</button></div>' : '') +
@@ -693,47 +724,28 @@
            Deux petits boutons : voir le PDF, ou l'envoyer au client sur WhatsApp depuis le numéro de l'entreprise (par le logiciel). */
         (due > 0 ? (function () {
           var rows = window.SU_NEUF(open, dateOf);
+          /* même ligne dans la fenêtre de la case « Me doit » */
           return '<div class="card"><div class="card-h"><span>Relevé de compte <span class="muted small">au ' + esc(a.D_DAY.format(new Date())) + '</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm ghost" id="cStV" title="Voir le relevé en PDF dans le logiciel (format A4)" style="height:28px;padding:0 10px;font-size:12.5px">Voir</button><button type="button" class="btn sm ghost" id="cStP" title="Télécharger le relevé en PDF" style="height:28px;padding:0 10px;font-size:12.5px">PDF</button><button type="button" class="btn sm ghost" id="cSt" title="Envoyer le relevé au client sur WhatsApp, depuis le numéro de l\'entreprise" style="height:28px;padding:0 10px;font-size:12.5px">Envoyer ›</button></span></div><div class="list">' +
-            rows.map(function (s) { var tot = s.legacy ? (s.oldTotal || s.total) : s.total, d = dateOf(s); return '<div class="item" data-sale="m' + mine.indexOf(s) + '" role="button" tabindex="0" style="cursor:pointer"><div class="grow"><b>' + esc(s.no) + '</b> <span class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d)) + '</span><div class="small muted">montant ' + a.fmt(Math.round(tot)) + ' F · payé ' + a.fmt(Math.round(tot - s.left)) + ' F · ' + Math.floor((Date.now() - d) / 864e5) + ' jour(s)</div></div><b style="color:#c1502a">' + a.fmt(Math.round(s.left)) + ' F</b></div>'; }).join('') +
-            '<div class="item"><b class="grow">Total à payer · ' + rows.length + ' facture(s)</b><b style="font-size:17px;color:#c1502a">' + a.fmt(Math.round(due)) + ' F</b></div></div></div>';
+            DUE +
+            '<div class="item"><b class="grow">Total à payer · ' + plur(rows.length, 'facture') + '</b><b style="font-size:17px;color:#c1502a">' + a.fmt(Math.round(due)) + ' F</b></div></div></div>';
         })() : '') +
         '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span>' + (a.can(['atelier', 'comptable']) ? '<button class="btn sm ghost" id="cVAdd" type="button">Ajouter un véhicule</button>' : '') + '</div><div class="list">' + (cars.length ? cars.map(function (c, ci) { var V = c.id ? vehs.filter(function (v) { return v.id === c.id; })[0] || {} : {}, edV = canVeh ? (c.off ? '' : '<span class="cl-ed" role="button" tabindex="0" data-ve="' + ci + '">Modifier</span>') + '<span class="cl-ed" role="button" tabindex="0" data-voff="' + ci + '">' + (c.off ? 'Réactiver' : 'Désactiver') + '</span>' : ''; var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + (c.off ? ' <span class="badge grey">' + esc(offTxt(c.v)) + '</span>' : '') + ([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).length ? '<div class="small muted">' + esc([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).join(' · ')) + '</div>' : '') + '</span>'; return c.id && !c.off ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + edV + '<span class="small">Voir ›</span></a>' : '<div class="item' + (c.off ? ' veh-off' : '') + '">' + inner + edV + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
           (docs.length > 1 ? '<div class="small muted" style="padding:0 14px 12px">Fiches réunies : ' + esc(docs.map(function (c) { return c.name; }).join(' · ')) + '</div>' : '') + '</div>' +
-        (a.S.owner ? habits(mine, pays, info, sales) : '') +
+        (a.S.owner ? habits(mine, pays, Object.assign({}, info || {}, { hist: HA }), sales) : '') +
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
         '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s, i) {
           var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-          return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum + (s.rend || 0)) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + (s.rend ? ' · argent rendu ' + a.fmt(s.rend) + ' F' : '') + '</div>' + retLines(debts && debts.rets, s.id, true) + '</div>' +
+          return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + F1(s.total) + '<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + F1(s.paidSum + (s.rend || 0)) + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + (s.rend ? ' · argent rendu ' + a.fmt(s.rend) + ' F' : '') + '</div>' + retLines(debts && debts.rets, s.id, true) + '</div>' +
             (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : s.over > 0 ? '<span class="badge out">on lui doit ' + a.fmt(s.over) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
         }).join('') : '<div class="empty">Aucune vente à crédit.</div>') + '</div></div>' +
-        /* Achats : une seule liste (comptoir et historique ensemble), les plus récents d'abord, comme un seul logiciel. */
-        (function () {
-          var hist = (info && info.hist) || [];
-          var A1 = sales.slice(0, 50).map(function (s, i) {
-            var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-            return [t ? +t : 0, '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc((s.items || []).map(function (i) { return i.name + ' ×' + a.qty(i.qty); }).join(', ')) + '</div></div>' +
-              (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour d\'articles</button>' : '') + '</div>'];
-          });
-          /* Règle : un même chiffre partout. Ce qui a été payé (ou rendu en avoir) dans le nouveau logiciel sur une ancienne facture
-             s'ajoute à son « payé » et se retire de son « dû », comme dans « Factures à crédit » et dans Toutes les ventes. */
-          var gotNew = {}; (debts.pays || []).forEach(function (p) { if (/^saau-/.test(p.saleId || '')) gotNew[p.saleId.slice(5)] = (gotNew[p.saleId.slice(5)] || 0) + (+p.amount || 0); });
-          (debts.rets || []).forEach(function (r0) { if (r0.refundMode === 'avoir' && /^saau-/.test(r0.saleId || '')) gotNew[r0.saleId.slice(5)] = (gotNew[r0.saleId.slice(5)] || 0) + (+r0.amount || 0); });
-          var A2 = hist.slice(0, 400).map(function (h0) {
-            var h = h0, cut = Math.min(gotNew[h0.n] || 0, Math.max(0, +h0.r || 0)); if (cut > 0) { h = Object.assign({}, h0, { p: (+h0.p || 0) + cut, r: (+h0.r || 0) - cut }); h.s = h.r > 0 ? 'Partiel' : 'Payé'; }
-            var d = String(h.d || '').split('/'), t = d.length === 3 ? +new Date(+d[2], +d[1] - 1, +d[0], 12) : 0;
-            return [t, '<button type="button" class="item" data-oh="' + esc(h.n) + '" data-od="' + esc(h.d) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(h.n) + '</b> · ' + a.fmt(h.t) + ' F<div class="small muted">' + esc(h.d) + ' · payé ' + a.fmt(h.p) + ' F' + (h.s && !/compl/i.test(h.s) ? ' · ' + esc(h.s) : '') + '</div></div>' + (h.r > 0 ? '<span class="badge warn">dû ' + a.fmt(h.r) + ' F</span>' : '<span class="badge grey">payée</span>') + '<span class="db-go">›</span></button>'];
-          });
-          var all = A1.concat(A2).sort(function (x, y) { return y[0] - x[0]; }), n = sales.length + hist.length, tot = sales.reduce(function (t2, s) { return t2 + (s.status === 'annulee' ? 0 : s.total || 0); }, 0) + ((info && info.histTotal) || 0);
-          return '<div class="card"><div class="card-h">Achats · ' + n + ' · ' + a.fmt(tot) + ' F</div><div class="list">' + (all.length ? all.map(function (x) { return x[1]; }).join('') : '<div class="empty">Aucun achat.</div>') +
-            (hist.length > 400 ? '<div class="item small muted">… et ' + (hist.length - 400) + ' vente(s) plus anciennes</div>' : '') + '</div></div>';
-        })() +
+        '<div class="card"><div class="card-h">Achats · ' + plur(nf, 'facture') + ' · ' + a.fmt(ACH.tot) + ' F' + (nAn ? ' <span class="muted small">et ' + plur(nAn, 'annulée') + '</span>' : '') + '</div><div class="list">' + (ACH.rows.join('') || '<div class="empty">Aucun achat.</div>') + ACH.fin + '</div></div>' +
         '<div id="cvSv"></div>' + /* services confiés à un ouvrier extérieur (v989, js/services.js) */
         /* Devis et rendez-vous du client : tous gardés et montrés, comme les factures (v925). */
         (QL.length ? '<div class="card"><div class="card-h">Devis' + (QL.some(function (d) { return d.kind === 'cmd'; }) ? ' et commandes' : '') + ' · ' + QL.length + ' · ' + a.fmt(QL.reduce(function (t, d) { return t + (d.status === 'annule' || d.status === 'nonexec' || d.status === 'refuse' ? 0 : +d.total || 0); }, 0)) + ' F</div><div class="list">' + QL.map(function (d) {
           var t = qDate(d), s = QST[d.status] || [d.status || '—', 'grey']; if (d.kind === 'cmd' && window.SU_CCLI) s = window.SU_CCLI.st(d); /* commande d'une pièce (v1030) */ else if (window.SU_QUOTES && window.SU_QUOTES.isLate && window.SU_QUOTES.isLate(d)) s = ['Dépassé', 'warn'];
-          return '<a class="item" href="#/devis/' + encodeURIComponent(d.id) + '"><div class="grow"><b>' + esc(d.no || 'Devis') + '</b> · ' + a.fmt(Math.round(+d.total || 0)) + ' F<div class="small muted">' + esc([t ? dmy2(t) : '', (d.items || []).length + ' article(s)', d.vehicle, d.status === 'vendu' && d.saleNo ? 'facture ' + d.saleNo : '', d.status === 'annule' && d.cancelReason ? 'annulé : ' + d.cancelReason : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span></a>';
+          return '<a class="item" href="#/devis/' + encodeURIComponent(d.id) + '"><div class="grow"><b>' + esc(d.no || 'Devis') + '</b> · ' + a.fmt(Math.round(+d.total || 0)) + ' F<div class="small muted">' + esc([t ? dmy2(t) : '', plur((d.items || []).length, 'article'), d.vehicle, d.status === 'vendu' && d.saleNo ? 'facture ' + d.saleNo : '', d.status === 'annule' && d.cancelReason ? 'annulé : ' + d.cancelReason : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span></a>';
         }).join('') + '</div></div>' : '') +
-        (RV.length ? '<div class="card"><div class="card-h">Rendez-vous · ' + RV.length + ' <span class="muted small">' + RV.filter(function (x) { return x.status === 'arrive' || x.status === 'fini'; }).length + ' présent(s) · ' + RV.filter(function (x) { return x.status === 'absent'; }).length + ' absent(s)</span></div><div class="list">' + RV.map(function (x) {
+        (RV.length ? '<div class="card"><div class="card-h">Rendez-vous · ' + RV.length + ' <span class="muted small">' + RV.filter(function (x) { return x.status === 'arrive' || x.status === 'fini'; }).length + ' présent · ' + RV.filter(function (x) { return x.status === 'absent'; }).length + ' absent</span></div><div class="list">' + RV.map(function (x) {
           var R = window.SU_RDV, s = R ? R.st(x) : [x.status || '—', 'grey'], w = R ? R.who(x) : '', d = x.date ? x.date.slice(8, 10) + '/' + x.date.slice(5, 7) + '/' + x.date.slice(2, 4) : 'sans date';
           var inner = '<span class="time">' + esc(d) + (x.time ? '<br>' + esc(x.time) : '') + '</span><div class="grow"><b>' + esc(x.plate || x.vehicle || 'Véhicule') + '</b>' + (x.plate && x.vehicle ? ' · ' + esc(x.vehicle) : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + '</div>' + (w ? '<div class="small muted">' + esc(w) + '</div>' : '') + '</div><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span>';
           var href = (x.status === 'prevu' || x.status === 'attente') && a.can(['atelier']) ? '#/atelier/rdv/' + encodeURIComponent(x.id) : x.repairId ? '#/atelier/' + encodeURIComponent(x.repairId) : '';
@@ -744,13 +756,14 @@
         (reps.length ? '<div class="card"><div class="card-h">Réparations à l\'atelier</div><div class="list">' + reps.map(function (r) {
           var ph = r.photos || [], t = r.createdAt ? new Date(r.createdAt) : null;
           return '<a class="item" href="#/atelier/' + esc(r.id) + '" style="display:block"><div class="row" style="gap:8px;align-items:center"><span class="plate">' + esc(r.plate || '') + '</span><b class="grow">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><span class="small muted">' + esc(r.no) + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</span></div>' +
-            (ph.length ? '<div style="display:flex;gap:6px;margin-top:6px;overflow:auto">' + ph.slice(0, 8).map(function (p) { return '<img src="' + esc(p.url) + '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none">'; }).join('') + '</div><div class="small muted">' + ph.length + ' photo(s) des pièces · ouvrez la réparation pour les envoyer</div>' : '') + '</a>';
+            (ph.length ? '<div style="display:flex;gap:6px;margin-top:6px;overflow:auto">' + ph.slice(0, 8).map(function (p) { return '<img src="' + esc(p.url) + '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none">'; }).join('') + '</div><div class="small muted">' + plur(ph.length, 'photo') + ' des pièces · ouvrez la réparation pour les envoyer</div>' : '') + '</a>';
         }).join('') + '</div></div>' : '') +
-        (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
+        (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + ORD + '</div></div>' : '');
       if (AVC) { AVC.card(document.getElementById('cvAc'), avcO); var bA = el.querySelector('#cAvc'), bU = el.querySelector('#cAvU'); if (bA) bA.onclick = function () { AVC.note(avcO); }; if (bU) bU.onclick = function () { AVC.use(avcO); }; }
       if (window.SU_SERVICES) window.SU_SERVICES.card(document.getElementById('cvSv'), { keys: grp, phone: telV });
       if (window.SU_PREUVE) window.SU_PREUVE.client(document.getElementById('cvPv'), { pays: pays, sales: sales, orders: orders, key: waOf(key, info) || key }, pvSt);
       /* Une facture touchée : sa fiche, avec les boutons PDF, Imprimer, WhatsApp et Partager. */
+      var wireF = function (el) {
       el.querySelectorAll('[data-sale]').forEach(function (n) { var go = function () { var k = n.dataset.sale, s = (k[0] === 'm' ? mine : sales)[+k.slice(1)], F = window.SU_FIND; if (!s || !F) return;
         if (s.legacy) { var t = s.oldAt ? new Date(s.oldAt) : null; return t ? F.oldSheet(s.no, new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(t)) : a.toast('Détail indisponible'); }
         F.saleSheet(s); }; n.onclick = go; n.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
@@ -762,6 +775,25 @@
         O.month('sales', ym).then(function (l) { var r = find(l); return r || O.month('sales', prev(ym)).then(find); })
           .then(function (r) { if (r) O.sheet('sales', r); else a.toast('Détail de cette facture introuvable'); }).catch(function () { a.toast('Détail réservé au gérant'); });
       }; });
+      el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
+      };
+      wireF(el);
+      /* Chaque case du haut ouvre ce qu'elle compte (v1067 : avant, toutes montraient le véhicule du client). Toucher une ligne ouvre la facture par-dessus ;
+         un paiement noté par-dessus change aussi la fenêtre (règle du Retour). */
+      var kBody = { due: function () { return ['Me doit', a.fmt(due) + ' F', open.length ? plur(open.length, 'facture') + ' à payer, la plus récente en haut' : 'Ce client ne doit rien.', DUE]; },
+        ach: function () { return ['Achats', a.fmt(ACH.tot) + ' F', plur(nf, 'facture') + (nAn ? ', et ' + plur(nAn, 'annulée') + ' (pas comptée' + (nAn > 1 ? 's' : '') + ')' : ''), (ACH.rows.join('') || '<div class="empty">Aucun achat.</div>') + ACH.fin]; },
+        ord: function () { return ['Commandes sur le site', String(orders.length), 'Touchez une commande pour l\'ouvrir', ORD]; },
+        adv: function () { return ['Avance (payé en trop)', a.fmt(Math.round(advOf(info))) + ' F', 'Il avait versé plus que ses factures avant décembre 2026. Cette somme est retirée de ce qu\'il doit.', '']; },
+        avo: function () { return ['Avoir à utiliser', a.fmt(avD) + ' F', 'Articles rendus sur des factures déjà payées : on lui doit cet argent.', ((debts && debts.rets) || []).filter(function (r) { return r.refundMode === 'avoir' && window.SU_RET_OK(r) && inG(r.clientKey); }).map(function (r) { return '<div class="item"><div class="grow"><b>' + esc(r.no || 'Retour') + '</b>' + (r.saleNo ? ' · facture ' + esc(r.saleNo) : '') + '<div class="small muted">' + esc((r.items || []).map(function (i) { return i.name + ' ×' + a.qty(i.qty); }).join(', ')) + '</div></div><b>' + a.fmt(r.amount) + ' F</b></div>'; }).join('')]; } };
+      var kPut = function (k, box) { var B = kBody[k](), q0 = box.querySelector('[data-ks]'), w0 = q0 ? q0.value : '';
+        box.innerHTML = '<div class="muted small">' + esc(name) + '</div><div style="font-size:26px;font-weight:800;margin-top:8px">' + esc(B[1]) + '</div><div class="muted small">' + esc(B[2]) + '</div>' +
+          (B[3] ? (B[3].split('class="item"').length > 13 ? '<input class="input" type="search" data-ks placeholder="Numéro, article, date…" style="margin-top:12px">' : '') + '<div class="card" style="margin-top:12px"><div class="list">' + B[3] + '</div></div>' : '');
+        wireF(box); var q = box.querySelector('[data-ks]'), f = function () { var w = q.value.trim().toLowerCase(); box.querySelectorAll('.list>.item').forEach(function (x) { x.style.display = !w || x.textContent.toLowerCase().indexOf(w) >= 0 ? '' : 'none'; }); };
+        if (q) { q.oninput = f; if (w0) { q.value = w0; f(); } } };
+      if (KS && !document.body.contains(KS.box)) KS = null; if (KS && !KS.box.contains(document.activeElement)) kPut(KS.k, KS.box);
+      el.querySelectorAll('[data-kd]').forEach(function (n) { n.onclick = function () { var k = n.dataset.kd, c = document.getElementById('cvAc');
+        if (!kBody[k]) { if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+        a.sheet('<h2>' + esc(kBody[k]()[0]) + '</h2><div data-kb></div>', function (e2) { KS = { k: k, box: e2.querySelector('[data-kb]') }; kPut(k, KS.box); }); }; });
       var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient(Object.assign({}, info || {}, { key: key, full: (info && info.name) || '', name: name, phone: (info && info.phone) || prettyPhone(key) })); };
       var av = el.querySelector('#cVAdd'); if (av) av.onclick = function () { vehSheet(key, name, telV); };
       /* « Modifier » sur un véhicule : sa fiche, ou la voiture écrite dans le nom de l'ancien logiciel (elle aura alors sa fiche). */
@@ -816,7 +848,6 @@
       var st = el.querySelector('#cSt'); if (st) st.onclick = function () { stRun(this, false); };
       var stp = el.querySelector('#cStP'); if (stp) stp.onclick = function () { stRun(this, true); };
       var stv = el.querySelector('#cStV'); if (stv) stv.onclick = function () { stRun(this, 'view'); };
-      el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
       el.querySelectorAll('[data-retv]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var r0 = ((debts && debts.rets) || []).filter(function (x) { return x.id === b.dataset.retv; })[0]; if (r0) retView(Object.assign({ _id: r0.id }, r0)); }; });
     };
     /* Le client et ses fiches réunies (doublons fusionnés) ; une fiche réunie renvoie vers la fiche principale. */

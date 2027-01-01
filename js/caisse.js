@@ -833,17 +833,19 @@
       var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; if (a.S.owner || a.can(['comptable']) || x.by === a.S.email) l.push(x); });
       l.sort(function (x, y) { return (a.toDate(y.at) || new Date()) - (a.toDate(x.at) || new Date()); });
       var ok = l.filter(function (x) { return x.status !== 'annulee'; }), sum = function (m) { return ok.filter(function (x) { return !m || x.pay === m; }).reduce(function (t, x) { return t + x.total; }, 0); };
+      if (!document.getElementById('dK')) return; /* page quittée entre-temps */
       document.getElementById('dK').innerHTML = [['Total', ''], ['Espèces', 'especes'], ['Wave + Orange Money', 'mm'], ['À crédit', 'credit']].map(function (k) {
         var v = k[1] === 'mm' ? sum('wave') + sum('om') : sum(k[1]);
         return '<div class="card kpi"><div class="t">' + k[0] + '</div><div class="v">' + a.fmt(v) + ' F</div><div class="small muted">' + (k[1] === '' ? ok.length + ' vente' + (ok.length > 1 ? 's' : '') : '') + '</div></div>';
       }).join('');
       document.getElementById('dList').innerHTML = l.length ? l.map(function (x) {
         var t = a.toDate(x.at) || new Date();
-        return '<div class="item sale-row' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + (a.payTxt(x) || PAY[x.pay]) +
+        return '<div class="item sale-row' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + (a.payTxt(x) || (x.pay === 'credit' && x.status !== 'annulee' && window.SU_CRED ? window.SU_CRED.html(x) : PAY[x.pay])) +
           '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.qty(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
           (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">' + (/^Réunie dans/.test(x.cancelReason || '') ? '' : 'Annulée : ') + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
           '<div class="row sale-acts" style="gap:6px">' + (x.status !== 'annulee' ? '<button class="btn sm ghost" data-inv="' + esc(x.id) + '">Facture</button>' : '') + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '" title="Le client rapporte des articles : ils rentrent en stock et on le rembourse ou on lui fait un avoir">Retour d\'articles</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune vente aujourd\'hui.</div>';
+      if (window.SU_CRED) window.SU_CRED.mark(document.getElementById('dList'));
       document.querySelectorAll('#dList [data-r]').forEach(function (b) { b.onclick = function () { window.SU_CLIENTS.returnSheet(l.filter(function (x) { return x.id === b.dataset.r; })[0], null); }; });
       document.querySelectorAll('#dList [data-inv]').forEach(function (b) { b.onclick = function () { var s = l.filter(function (x) { return x.id === b.dataset.inv; })[0]; if (window.SU_FIND) window.SU_FIND.saleSheet(s); else sendInvoice(b, s); }; });
       document.querySelectorAll('#dList [data-x]').forEach(function (b) { b.onclick = function () { cancelSale(l.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });

@@ -3399,3 +3399,5 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
   .content:has(.db-top) .db-top .db-al2 #dbAlS{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 @media (max-width:379px){.db-top .db-al2 .db-alb-n{top:4px}.db-top .db-al2 .db-alb:has(.db-alb-n:not([hidden])) .db-alb-t{margin-top:18px}}
+/* Fiche du client, « Achats » : sur téléphone, la facture prend toute la largeur, « Retour d'articles » passe dessous (v1067). */
+@media (max-width:640px){.item.cl-ach:has(>.btn){flex-wrap:wrap}.item.cl-ach:has(>.btn)>.grow{flex:1 1 100%}.item.cl-ach>.btn{margin-left:auto}}

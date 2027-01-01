@@ -224,7 +224,11 @@
     var a = A(), esc = a.esc, db = a.db, O = db.collection('ownerData'); if (!can()) return a.toast('Seul le gérant (ou une personne de confiance) peut modifier une facture');
     var ref = r0.Ref, ym0 = String(r0.date || '').slice(0, 7), C = window.SU_CLIENTS || {}, keyOf = C.keyOf || function (x) { return String(x || '').replace(/\D/g, ''); };
     a.toast('Ouverture de la facture ' + ref + '…');
-    Promise.all([O.doc('old-sales-' + ym0).get(), db.collection('sales').doc('saau-' + ref).get(), db.collection('payments').where('saleId', '==', 'saau-' + ref).get()]).then(function (res) {
+    /* La copie à crédit en cours : deux factures ont une copie refaite le 03/12/2026 (« saau-<Ref>-0312 »), leur première copie est annulée (v1067). */
+    var sid = 'saau-' + ref;
+    db.collection('sales').doc(sid + '-0312').get().then(function (d) { if (d.exists && d.data().status !== 'annulee') sid += '-0312'; }, function () {}).then(function () {
+      return Promise.all([O.doc('old-sales-' + ym0).get(), db.collection('sales').doc(sid).get(), db.collection('payments').where('saleId', '==', sid).get()]);
+    }).then(function (res) {
       var raw = ((res[0].exists && res[0].data().list) || []).filter(function (x) { return x.Ref === ref; })[0]; if (!raw) return a.toast('Facture introuvable dans l\'archive');
       var sd = res[1].exists ? res[1].data() : null, pays = []; res[2].forEach(function (d) { var p = d.data(); p.id = d.id; pays.push(p); });
       /* Le total d'une ligne : celui de l'ancien logiciel (il compte les remises sur la ligne) tant que la quantité et le prix ne changent pas. */
@@ -287,7 +291,7 @@
               var cost = {}; cl.forEach(function (x) { cost[x[0]] = x[1]; });
               /* Le client ne change de fiche que si son nom ou son téléphone a vraiment changé (les anciennes fiches ont parfois une clé « ancien-… »). */
               var k0 = keyOf(raw.client_tele), k1 = keyOf(row1.client_tele), ck0 = sd && sd.clientKey ? sd.clientKey : k0, moved = (row1.client_tele || '') !== (raw.client_tele || '') && k1.length >= 11 && k1 !== ck0;
-              var refs = { m0: O.doc('old-sales-' + ym0), m1: O.doc('old-sales-' + ym1), ix: O.doc('old-index'), y0: O.doc('legacy-' + y0), y1: O.doc('legacy-' + y1), meta: O.doc('legacy-meta'), wh: O.doc('legacy-wh'), sale: db.collection('sales').doc('saau-' + ref) };
+              var refs = { m0: O.doc('old-sales-' + ym0), m1: O.doc('old-sales-' + ym1), ix: O.doc('old-index'), y0: O.doc('legacy-' + y0), y1: O.doc('legacy-' + y1), meta: O.doc('legacy-meta'), wh: O.doc('legacy-wh'), sale: db.collection('sales').doc(sid) };
               if (ck0 && ck0.length >= 3) refs.c0 = db.collection('clients').doc(ck0); if (moved) refs.c1 = db.collection('clients').doc(k1);
               stockCodes.forEach(function (c) { refs['p_' + c] = db.collection('products').doc('sa-' + c); });
               var names = Object.keys(refs).filter(function (n) { return !(n === 'm1' && ym1 === ym0) && !(n === 'y1' && y1 === y0); });
