@@ -122,7 +122,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '1064'; window.SU_V = APP_V;
+  var APP_V = '1065'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -926,7 +926,7 @@
     $app.innerHTML =
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
       '<div class="layout' + (folded() ? ' fold' : '') + '" id="lay"><aside class="side" id="side" aria-label="Menu">' +
-      '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct"><span class="acct-s">Saloum Univers Services Groupe</span><span class="acct-l">Saloum Univers Services Groupe</span><small class="slog">L\'avenir nous inspire</small></span>' +
+      '<div class="side-head"><span class="sh-lg"><img src="img/logo-su.png" alt="Logo SU"></span><span class="acct"><span class="acct-s">Saloum Univers Services Groupe</span><span class="acct-l">Saloum Univers Services Groupe</span><small class="slog">L\'avenir nous inspire</small></span>' +
       '<button class="icon-btn mob btn-fermer" id="mClose" aria-label="Fermer le menu">Fermer</button></div>' +
       '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Rechercher…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
       '<nav class="menu" id="menu">' + items + '</nav>' +

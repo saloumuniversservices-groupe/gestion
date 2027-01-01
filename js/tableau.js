@@ -289,7 +289,7 @@
   }
 
   function greet() { var h = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Dakar', hour: '2-digit', hourCycle: 'h23' }).format(new Date()), 10); return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'; }
-  function cfa(v) { return A().fmt(Math.round(v)) + ' CFA'; }
+  function cfa(v) { return A().fmt(Math.round(v)) + ' F'; }
   function short(v) { v = Math.round(v); return Math.abs(v) >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace('.', ',') + ' M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + ' k' : String(v); }
 
   /* Graphiques simples, dessinés en SVG. */
@@ -344,7 +344,7 @@
     var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
     var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
     el.innerHTML = '<div class="db">' +
-      '<div class="db-top"><span class="db-logo"><img src="img/logo-su.png" alt="Logo Saloum Univers Services Groupe"></span><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
+      '<div class="db-top"><span class="db-logo"><img src="img/logo-su.png" alt="Logo Saloum Univers Services Groupe"></span><div><h1>' + greet() + ', ' + esc(window.SU_NOM ? window.SU_NOM(name) : name) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '<small>' + esc(p[2]) + '</small></button>'; }).join('') + '</div>' +
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option value="' + esc(s) + '"' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + Object.keys((D && D.wh && D.wh.wh) || {}).filter(function (id) { return sites.indexOf(D.wh.wh[id].name) < 0; }).map(function (id) { var v = 'old:' + id; return '<option value="' + v + '"' + (st.site === v ? ' selected' : '') + '>' + esc(D.wh.wh[id].name) + '</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
@@ -352,8 +352,9 @@
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn btn-fermer" id="dbAlX" aria-label="Fermer les alertes">Fermer</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
       /* Bandeau rouge « un seul entrepôt » retiré (demande du propriétaire, 12/12/2026 : « cet avertissement aussi, on n'en veut pas ») : le nom de l'entrepôt reste écrit dans le choix au-dessus. */
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + esc(st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + esc(st.to || rg[1]) + '"></label></div>' : '') +
-      '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p' && !(SC() && /^(a|ra|da)$/.test(x[0])); }).map(function (x) { return '<div class="db-rw"><button class="db-t" data-t="' + x[0] + '" aria-expanded="false"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span class="grow"><span class="db-l">' + x[1] + '</span><b>…</b></span><span class="db-tc">' + CHV + '</span></button><div class="db-rp db-rp-g" hidden></div></div>'; }).join('') +
-      (SC() ? '</div>' : '<div class="db-rw"><button class="db-t db-real-t" id="dbReal" aria-expanded="false" aria-controls="dbRealP"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ' + CHV + '</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button><div class="db-rp" id="dbRealP" hidden></div></div></div>') +
+      (SC() ? '' : '<div class="db-rw db-hero"><button class="db-t db-real-t" id="dbReal" aria-expanded="false" aria-controls="dbRealP"><span class="hr-a"><span class="hr-l">Bénéfice réel</span><b>…</b><span class="hr-s" id="dbRealS"></span></span><span class="hr-c" id="dbRealC"></span><span class="hr-g"><i class="hr-lg"></i><span class="db-rd">Voir le détail ' + CHV + '</span></span></button><div class="db-rp" id="dbRealP" hidden></div></div>') +
+      '<div class="db-tiles' + (SC() ? '' : ' t7') + '">' + TILES.filter(function (x) { return x[0] !== 'p' && !(SC() && /^(a|ra|da)$/.test(x[0])); }).map(function (x) { return '<div class="db-rw"><button class="db-t" data-t="' + x[0] + '" aria-expanded="false"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span class="grow"><span class="db-l">' + x[1] + '</span><b>…</b></span><span class="db-tc">' + CHV + '</span></button><div class="db-rp db-rp-g" hidden></div></div>'; }).join('') +
+      '</div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
@@ -378,12 +379,11 @@
       var o = compute(rg[0], rg[1]); last = { o: o, rg: rg };
       TILES.forEach(function (x) {
         var b = el.querySelector('[data-t="' + x[0] + '"] b'); if (!b) return;
-        b.textContent = x[0] === 'f' ? a.fmt(o.f) : (/^r[va]$/.test(x[0]) && o[x[0]] > 0 ? '− ' : '') + cfa(o[x[0]]); /* un retour retire de l'argent : écrit en moins (16/12/2026) */
+        b.parentNode.parentNode.classList.toggle('db-z', !Math.round(o[x[0]] || 0)); b.textContent = x[0] === 'f' ? a.fmt(o.f) : (/^r[va]$/.test(x[0]) && o[x[0]] > 0 ? '− ' : '') + cfa(o[x[0]]); /* un retour retire de l'argent : écrit en moins (16/12/2026) */
       });
       el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { detail(b.dataset.t); }; });
       var Rr = o.R, rb = el.querySelector('#dbReal'); if (rb) {
-      rb.querySelector('b').textContent = cfa(Rr.real); rb.querySelector('b').style.color = Rr.real < 0 ? '#ffd0bd' : '#fff';
-      el.querySelector('#dbRealS').textContent = 'Encaissé ' + a.fmt(Math.round(Rr.paid)) + ' · reste ' + a.fmt(Math.round(Rr.due));
+      hero(rb, o, rg);
       rb.onclick = function () { realDetail(); }; }
       if (SC()) { var fx = el.querySelector('#dbFix'); if (fx) fx.remove(); } else fixCard(el.querySelector('#dbFix'), o);
       alertBox(el);
@@ -500,6 +500,18 @@
     }).join('') + '<div class="item"><b class="grow">Total = bénéfice réel</b><b>' + f(x.o.R.real) + '</b></div></div>';
   }
   /* Bénéfice réel : le calcul pas à pas. */
+  /* La grande carte du bénéfice réel (v1065, demande du propriétaire, 01/01/2027 : « il faut que l'affichage soit comme Gestion Business Pro, le logo et le bénéfice réel ») : le montant, une phrase simple, et où est parti l'argent des ventes, en une barre.
+     Les mêmes chiffres que le détail : ventes − prix d'achat − dépenses − TVA et retours = bénéfice réel. Le logo a sa propre place, jamais derrière un texte. */
+  function hero(rb, o, rg) {
+    var a = A(), R = o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; }, real = Math.round(R.real), v = Math.round(o.v), b = rb.querySelector('b');
+    var exp = st.site ? 0 : D.expenses.reduce(function (t, e) { var k = e.date || key(new Date(ms(e.at))); return k >= rg[0] && k <= rg[1] ? t + (e.amount || 0) : t; }, 0), au = Math.round(R.ret + R.tva), px = v - exp - au - real;
+    b.textContent = (real < 0 ? '− ' : '') + a.fmt(Math.abs(real)) + ' F'; rb.classList.toggle('hr-neg', real < 0);
+    rb.querySelector('#dbRealS').textContent = !v && !real ? 'Aucune vente sur cette période.' : real < 0 ? 'Vous avez dépensé plus que vos ventes.' : 'Sur 100 F vendus, il vous reste ' + Math.round(real / v * 100) + ' F.';
+    var L = [['px', 'Prix d\'achat', px], ['ex', 'Dépenses', exp], ['au', R.tva && R.ret ? 'TVA et retours' : R.tva ? 'TVA' : 'Retours', au], ['be', 'Bénéfice', real]].filter(function (x) { return x[2] > 0; }), T = L.reduce(function (t, x) { return t + x[2]; }, 0) || 1;
+    rb.querySelector('#dbRealC').innerHTML = '<span class="hr-v"><span>Ventes</span><strong>' + f(v) + '</strong><small>encaissé ' + f(R.paid) + (R.due > 0 ? ' · reste ' + f(R.due) : '') + '</small></span>' +
+      '<span class="hr-bar">' + L.map(function (x) { return '<i class="hb-' + x[0] + '" style="flex-grow:' + Math.max(0.012, x[2] / T).toFixed(4) + '"></i>'; }).join('') + '</span>' +
+      '<span class="hr-k">' + L.map(function (x) { return '<span><i class="hb-' + x[0] + '"></i>' + x[1] + '<strong>' + f(x[2]) + '</strong></span>'; }).join('') + '</span>';
+  }
   function realDetail() {
     var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
     var exp = D.expenses.filter(function (e) { var k = e.date || key(new Date(ms(e.at))); return k >= x.rg[0] && k <= x.rg[1]; }).reduce(function (t, e) { return t + (e.amount || 0); }, 0);

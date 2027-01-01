@@ -3271,3 +3271,112 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
   #suPrint.tk img{width:72mm;max-width:100%;height:auto;margin:0 auto}
   #suPrint img:last-of-type{break-after:auto}
 }
+/* ---------- Même affichage que Gestion Business Pro (v1065, demande du propriétaire, 01/01/2027 : « le logo et le bénéfice réel ») ---------- */
+:root{--lgb:url(../img/logo-su-blanc.png)}
+/* Le logo en haut du menu prend toute la largeur, sur une bande blanche (la couleur de son fond). */
+.side-head .sh-lg{display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;background:#fff;overflow:hidden}
+.layout .side-head .sh-lg img{width:100%;height:100%;padding:0;background:none;box-shadow:none;border-radius:0;object-fit:contain}
+@media (min-width:900px){
+  .side-head .sh-lg{width:64px;height:44px;padding:4px;border-radius:8px}
+  .layout:not(.fold):has(.db-top) .side-head{padding:0;gap:0;justify-content:stretch}
+  .layout:not(.fold):has(.db-top) .side-head .sh-lg{width:100%;flex:1;min-height:0;height:auto;padding:12px 16px;border-radius:0}
+  .layout:not(.fold):has(.db-top) .side-head .acct{width:100%;box-sizing:border-box;padding:7px 10px 11px}
+  .layout:not(.fold):has(.db-top) .side-head .acct-l{white-space:normal}
+  .layout:not(.fold):not(:has(.db-top)) .side-head{padding:0}
+  .layout:not(.fold):not(:has(.db-top)) .side-head .sh-lg{width:100%;height:calc(100% - 4px);align-self:flex-start;padding:5px 16px;border-radius:0}
+  .layout:not(.fold):not(:has(.db-top)) .side-head .acct{display:none}
+  .layout.fold .side-head .sh-lg{width:56px;height:46px;padding:3px}
+}
+@media (min-width:900px) and (max-width:1199px){
+  .layout:not(.fold):has(.db-top) .side-head .sh-lg{height:calc(100% - 4px);flex:1 1 100%;align-self:flex-start;padding:5px 16px}
+  .layout:not(.fold):has(.db-top) .side-head .acct{display:none}
+  .db-top .db-logo{display:none}
+}
+/* Téléphone : le logo sur toute la largeur, le nom sur une seule ligne, puis le slogan en entier à côté de « Fermer » (règle du 15/12/2026). */
+@media (max-width:899px){
+  .side-head{grid-template-columns:minmax(0,1fr) auto;padding:0 0 12px;gap:8px}
+  .side-head .sh-lg{grid-column:1/-1;width:100%;height:112px;padding:10px 16px}
+  .side-head .acct{display:contents}
+  .side-head .acct-s{grid-column:1/-1;grid-row:2;text-align:center;padding:2px 8px 0;white-space:nowrap}
+  .side-head .slog{grid-column:1;grid-row:3;padding-left:14px;white-space:nowrap;font-size:11.5px;letter-spacing:.5px}
+  .side-head .slog::before,.side-head .slog::after{display:none}
+  .side-head .btn-fermer{grid-column:2;grid-row:3;margin-right:12px}
+}
+/* ---------- Tableau de bord : plus propre et plus joli ----------
+   Le logo (--lgb, blanc sans fond) a sa propre place : dans la barre verte du haut et sur la carte du bénéfice réel. Jamais derrière un texte ni un chiffre. */
+.db-alb::before,.db-top .db-alb::before,.menu>a[href="#/accueil"]::before,.tb-mh::before,.motiv::before,.meal-b::before,.side-head::before,.content::after{display:none}
+.db-top::before,.content:has(.db-top) .db-top::before{display:none}
+.db-hero{margin-bottom:14px}
+.db-t.db-real-t{position:relative;display:grid;grid-template-columns:minmax(215px,auto) minmax(0,1fr) 200px;gap:14px 34px;align-items:center;padding:20px 24px;border:0;border-radius:20px;text-align:left;background:linear-gradient(115deg,#12330e 0,#1f5518 58%,#2f7a25 100%);box-shadow:0 10px 26px rgba(23,61,18,.22)}
+.db-t.db-real-t:hover{box-shadow:0 14px 32px rgba(23,61,18,.3)}
+.db-real-t[aria-expanded=true]{border-radius:20px}
+.hr-a{display:flex;flex-direction:column;gap:3px;min-width:0}
+.hr-l{font-size:15px;font-weight:600;color:#cfe8c6}
+.db-t.db-real-t b{font-size:clamp(30px,2.9vw,40px);font-weight:800;letter-spacing:-1px;line-height:1.12;color:#fff;white-space:nowrap}
+.hr-s{font-size:14px;line-height:1.35;color:#e6f3e0;max-width:285px}
+.hr-neg.db-real-t b{color:#ffc9c2}
+.hr-c{display:flex;flex-direction:column;gap:9px;min-width:0;padding-left:34px;border-left:1px solid rgba(255,255,255,.16)}
+.hr-c:empty{display:none}
+.hr-v{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;font-size:14px;color:#cfe8c6}
+.hr-v strong{font-size:19px;color:#fff;letter-spacing:-.2px}
+.hr-v small{font-size:13px;color:#cfe8c6}
+.hr-bar{display:flex;gap:3px;height:12px}
+.hr-bar i{min-width:5px;flex-basis:0;border-radius:3px}
+.hr-bar i:first-child{border-radius:7px 3px 3px 7px}.hr-bar i:last-child{border-radius:3px 7px 7px 3px}.hr-bar i:only-child{border-radius:7px}
+.hb-px{background:rgba(255,255,255,.34)}.hb-ex{background:#ef6a62}.hb-au{background:#f6bdb8}.hb-be{background:#8be474}
+.hr-k{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:13px;color:#cfe8c6}
+.hr-k>span{display:grid;grid-template-columns:auto auto;gap:1px 7px;align-items:center;justify-content:start}
+.hr-k i{width:9px;height:9px;border-radius:50%}
+.hr-k strong{grid-column:2;font-size:15px;color:#fff;letter-spacing:-.1px}
+.hr-g{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:12px;align-self:stretch}
+.hr-lg{flex:1;width:100%;min-height:58px;background:var(--lgb,none) right center/contain no-repeat;opacity:.34}
+.db-t.db-real-t .db-rd{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:#fff;padding:5px 8px 5px 13px;border-radius:20px;background:rgba(255,255,255,.15)}
+.db-t.db-real-t:hover .db-rd{background:rgba(255,255,255,.26)}
+.db-t:not(.db-real-t)::before,.db-t:not(.db-real-t)::after,.kpi.kpi-tap::before,.kpi.kpi-tap::after,a.kpi::before,a.kpi::after,.card.kpi.kpi-tap::before{display:none}
+.db-t:not(.db-real-t),.kpi.kpi-tap,a.kpi,main .card.kpi.kpi-tap{border:1px solid #e2e9de;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(23,61,18,.04),0 6px 18px rgba(23,61,18,.05)}
+.db-t:not(.db-real-t):hover,.kpi.kpi-tap:hover,a.kpi:hover{transform:translateY(-2px);border-color:#9fc593;box-shadow:0 10px 24px rgba(23,61,18,.12)}
+.db-t:not(.db-real-t)[aria-expanded=true]{border-color:#24561c;border-radius:18px}
+.db-t:not(.db-real-t) .db-i{border-radius:50%;box-shadow:none}
+.db-t:not(.db-real-t) .db-l{color:#4c5646}
+.db-t:not(.db-real-t) b{letter-spacing:-.3px}
+.db-t.db-z:not(.db-real-t) b{color:#7c8676;font-weight:600}
+.db-t.db-z:not(.db-real-t) .db-i{filter:grayscale(1);opacity:.55}
+main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px 2px rgba(23,61,18,.04),0 6px 18px rgba(23,61,18,.05)}
+.db-top .db-alb,.db-top .db-alb.calm{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);box-shadow:none}
+.db-top .db-alb:hover{background:rgba(255,255,255,.2)}
+@media (min-width:900px){
+  .db-tiles.t7{grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+  .db-tiles.t7>.db-rw{grid-column:span 3}
+  .db-tiles.t7>.db-rw:nth-child(n+5){grid-column:span 4}
+  .db-t:not(.db-real-t){padding:15px 18px}
+  .content:has(.db-top) .db-top>div:not(.db-alw){grid-template-columns:auto auto auto minmax(0,1fr);grid-template-areas:"h h h lg" "s s s lg" "p w u lg"}
+  .content:has(.db-top) .db-top>div:not(.db-alw)::after{content:"";grid-area:lg;align-self:stretch;margin:2px 30px 0 34px;background:var(--lgb,none) center/contain no-repeat;opacity:.2}
+}
+/* La barre du haut : une seule famille de touches, blanches et légères ; « Caisse », la plus utile, se voit en premier. */
+.db-top .btn.db-up,.content .topbar .tb-su.tb-oeil,.content .topbar .tb-pos.tb-pos{border:1px solid rgba(255,255,255,.38);background:rgba(255,255,255,.1);color:#fff}
+.db-top .btn.db-up:hover,.content .topbar .tb-su.tb-oeil:hover,.content .topbar .tb-pos.tb-pos:hover{background:rgba(255,255,255,.22);border-color:#fff;color:#fff}
+.db-top .db-up svg,.content .topbar .tb-pos svg{color:#fff;stroke:currentColor}
+.content .topbar .tb-pos.tb-pos[href="#/caisse"]{background:#fff;border-color:#fff;color:#173d12}
+.content .topbar .tb-pos.tb-pos[href="#/caisse"] svg{color:#24561c}
+@media (min-width:900px){
+  .db-top .su-ong.su-ong-db{min-width:0;align-self:center}
+  .db-top .su-ong.su-ong-db>span{display:none}
+  .content:has(.db-top) .db-top .su-ong.su-ong-db>.su-li,.content:has(.db-top) .db-top .db-wh,.content:has(.db-top) .db-top .db-up{height:40px;min-height:40px;padding-top:0;padding-bottom:0;border-radius:10px}
+  .content:has(.db-top) .db-top .su-ong.su-ong-db>.su-li{padding-left:14px!important;width:auto;max-width:330px}
+}
+@media (min-width:900px) and (max-width:1240px){.db-t.db-real-t{grid-template-columns:minmax(200px,auto) minmax(0,1fr)}.hr-g{grid-column:1/-1;flex-direction:row;align-items:center}.hr-lg{background-position:left center;height:44px;min-height:44px}.content:has(.db-top) .db-top>div:not(.db-alw)::after{display:none}}
+@media (max-width:899px){
+  .db-logo{display:none}
+  .db-hero{margin-bottom:10px}
+  .db-t.db-real-t{grid-template-columns:auto minmax(0,1fr);gap:14px 16px;padding:16px}
+  .hr-g{display:contents}
+  .hr-lg{grid-column:2;grid-row:1;width:min(112px,100%);justify-self:end;align-self:stretch}
+  .hr-s{max-width:190px}
+  .db-t.db-real-t .db-rd{grid-column:1/-1;grid-row:2;align-self:start;justify-self:end;margin-top:12px}
+  .hr-s{text-wrap:balance}
+  .hr-v{padding-right:124px;gap:2px 8px}.hr-v small{white-space:nowrap;margin-right:-124px;flex-basis:100%}
+  .hr-c{grid-column:1/-1;grid-row:2;padding:14px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.16)}
+  .hr-a{max-width:none}.db-t.db-real-t b{font-size:clamp(26px,8.2vw,34px)}
+  .hr-k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+  .db-tiles.t7>.db-rw:last-child{grid-column:1/-1}
+}
