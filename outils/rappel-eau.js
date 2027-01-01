@@ -1,10 +1,10 @@
 /* Rappels vocaux automatiques des clients de l'eau qui n'ont pas payé (Cheikh, 01/01/2027 : « il faut un rappel automatique pour tous les clients qui n'ont pas payé, chaque 3 jours, en vocal », v1058).
    Envoyé avec le relais (comme photo-recu.js) ; outils/saloum-envoi.js lui donne ses outils (E) : rien ici ne lit ni n'envoie tout seul, donc tout s'essaie sans rien envoyer (outils/essai-rappel.js).
    La règle :
-   1) un client à qui il reste quelque chose à payer sur un reçu reçoit un rappel le 3e jour après le jour du relevé, puis tous les 3 jours ; payé, tout s'arrête tout seul. La date limite ne compte pas pour
+   1) un client à qui il reste quelque chose à payer sur un reçu reçoit un rappel le 3e jour après le jour du relevé, puis tous les 4 jours (Cheikh, 01/01/2027 : « on peut le faire par 4 jours », v1061 ; avant, 3) ; payé, tout s'arrête tout seul. La date limite ne compte pas pour
       le départ (Cheikh, 01/01/2027 : « c'est à partir du troisième jour qui suit le jour du relevé », v1059 ; la v1058 attendait le lendemain de la date limite) : elle change seulement la phrase du vocal,
       « essayez de payer avant la date limite », puis « la date limite est passée » ;
-   2) jamais : un client sans numéro, un client qui a payé quelque chose depuis moins de 3 jours, un client qui dit avoir déjà payé (7 jours, le temps de vérifier), un client que Cheikh a mis
+   2) jamais : un client sans numéro, un client qui a payé quelque chose depuis moins de 4 jours, un client qui dit avoir déjà payé (7 jours, le temps de vérifier), un client que Cheikh a mis
       de côté, un des 4 responsables ; compte impossible à lire = aucun rappel ;
    3) jusqu'au paiement (Cheikh, 01/01/2027 : « rappel jusqu'à paiement », v1060 ; avant, 3 rappels par reçu) ; il peut choisir 3 ou 5 au plus par reçu : il est alors prévenu après le dernier ;
    4) WhatsApp ne laisse pas envoyer un vocal à quelqu'un qui n'a pas écrit depuis 24 heures (les messages modèles n'acceptent qu'une photo, une vidéo ou un document) : le client reçoit un message
@@ -12,7 +12,9 @@
       S'il a écrit depuis moins de 24 heures, le vocal part directement ;
    5) à l'arrêt tant que Cheikh ne l'a pas mis en marche : il écoute le vocal d'abord.
    Suivi : R2 ai/eau-rappels.json { on, max (0 = jusqu'au paiement), mv, jour, tm (nom du modèle), st (son état), ex (exemple déjà envoyé à Cheikh : numéro du vocal), c: { <robinet>: { cle, n, last, stop, fin } }, hold: { <numéro>: jusqu'à } }. */
-const K = 'ai/eau-rappels.json', J = 864e5, PAS = 3;
+const K = 'ai/eau-rappels.json', J = 864e5;
+/* DEB : le 1er rappel, tant de jours après le relevé ; PAS : puis un rappel tous les tant de jours. Les mêmes chiffres sont en haut de js/rappels.js : ils changent ensemble. */
+export const DEB = 3, PAS = 4;
 /* Le texte du modèle ou du vocal change : un nouveau nom (MODELE), un nouveau numéro (VOCAL) ; le modèle est redemandé à WhatsApp et Cheikh réécoute l'exemple. */
 const VOCAL = 2;
 export const MODELE = 'rappel_eau_releve', ECOUTE = 'Écouter le message', DEJA = 'J\'ai déjà payé';
@@ -53,7 +55,7 @@ async function change(env, f) { const S = await lire(env); f(S); await garder(en
 
 /* Un client (robinet) : ce qu'on peut rappeler aujourd'hui (du : les reçus dont le relevé a 3 jours), tout ce qui reste, et le jour du premier rappel (deb). reste = ce qui reste sur chaque reçu (eauAcctOf du relais, le même calcul que js/prive.js). */
 function compte(L, r, E, day) {
-  const par = E.reste(L, r), B = L.filter(x => x.k === 'releve' && x.rid === r.id && par[x.id] && par[x.id].rest > 0).map(x => ({ id: x.id, rest: par[x.id].rest, due: x.due || plus(x.d || day, 31), deb: x.d ? plus(x.d, PAS) : x.due ? plus(x.due, 1) : day })).sort((a, b) => a.due < b.due ? -1 : 1);
+  const par = E.reste(L, r), B = L.filter(x => x.k === 'releve' && x.rid === r.id && par[x.id] && par[x.id].rest > 0).map(x => ({ id: x.id, rest: par[x.id].rest, due: x.due || plus(x.d || day, 31), deb: x.d ? plus(x.d, DEB) : x.due ? plus(x.due, 1) : day })).sort((a, b) => a.due < b.due ? -1 : 1);
   const P = B.filter(b => b.deb <= day), pays = L.filter(x => x.k === 'in' && x.rid === r.id).map(x => x.d || '').sort();
   return { du: P.reduce((t, b) => t + b.rest, 0), reste: B.reduce((t, b) => t + b.rest, 0), due: P.length ? P[0].due : B.length ? B[0].due : '', deb: B.map(b => b.deb).sort()[0] || '', tard: P.some(b => b.due < day), cle: P.length ? P[P.length - 1].id : '', dpay: pays[pays.length - 1] || '' };
 }
@@ -179,5 +181,5 @@ export async function presente(env, E) {
   const S = await lire(env); if (S.ex === VOCAL || !(await E.iciCheikh())) return false;
   for (const tard of [false, true]) if (!(await exemple(env, E, tard).catch(() => ({}))).buf) return false; /* la voix ne répond pas : plus tard */
   await change(env, Z => { Z.ex = VOCAL; }); if (!(await exemples(env, E).catch(() => false))) return false; /* noté avant : jamais deux fois */
-  await E.txt(E.cheikh, '🔔 Voici les rappels vocaux pour les clients de l\'eau qui n\'ont pas payé (exemple : Moussa, 3 500 F).\n\n' + exemplesFr() + '\n\nIls partent 3 jours après le relevé, puis tous les 3 jours.\n\n' + (S.on ? 'Les rappels sont en marche. Pour les arrêter : « arrête les rappels ».' : 'Ils ne sont pas encore en marche : aucun client ne les a reçus. S\'ils sont bons, écrivez-moi « mets les rappels en marche », ou touchez « Mettre en marche » dans Mon espace privé › Rappels vocaux.')); return true;
+  await E.txt(E.cheikh, '🔔 Voici les rappels vocaux pour les clients de l\'eau qui n\'ont pas payé (exemple : Moussa, 3 500 F).\n\n' + exemplesFr() + '\n\nIls partent ' + DEB + ' jours après le relevé, puis tous les ' + PAS + ' jours.\n\n' + (S.on ? 'Les rappels sont en marche. Pour les arrêter : « arrête les rappels ».' : 'Ils ne sont pas encore en marche : aucun client ne les a reçus. S\'ils sont bons, écrivez-moi « mets les rappels en marche », ou touchez « Mettre en marche » dans Mon espace privé › Rappels vocaux.')); return true;
 }

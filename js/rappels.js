@@ -1,17 +1,17 @@
 /* Gestion SU — module rappels vocaux des clients de l'eau (Mon espace privé › « Rappels vocaux »).
-   Cheikh, 01/01/2027 : « il faut un rappel automatique pour tous les clients qui n'ont pas payé, chaque 3 jours, en vocal » (v1058) ; le premier part « à partir du troisième jour qui suit le jour du relevé » (v1059).
+   Cheikh, 01/01/2027 : « il faut un rappel automatique pour tous les clients qui n'ont pas payé, chaque 3 jours, en vocal » (v1058) ; le premier part « à partir du troisième jour qui suit le jour du relevé » (v1059), puis tous les 4 jours (v1061).
    Le relais fait tout, même logiciel fermé (outils/rappel-eau.js : la règle ; /wa/eau/rappels : l'état et les réglages, seulement son compte). Ici : écouter le vocal, mettre en marche ou
    arrêter, choisir le nombre de rappels, voir qui en reçoit et quand, et mettre un client de côté. La case est posée par js/eaupage.js. */
 (function () {
   'use strict';
-  var A = function () { return window.SU; }, P = '/wa/eau/rappels', LAST = null, ASK = 0;
+  var A = function () { return window.SU; }, P = '/wa/eau/rappels', LAST = null, ASK = 0, DEB = 3, PAS = 4; /* les mêmes que dans outils/rappel-eau.js : ils changent ensemble */
   var IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
   function call(body) {
     return window.SU_CLIENTS.waRaw(P, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || 'pas de réponse'); LAST = j; paintTile(); return j; }); });
   }
   /* Le petit texte de la case, sur la page des robinets. */
-  function sub() { if (!LAST && Date.now() - ASK > 60e3) { ASK = Date.now(); call().catch(function () {}); } return LAST ? (LAST.on ? 'En marche, tous les 3 jours' : 'À l\'arrêt') : 'Clients qui n\'ont pas payé'; }
+  function sub() { if (!LAST && Date.now() - ASK > 60e3) { ASK = Date.now(); call().catch(function () {}); } return LAST ? (LAST.on ? 'En marche, tous les ' + PAS + ' jours' : 'À l\'arrêt') : 'Clients qui n\'ont pas payé'; }
   function paintTile() { var e = document.getElementById('epRapS'); if (e) e.textContent = sub(); }
   var dfr = function (d) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1].slice(2) : ''; };
   function mot(c) {
@@ -21,7 +21,7 @@
   }
   function open() {
     var a = A(), esc = a.esc, son = null, U = {};
-    a.sheet('<h2>Rappels vocaux</h2><div class="small muted">Un client qui n\'a pas payé reçoit un rappel vocal en wolof 3 jours après son relevé, puis un autre tous les 3 jours. Dès qu\'il paie, ça s\'arrête tout seul.</div><div id="rpB" data-nogarde><div class="empty">Chargement…</div></div>', function (el) {
+    a.sheet('<h2>Rappels vocaux</h2><div class="small muted">Un client qui n\'a pas payé reçoit un rappel vocal en wolof ' + DEB + ' jours après son relevé, puis un autre tous les ' + PAS + ' jours. Dès qu\'il paie, ça s\'arrête tout seul.</div><div id="rpB" data-nogarde><div class="empty">Chargement…</div></div>', function (el) {
       var $ = function (i) { return el.querySelector('#' + i); }, sure = 0;
       var fail = function (e) { a.toast('Pas fait : ' + String((e && e.message) || 'pas de connexion')); };
       /* Deux vocaux à écouter : avant la date limite (1), et quand elle est passée (2). */
@@ -38,7 +38,7 @@
         $('rpB').innerHTML = '<div class="rp-e' + (z.on ? ' on' : '') + '"><b>' + (z.on ? 'En marche' : 'À l\'arrêt') + '</b><span>' + (z.on ? 'Les rappels partent tout seuls, entre 10 h et 19 h.' : 'Aucun client ne reçoit de rappel.') + '</span></div>' +
           '<div class="rp-v">' + [1, 2].map(function (k) { return '<button type="button" class="btn ghost" data-v="' + k + '"><span>' + esc(TX[k]) + '</span></button>'; }).join('') + '</div><div class="small muted rp-f">Exemple, pour Moussa qui doit 3 500 F. En français : « ' + esc(z.fr) + ' » Après la date limite, il dit qu\'elle est passée.</div>' +
           '<button type="button" class="btn full' + (z.on ? ' ghost' : '') + '" id="rpO">' + (z.on ? 'Arrêter les rappels' : 'Mettre en marche') + '</button><div class="note" id="rpS" hidden></div>' +
-          '<label class="field"><span>Rappels par reçu</span><select class="input" id="rpM">' + [[0, 'Jusqu\'au paiement'], [3, '3 au plus'], [5, '5 au plus']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === z.max ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label><div class="small muted rp-n">' + (z.max ? 'Le dernier part ' + 3 * z.max + ' jours après le relevé. Ensuite vous êtes prévenu.' : 'Un rappel tous les 3 jours, tant qu\'il n\'a pas payé.') + '</div>' +
+          '<label class="field"><span>Rappels par reçu</span><select class="input" id="rpM">' + [[0, 'Jusqu\'au paiement'], [3, '3 au plus'], [5, '5 au plus']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === z.max ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label><div class="small muted rp-n">' + (z.max ? 'Le dernier part ' + (DEB + PAS * (z.max - 1)) + ' jours après le relevé. Ensuite vous êtes prévenu.' : 'Un rappel tous les ' + PAS + ' jours, tant qu\'il n\'a pas payé.') + '</div>' +
           '<div class="note"><div>Si le client vous a écrit depuis moins de 24 heures, le vocal arrive directement. Sinon WhatsApp ne le permet pas : il reçoit un message avec la touche « Écouter le message », et le vocal part dès qu\'il la touche.' +
           (z.modele === 'APPROVED' ? '' : z.modele === 'REJECTED' ? ' <b>WhatsApp a refusé ce message</b> : seuls les clients qui viennent d\'écrire reçoivent le vocal.' : ' <b>Ce message attend encore l\'accord de WhatsApp.</b>') + '</div></div>' +
           '<div class="card-h rp-h"><span>Clients qui n\'ont pas tout payé</span></div><div class="list">' + (L.length ? L.map(function (c) {
