@@ -3403,3 +3403,26 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
 @media (max-width:379px){.db-top .db-al2 .db-alb-n{top:4px}.db-top .db-al2 .db-alb:has(.db-alb-n:not([hidden])) .db-alb-t{margin-top:18px}}
 /* Fiche du client, « Achats » : sur téléphone, la facture prend toute la largeur, « Retour d'articles » passe dessous (v1067). */
 @media (max-width:640px){.item.cl-ach:has(>.btn){flex-wrap:wrap}.item.cl-ach:has(>.btn)>.grow{flex:1 1 100%}.item.cl-ach>.btn{margin-left:auto}}
+/* Le compte d'un vendeur de tickets Wi-Fi, comme les cartes du tableau de bord (Cheikh, 01/01/2027, v1070) : grande carte verte, cases blanches avec icône, le reste dans des cartes. */
+.sheet:has(>.wfv-db){background:#f4f8f2}
+.sheet:has(>.wfv-db)>.sheet-head{background:#f4f8f2}
+.wfv-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 12px;margin:0 0 12px;padding:16px 18px;border-radius:20px;color:#fff;background:linear-gradient(115deg,#12330e 0,#1f5518 58%,#2f7a25 100%);box-shadow:0 10px 26px rgba(23,61,18,.22)}
+.wfv-hero .hr-a>b{font-size:clamp(28px,8.4vw,38px);font-weight:800;letter-spacing:-1px;line-height:1.14;color:#fff;overflow-wrap:anywhere}
+.wfv-hero.neg .hr-a>b{color:#ffc9c2}
+.wfv-hero .hr-s{max-width:none}
+.wfv-hero .hr-lg{flex:none;grid-column:2;grid-row:1;width:min(112px,26vw);min-height:54px;align-self:stretch}
+.wfv-hero .hr-c{grid-column:1/-1;grid-row:2;padding:14px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.16)}
+.wfv-hero .hr-k{display:flex;flex-wrap:wrap;gap:9px 12px}
+.wfv-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.wfv-tiles:empty{display:none}
+.wfv-tiles>.db-t:last-child:nth-child(odd){grid-column:1/-1}
+.wfv-tiles>.db-t:not(.db-real-t){display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:minmax(36px,auto) auto 1fr;gap:4px 10px;align-items:center;min-width:0;padding:13px 14px}
+.wfv-tiles .db-t .db-i{grid-column:1;grid-row:1;width:34px;height:34px}.wfv-tiles .db-t .db-i svg{width:18px;height:18px}
+.wfv-tiles .db-t:not(.db-real-t) .db-l{grid-column:2;grid-row:1;display:block;padding:0;font-size:14px;line-height:1.2;overflow:visible}
+.wfv-tiles .db-t:not(.db-real-t) .db-tc{position:static;grid-column:3;grid-row:1}
+.wfv-tiles .db-t>b{grid-column:1/-1;grid-row:2;margin:4px 0 0;font-size:clamp(18px,5.2vw,23px);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+.wfv-tiles .db-t>small{grid-column:1/-1;grid-row:3;align-self:start;font-size:13px;line-height:1.3;color:#4a5546}
+.wfv-card{margin:0 0 12px;padding:14px 16px;border:1px solid #e2e9de;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(23,61,18,.04),0 6px 18px rgba(23,61,18,.05)}
+.wfv-db .wfv-wait{border-radius:18px}
+.wfv-card.wfv-ls{padding:2px 16px;margin-top:8px}.wfv-card.wfv-ls>:first-child{border-top:0}
+.wfv-db .wfv-card .wfv-ls>:first-child{border-top:0}
