@@ -24,8 +24,8 @@
     amenagement: ['Aménagement', 'Travaux et matériaux de l\'atelier ou de la boutique'],
     perso: ['Usage personnel', 'Pour la maison : compté à part, hors des dépenses']
   };
-  var AK = { terrain: 'Terrain', batiment: 'Bâtiment', materiel: 'Matériel' };
-  var AKS = { terrain: 'Terrains', batiment: 'Bâtiments', materiel: 'Matériel' };
+  var AK = { terrain: 'Terrain', batiment: 'Bâtiment', vehicule: 'Véhicule', materiel: 'Matériel' }; /* Véhicule : demande de Mandiaye, 31/12/2026 (v1063) ; même liste dans le relais */
+  var AKS = { terrain: 'Terrains', batiment: 'Bâtiments', vehicule: 'Véhicules', materiel: 'Matériel' };
   var MODES = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Banque' };
   var ORIGIN = { achat: 'Acheté', ancien: 'Déjà payé avant le logiciel', buy: 'Achat pour l\'entreprise', stock: 'Repris du stock', echange: 'Reçu en échange' };
   var UP = 'https://saloum-envoi.mbow72816.workers.dev/o/', PUB = 'https://medias.saloumuniversservices-groupe.com/';
@@ -48,10 +48,11 @@
   // ---------- Pour les comptes de caisse, le tableau de bord et la comptabilité ----------
   function list(q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); return l; }).catch(function () { return []; }); }
   function mid(d) { return d ? new Date(d + 'T12:00:00').getTime() : Date.now(); }
-  var ASSETACC = { terrain: '22', batiment: '23', materiel: '244' };
+  var ASSETACC = { terrain: '22', batiment: '23', vehicule: '245', materiel: '244' };
   var BUYACC = { durable: '244', fourniture: '605', amenagement: '624', perso: '4711' };
   window.SU_CORP = {
-    ACC: { '22': 'Terrains', '23': 'Bâtiments et aménagements', '244': 'Matériel et mobilier', '4451': 'TVA récupérable sur immobilisations', '4452': 'TVA récupérable sur achats', '4711': 'Usage personnel à régulariser', '481': 'Fournisseurs d\'investissements', '485': 'Créances sur ventes de biens', '812': 'Valeur d\'achat des biens vendus', '822': 'Ventes de biens du patrimoine' },
+    sum: assetSum, KIND: AK,
+    ACC: { '22': 'Terrains', '23': 'Bâtiments et aménagements', '244': 'Matériel et mobilier', '245': 'Matériel de transport', '4451': 'TVA récupérable sur immobilisations', '4452': 'TVA récupérable sur achats', '4711': 'Usage personnel à régulariser', '481': 'Fournisseurs d\'investissements', '485': 'Créances sur ventes de biens', '812': 'Valeur d\'achat des biens vendus', '822': 'Ventes de biens du patrimoine' },
     load: function () {
       var db = A().db;
       if (!allowed()) return Promise.resolve({ buys: [], assets: [] });
@@ -64,9 +65,9 @@
       var mv = [];
       D.buys.forEach(function (b) { (b.pays || []).forEach(function (p) { mv.push({ at: p.at, acct: p.acct, site: b.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: (b.kind === 'perso' ? 'Usage personnel ' : 'Achat pour l\'entreprise ') + (b.no || '') + (b.supplier ? ' · ' + b.supplier : '') }); }); });
       D.assets.forEach(function (x) {
-        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { if (p.old) return; /* payé du temps de l'ancien logiciel : déjà compté là-bas */ mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
+        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { if (p.old || p.mode === 'echange') return; /* payé avant le logiciel : déjà compté ; payé en échange (v1063) : aucun argent ne sort */ mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
         (x.fees || []).forEach(function (f) { if (f.mode) mv.push({ at: f.at, acct: f.acct, site: x.site, t: mid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais ' + (x.no || '') + ' · ' + (f.label || '') }); });
-        (x.salePays || []).forEach(function (p) { mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, d: p.detail || '', bank: p.avcIn ? p.bank || '' : '', amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') + (p.avcIn ? ' · payé avec l\'avance du client' : '') }); });
+        (x.salePays || []).forEach(function (p) { if (p.pour) return; /* donné pour acheter autre chose (v1063) : ce n'est pas de l'argent, et le bien reçu a déjà sa fiche */ mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, d: p.detail || '', bank: p.avcIn ? p.bank || '' : '', amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') + (p.avcIn ? ' · payé avec l\'avance du client' : '') }); });
       });
       return mv;
     },
@@ -105,8 +106,9 @@
   };
 
   // ---------- Morceaux d'écran partagés ----------
-  function modeField(name, withLater, withOld) {
+  function modeField(name, withLater, withOld, withX) {
     var l = Object.keys(MODES).map(function (k) { return [k, MODES[k]]; });
+    if (withX) l.push(['echange', 'Échange (véhicule, terrain, autre)']);
     if (withLater) l.push(['credit', 'À crédit (payer plus tard)']);
     if (withOld) l.push(['ancien', 'Déjà payé avant le logiciel']);
     return '<div class="field"><span>Payé par</span><div class="roles">' + l.map(function (m, i) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + m[0] + '"' + (i === 0 ? ' checked' : '') + '><b>' + m[1] + '</b></label>'; }).join('') + '</div></div>';
@@ -355,10 +357,10 @@
     if (!boss()) return locked();
     if (arg) return viewAsset(arg);
     var a = A(), esc = a.esc, L = [];
-    a.shell('patrimoine', '<div class="stack"><div class="head"><div><h1>Patrimoine de l\'entreprise</h1><div class="muted">Ce que l\'entreprise possède pour travailler et s\'agrandir : terrains, bâtiments, matériel. Ce n\'est pas du stock à vendre, mais un bien peut être vendu un jour.</div></div>' +
+    a.shell('patrimoine', '<div class="stack"><div class="head"><div><h1>Patrimoine de l\'entreprise</h1><div class="muted">Ce que l\'entreprise possède pour travailler et s\'agrandir : terrains, bâtiments, véhicules, matériel. Ce n\'est pas du stock à vendre, mais un bien peut être vendu un jour.</div></div>' +
       '<div class="row">' + (a.S.owner ? '<button class="btn ghost" id="pMv">Reprendre les terrains du stock</button>' : '') + '<button class="btn" id="pN">' + 'Ajouter un bien</button></div></div>' +
       '<div id="pK" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"></div>' +
-      '<div class="chips" id="pF">' + [['tous', 'Tous les biens gardés'], ['terrain', 'Terrains'], ['batiment', 'Bâtiments'], ['materiel', 'Matériel'], ['vendu', 'Vendus']].map(function (x) { return '<button class="chip' + (af === x[0] ? ' on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" id="pF">' + [['tous', 'Tous les biens gardés'], ['terrain', 'Terrains'], ['batiment', 'Bâtiments'], ['vehicule', 'Véhicules'], ['materiel', 'Matériel'], ['vendu', 'Vendus']].map(function (x) { return '<button class="chip' + (af === x[0] ? ' on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="pL"><div class="empty">Chargement…</div></div></div>');
     var draw = function () {
       var el = document.getElementById('pL'); if (!el) return;
@@ -393,7 +395,7 @@
       '<div class="at-sec">Achat</div>' +
       '<div class="grid2f">' + inp('aV', 'Acheté à (vendeur)', x.seller) + inp('aT', 'Téléphone du vendeur', x.sellerPhone, 'maxlength="20" inputmode="tel"') + '</div>' +
       '<div class="grid2f">' + inp('aD', 'Date d\'achat', x.buyDate || (isNew ? today() : ''), 'type="date"') + (canPrice ? inp('aB', 'Prix d\'achat total (F) *', x.buyPrice || '', 'type="number" inputmode="numeric" min="0"') : '') + '</div>' +
-      (isNew ? (window.SU_TVA ? window.SU_TVA.box({}) : '') + modeField('am', true, true) + '<div data-acct></div>' : '') +
+      (isNew ? (window.SU_TVA ? window.SU_TVA.box({}) : '') + modeField('am', true, true, !!window.SU_DONNE) + (window.SU_DONNE ? window.SU_DONNE.box() : '') + '<div data-acct></div>' : '') +
       '<label class="field"><span>Note</span><input class="input" id="aNo" maxlength="200" value="' + esc(x.note || '') + '"></label>' +
       '<button class="btn full" id="aOk">Enregistrer</button>',
       function (el, close) {
@@ -401,6 +403,12 @@
         if (isNew && window.SU_TVA) { I = window.SU_TVA.bind(el, { base: function () { return num($('aB').value); }, day: today(), onCo: function (c) { co = c; acc(); } });
           $('aB').addEventListener('input', I.paint); el.querySelectorAll('input[name=am]').forEach(function (n) { n.addEventListener('change', function () { el.querySelector('[data-tvi]').hidden = old(); }); }); /* déjà payé avant le logiciel : rien à choisir */ $('tvJ').value = $('aD').value; $('aD').addEventListener('change', function () { $('tvJ').value = this.value; }); }
         acc(); if ($('aS')) $('aS').onchange = acc;
+        /* Un véhicule n'a pas de surface : la case demande son matricule et son année. */
+        var kLook = function () { var v = (el.querySelector('input[name=ak]:checked') || {}).value === 'vehicule'; $('aA').closest('.field').querySelector('span').textContent = v ? 'Matricule, année' : 'Surface ou détail'; $('aA').placeholder = v ? 'AA 123 BC, 2015' : '300 m²'; $('aN').placeholder = v ? 'Toyota Hilux, camion Mercedes…' : 'Terrain de Keur Massar, groupe électrogène…'; };
+        el.querySelectorAll('input[name=ak]').forEach(function (n) { n.addEventListener('change', kLook); }); kLook();
+        /* Payé par échange (Mandiaye, 31/12/2026, v1063) : ce qu'on donne sort de sa liste (js/donner.js). */
+        var GV = isNew && window.SU_DONNE ? window.SU_DONNE.mount(el, { credit: true, price: function () { var v = I ? I.get() : null; return v && !v.err ? v.total : num($('aB').value); }, seller: function () { return { name: $('aV').value, phone: $('aT').value }; }, day: function () { return $('aD').value; }, act: function () { return co === 'SA' ? 'auto' : 'suns'; }, what: function () { return 'achat du bien ' + $('aN').value.trim(); } }) : null;
+        if (GV) el.querySelectorAll('input[name=am]').forEach(function (n) { n.addEventListener('change', function () { GV.show(el.querySelector('input[name=am]:checked').value === 'echange'); }); });
         var FE = window.SU_FRAIS(el, { sel: 'am', amt: function () { var v = I && !old() ? I.get() : null; return v && !v.err ? v.total : num(($('aB') || {}).value); }, act: function () { return co === 'SA' ? 'auto' : 'suns'; }, acct: function () { return window.SU_ACCT.read(el); }, day: function () { return $('aD').value; }, what: function () { return 'achat du bien ' + $('aN').value.trim(); } });
         $('aOk').onclick = function () {
           var d = { kind: el.querySelector('input[name=ak]:checked').value, name: $('aN').value.trim().slice(0, 80), place: $('aP').value.trim().slice(0, 80), area: $('aA').value.trim().slice(0, 40), qty: num($('aQ').value) || 1, site: $('aS').value,
@@ -408,15 +416,17 @@
           if (d.name.length < 2) return a.toast('Écrivez le nom du bien');
           if (canPrice) { d.buyPrice = num($('aB').value); if (!d.buyPrice) return a.toast('Écrivez le prix d\'achat'); }
           var V = I && !old() ? I.get() : null; if (V && V.err) return a.toast(V.err); if (V) { d.buyPrice = V.total; Object.assign(d, window.SU_TVA.fields(V)); }
-          if (isNew) { var md0 = el.querySelector('input[name=am]:checked').value; if (busy) return; if (md0 !== 'credit' && md0 !== 'ancien' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: md0, a: d.buyPrice }], acct: window.SU_ACCT.read(el), act: co === 'SA' ? 'auto' : 'suns', to: d.seller, what: 'Achat d\'un bien · ' + d.name })) return; }
+          if (isNew) { var md0 = el.querySelector('input[name=am]:checked').value, xg = md0 === 'echange' && GV, xb = xg ? GV.bad() : '', xl = xg ? GV.cash() : []; if (xb) return a.toast(xb); if (busy) return; if (xg ? xl.length && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: xl, acct: window.SU_ACCT.read(el), act: co === 'SA' ? 'auto' : 'suns', to: d.seller, what: 'Ajouté à l\'échange · ' + d.name }) : md0 !== 'credit' && md0 !== 'ancien' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: md0, a: d.buyPrice }], acct: window.SU_ACCT.read(el), act: co === 'SA' ? 'auto' : 'suns', to: d.seller, what: 'Achat d\'un bien · ' + d.name })) return; }
           if (busy) return; busy = true;
           var p;
           if (isNew) {
             var mode = el.querySelector('input[name=am]:checked').value, date = d.buyDate || today();
             p = window.SU_NEXTNO('PA-', 'pa-' + new Date().getFullYear()).then(function (no) {
               var ref = a.db.collection('assets').doc();
-              Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() });
-              return (V ? window.SU_TVA.safe('assets', ref.id, d, V, function (o) { return ref.set(o); }) : ref.set(d)).then(function () { if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); FE.save(); location.hash = '#/patrimoine/' + ref.id; });
+              return (xg ? GV.prep({ t: 'garde', id: ref.id, no: no, n: AK[d.kind] + ' : ' + d.name, total: d.buyPrice, date: date }) : Promise.resolve(null)).then(function (X) {
+              var write = function (o) { if (!X) return ref.set(o); var b = a.db.batch(); b.set(ref, o); X.put(b); return b.commit(); }; /* tout ou rien */
+              Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: X ? X.pays : mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() }, X && X.troc ? { troc: X.troc } : {});
+              return (V ? window.SU_TVA.safe('assets', ref.id, d, V, write) : write(d)).then(function () { if (X) X.done(); if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); FE.save(); location.hash = '#/patrimoine/' + ref.id; }); });
             });
           } else p = a.db.collection('assets').doc(x.id).update(d).then(function () { a.log('achat', a.myName() + ' a modifié le bien ' + x.no); close(); a.toast('Enregistré'); });
           p.catch(function (e) { busy = false; fail(e); });
@@ -498,7 +508,7 @@
         row('Origine', esc(ORIGIN[x.origin] || '') + (x.srcNo ? ' ' + esc(x.srcNo) : '')) +
         window.SU_NEUF(x.fees).map(function (f) { return '<div class="item"><span class="grow muted">' + esc(f.label) + ' · ' + frD(f.date) + ' · ' + (MODES[f.mode] || '') + '</span><span>' + F(f.amount) + '</span>' + (off || sold ? '' : '<button class="x-btn btn-retirer" data-fx="' + esc(f.id) + '" aria-label="Enlever ce frais">Retirer</button>') + '</div>'; }).join('') +
         row(s.tva ? 'Coût total, hors TVA' : 'Coût total', F(s.cost), true) +
-        (x.origin === 'achat' ? window.SU_NEUF(x.pays).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.left ? row('Reste à payer au vendeur', '<b style="color:#c1502a">' + F(s.left) + '</b>') : '') : '') + '</div>' +
+        (x.origin === 'achat' ? window.SU_NEUF(x.pays).map(function (p) { return row(p.mode === 'echange' && window.SU_DONNE ? window.SU_DONNE.txt(p) + ' · ' + frD(p.date) : 'Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || RNM[p.mode] || p.mode), F(p.amount)); }).join('') + (s.left ? row('Reste à payer au vendeur', '<b style="color:#c1502a">' + F(s.left) + '</b>') : '') : '') + '</div>' +
         (s.left && !off ? '<div style="padding:10px 14px"><button class="btn full" id="pPay">Payer le vendeur</button></div>' : '') + (window.SU_TVA && !off && !sold && x.origin === 'achat' ? '<div style="padding:0 14px 12px"><button class="btn ghost full" id="pTv">Société et TVA de cet achat</button></div>' : '') + '</div>';
       var DEBT = sold && x.sale && x.sale.debt; /* argent perdu qu'une personne doit rembourser (pas une vente) */
       if (sold) h += '<div class="card"><div class="card-h"><span>' + (DEBT ? 'Argent à rembourser' : 'Vente') + '</span></div><div class="list">' + row((DEBT ? esc(x.sale.buyer || '') + ' doit rembourser · depuis le ' : 'Vendu le ') + frD(x.sale.date) + (!DEBT && x.sale.buyer ? ' à ' + esc(x.sale.buyer) : '') + (x.sale.phone ? ' · ' + esc(x.sale.phone) : ''), F(s.sale)) + (DEBT && x.sale.why ? row(esc(x.sale.why), '') : '') +
@@ -562,7 +572,7 @@
           });
       });
       on('pX', function () {
-        a.sheet('<h2>Retirer ce bien du patrimoine ?</h2><div class="small muted">Le bien ne sera plus compté' + (x.troc ? '. Il attend de nouveau dans « Biens reçus en échange »' : ' et son argent revient dans les comptes de caisse') + '. Pour un bien vendu, utilisez « Vendre ce bien ».</div><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Retirer</button>', function (e2, close) {
+        a.sheet('<h2>Retirer ce bien du patrimoine ?</h2><div class="small muted">Le bien ne sera plus compté' + (window.SU_DONNE && window.SU_DONNE.off(x.pays) ? '. ' + window.SU_DONNE.off(x.pays) + ' Si vous le retirez seulement ici, il attend dans « Biens reçus en échange »' : x.troc ? '. Il attend de nouveau dans « Biens reçus en échange »' : ' et son argent revient dans les comptes de caisse') + '. Pour un bien vendu, utilisez « Vendre ce bien ».</div><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Retirer</button>', function (e2, close) {
           e2.querySelector('#zGo').onclick = function () { var why = e2.querySelector('#zW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif'); up({ status: 'annule', cancelReason: why, cancelBy: a.S.email }).then(function () { a.log('annulation', a.myName() + ' a retiré le bien ' + x.no + ' du patrimoine (' + why + ')'); close(); }).catch(fail); };
         });
       });

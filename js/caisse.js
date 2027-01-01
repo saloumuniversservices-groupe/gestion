@@ -98,6 +98,8 @@
     /* Nouvelle vente : une fenêtre à droite, comme Nouveau devis (la moitié de l'écran sur ordinateur, tout l'écran sur téléphone).
        Derrière, la page des ventes du jour. Fermer la fenêtre ramène aux ventes du jour ; le panier reste gardé. */
     var FX = S().fixKit ? S().fixKit(function () { drawTiles(); }) : null;
+    /* Les véhicules à revendre se trouvent aussi ici (Mandiaye, 31/12/2026, v1063) : « Vendre » ouvre la vente du véhicule par-dessus, le Retour ramène ici. */
+    var RV = window.SU_RESALE && window.SU_RESALE.ok && window.SU_RESALE.ok() && !agroSeller() ? window.SU_RESALE : null, cars = [];
     viewDay();
     a.sheet('<h2>Nouvelle vente</h2><div class="pos"><div class="pos-main stack">' +
       (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
@@ -114,7 +116,7 @@
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
       (agroSeller() ? '' : '<button type="button" class="btn ghost sm pos-mo" id="cMo">Ajouter main d\'œuvre ou diagnostic</button>') +
-      '<div class="chips" data-liste="1" id="cSh">' + [['tout', 'Toutes les catégories'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['cereales', 'Céréales'], ['tilapia', 'Poissons'], ['pep', 'Pépinière']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" data-liste="1" id="cSh">' + [['tout', 'Toutes les catégories'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['cereales', 'Céréales'], ['tilapia', 'Poissons'], ['pep', 'Pépinière']].concat(RV ? [['vehic', 'Véhicules à revendre']] : []).map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">' + (a.sortBar ? a.sortBar('pieces') : '') + '<span class="grow"></span><div class="chips pos-vue" data-liste="1" id="cVue" role="group" aria-label="Affichage des produits"><button type="button" class="chip" data-v="l">Affichage : liste</button><button type="button" class="chip" data-v="c">Affichage : cases</button></div>' + (FX ? FX.bar() : '') + '</div>' +
       '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div></div>' +
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
@@ -168,6 +170,7 @@
       })(p); return _r; };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
+      if (RV && !agroOn && st.shop === 'vehic') { var cv = RV.rows(cars, st.q.trim(), 1); el.classList.add('as-list'); el.innerHTML = cv.n ? '<div class="card list">' + cv.h + '</div>' : '<div class="empty">' + (cars.length ? 'Aucun véhicule pour « ' + esc(st.q.trim()) + ' ».' : 'Aucun véhicule à revendre pour le moment.') + '</div>'; return; }
       var lst = vue !== 'c' || agroOn; el.classList.toggle('as-list', lst); /* vente agro : toujours en liste */
       [].forEach.call(document.querySelectorAll('#cVue [data-v]'), function (b) { b.classList.toggle('on', b.dataset.v === (lst ? 'l' : 'c')); });
       var q = st.q.trim().toLowerCase();
@@ -175,7 +178,7 @@
         var sh = S().catOf(p.cat).shop;
         if (!canSell(p)) return false;
         if (agroOn && !SU_IS_AGRO(p.cat)) return false; /* vente agro : seulement fruits, légumes, poissons */
-        if (st.shop === 'auto' ? sh !== 'auto' : st.shop === 'pep' ? !p.pep : (st.shop !== 'tout' && (p.pep || p.cat !== st.shop))) return false; /* les plants ont leur onglet (v975) */
+        if (st.shop === 'auto' ? sh !== 'auto' : st.shop === 'pep' ? !p.pep : (st.shop !== 'tout' && st.shop !== 'vehic' && (p.pep || p.cat !== st.shop))) return false; /* les plants ont leur onglet (v975) */
         return true;
       });
       /* Le plus conforme à ce qui est écrit d'abord, ruptures comprises (SU_CHERCHE de data.js, v1004) ; sans recherche, l'ordre de « Trier ». */
@@ -184,12 +187,13 @@
       var fx = agroOn ? null : FX; /* vente agro : pas de « Sans réf. », « Sans prix »… (12/12/2026) */
       if (fx) l = fx.apply(l);
       var pt = window.SU_CHERCHE.part(el, [q, st.shop, agroOn, fx ? fx.on : ''].join('|'), l, fx && fx.on === 'dbl' ? 600 : 120, function () { drawTiles(); });
-      el.innerHTML = (fx ? fx.banner() : '') + (l.length ? pt.l.map(function (p) { return (fx ? fx.head(p) : '') + tileOf(p); }).join('') + pt.h : '<div class="empty">' + (fx && fx.on ? 'Rien à compléter ici.' : products.length ? (q ? 'Aucun produit pour « ' + esc(st.q.trim()) + ' ».' : 'Aucun produit.') : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>');
+      var vq = RV && !agroOn && q && st.shop === 'tout' && !(fx && fx.on) ? RV.rows(cars, st.q.trim(), 1) : { n: 0, h: '' };
+      el.innerHTML = (vq.n ? '<div class="card list">' + vq.h + '</div>' : '') + (fx ? fx.banner() : '') + (!l.length && vq.n ? '' : l.length ? pt.l.map(function (p) { return (fx ? fx.head(p) : '') + tileOf(p); }).join('') + pt.h : '<div class="empty">' + (fx && fx.on ? 'Rien à compléter ici.' : products.length ? (q ? 'Aucun produit pour « ' + esc(st.q.trim()) + ' ».' : 'Aucun produit.') : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>');
     };
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     if (FX) FX.wire(document.getElementById('cTiles'));
     document.getElementById('cVue').onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; vue = b.dataset.v; try { localStorage.setItem('su_caisse_vue', vue); } catch (x) {} drawTiles(); };
-    document.getElementById('cTiles').onclick = function (e) { var cz = e.target.closest('[data-cc]'); if (cz) { var cp = products.filter(function (x) { return x.id === cz.dataset.cc; })[0]; if (cp) ccAsk(cp); return; } var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'), b = e.target.closest('[data-id]'), ag = (p || b) && products.filter(function (x) { return x.id === (p || b).dataset[p ? 'add' : 'id'] && SU_IS_AGRO(x.cat); })[0];
+    document.getElementById('cTiles').onclick = function (e) { var rv = e.target.closest('[data-rvs]'); if (rv) { e.preventDefault(); if (RV && e.target.closest('.btn')) RV.sell(rv.dataset.rvs); else location.hash = rv.getAttribute('href'); return; } var cz = e.target.closest('[data-cc]'); if (cz) { var cp = products.filter(function (x) { return x.id === cz.dataset.cc; })[0]; if (cp) ccAsk(cp); return; } var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'), b = e.target.closest('[data-id]'), ag = (p || b) && products.filter(function (x) { return x.id === (p || b).dataset[p ? 'add' : 'id'] && SU_IS_AGRO(x.cat); })[0];
       if (ag) { var ix = -1; cart.forEach(function (x, j) { if (x.pid === ag.id) ix = j; }); agroSell(ag, ix); return; } /* fruits, légumes, poissons : poids ou montant (12/12/2026) */
       if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } if (b) detailSheet(b.dataset.id); };
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
@@ -209,7 +213,7 @@
     var mob = document.getElementById('cMo'); if (mob) mob.onclick = function () { moSheet(-1); };
     var sc = document.getElementById('cScan');
     if (sc) sc.onclick = function () { scanOnce(function (code) { var pid = window.SU_CODE_TO_ID ? SU_CODE_TO_ID(code) : ''; var p = products.filter(function (x) { return x.barcode === code || (pid && x.id === pid); })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
-    posLive = function () { S().watchProducts(function (l) { products = l || []; drawSites(); drawTiles(); drawCart(); }); }; posLive();
+    posLive = function () { S().watchProducts(function (l) { products = l || []; drawSites(); drawTiles(); drawCart(); }); if (RV) RV.watch(function (l) { cars = l; if (st.shop === 'vehic' || st.q.trim()) drawTiles(); }); }; posLive();
     document.getElementById('cTiles').parentNode.addEventListener('su-sort', function () { drawTiles(); });
     steps(); setTimeout(drawSites, 2500);
     drawCart();
