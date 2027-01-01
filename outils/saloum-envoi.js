@@ -8395,7 +8395,7 @@ function eauPdf(x, R) {
   const rows = [['Client', eauNom(x.name)]]; /* pas de numéro (rang ou robinet) sur le reçu, demande du propriétaire du 10/12/2026 */
   if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
   else { rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
-    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + x.delai + ' de chaque mois'], ['Date limite de paiement', eauD(x.due)]); }
+    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ['Date limite de paiement', eauD(x.due)]); } /* plus de « Délai de paiement : le 15 de chaque mois » (Cheikh, 01/01/2027, v1056) ; pareil dans billT() de js/prive.js */
   /* Papier de 80 mm : la tête n'imprime que 72 mm, donc la page fait 72 mm de large et rien ne déborde (demande du propriétaire, 10/12/2026). Décoré, mais seulement en noir (demande du propriétaire, 10/12/2026) : cadre arrondi, bandeau du titre, vagues d'eau, montant encadré, « Jërëjëf ». */
   return eauTicket('REÇU D\'EAU', 'Relevé du ' + eauD(x.d), R.nom || EAU_NOM, rows);
 }
@@ -8445,7 +8445,7 @@ async function eauPhotoTpl(env, voir) {
   /* Pas encore demandé : le modèle, avec une photo d'exemple (faux client). */
   let st = '', why = '';
   try {
-    const img = await eauImg({ title: 'REÇU D\'EAU', sub1: 'Relevé du 31/12/2026', sub2: EAU_NOM, rows: [['Client', 'Moussa Exemple'], ['Ancien relevé - 30/11/2026', '100 m3'], ['Nouveau relevé - 31/12/2026', '120 m3'], ['Consommation', '20 m3'], ['Tarif unitaire', '175 FCFA / m3'], ['MONTANT À PAYER', '3 500 FCFA'], ['Délai de paiement', 'le 15 de chaque mois'], ['Date limite de paiement', '15/01/2027']] }); if (!img) throw new Error('photo pas dessinée');
+    const img = await eauImg({ title: 'REÇU D\'EAU', sub1: 'Relevé du 31/12/2026', sub2: EAU_NOM, rows: [['Client', 'Moussa Exemple'], ['Ancien relevé - 30/11/2026', '100 m3'], ['Nouveau relevé - 31/12/2026', '120 m3'], ['Consommation', '20 m3'], ['Tarif unitaire', '175 FCFA / m3'], ['MONTANT À PAYER', '3 500 FCFA'], ['Date limite de paiement', '15/01/2027']] }); if (!img) throw new Error('photo pas dessinée');
     const app = await js(await fetch(G + 'app', { headers: H })); if (!app.id) throw er(app);
     const u = await js(await fetch(G + app.id + '/uploads?file_length=' + img.byteLength + '&file_type=image%2Fpng', { method: 'POST', headers: H })); if (!u.id) throw er(u);
     const h = await js(await fetch(G + u.id, { method: 'POST', headers: { Authorization: 'OAuth ' + env.WA_TOKEN, file_offset: '0' }, body: img })); if (!h.h) throw er(h);

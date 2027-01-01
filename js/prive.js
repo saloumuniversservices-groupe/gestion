@@ -255,7 +255,8 @@
       if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
       else rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + D(x.dPrev) : ''), T(x.prev) + ' ' + U], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['Consommation', T(x.conso) + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
       if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
-      if (!x.first) rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
+      /* Plus de ligne « Délai de paiement : le 15 de chaque mois » (Cheikh, 01/01/2027 : « n'a rien à faire ici », v1056) : la date limite suffit ; pareil dans eauPdf() du relais. */
+      if (!x.first) rows.push(['MONTANT À PAYER', F(x.amount)], ['Date limite de paiement', D(x.due)]);
       return { title: 'REÇU D\'EAU', sub1: 'Relevé du ' + D(x.d), sub2: T(R.nom || NOM), rows: rows };
     }
     /* Ticket de 80 mm (page de 72 mm, la largeur que la tête imprime), noir et blanc, décoré en noir.
