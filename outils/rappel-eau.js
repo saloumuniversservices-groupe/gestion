@@ -6,12 +6,12 @@
       « essayez de payer avant la date limite », puis « la date limite est passée » ;
    2) jamais : un client sans numéro, un client qui a payé quelque chose depuis moins de 3 jours, un client qui dit avoir déjà payé (7 jours, le temps de vérifier), un client que Cheikh a mis
       de côté, un des 4 responsables ; compte impossible à lire = aucun rappel ;
-   3) « un client ne doit jamais recevoir plus de 3 vocaux » (Cheikh, 10/12/2026) : 3 rappels par reçu, puis Cheikh est prévenu ; il peut choisir 5, ou jusqu'au paiement ;
+   3) jusqu'au paiement (Cheikh, 01/01/2027 : « rappel jusqu'à paiement », v1060 ; avant, 3 rappels par reçu) ; il peut choisir 3 ou 5 au plus par reçu : il est alors prévenu après le dernier ;
    4) WhatsApp ne laisse pas envoyer un vocal à quelqu'un qui n'a pas écrit depuis 24 heures (les messages modèles n'acceptent qu'une photo, une vidéo ou un document) : le client reçoit un message
       accepté par Meta, « rappel_eau », avec deux touches : « Écouter le message » (le vocal part tout de suite, sans l'assistant) et « J'ai déjà payé » (Cheikh est prévenu, les rappels attendent).
       S'il a écrit depuis moins de 24 heures, le vocal part directement ;
    5) à l'arrêt tant que Cheikh ne l'a pas mis en marche : il écoute le vocal d'abord.
-   Suivi : R2 ai/eau-rappels.json { on, max, jour, tm (nom du modèle), st (son état), ex (exemple déjà envoyé à Cheikh : numéro du vocal), c: { <robinet>: { cle, n, last, stop, fin } }, hold: { <numéro>: jusqu'à } }. */
+   Suivi : R2 ai/eau-rappels.json { on, max (0 = jusqu'au paiement), mv, jour, tm (nom du modèle), st (son état), ex (exemple déjà envoyé à Cheikh : numéro du vocal), c: { <robinet>: { cle, n, last, stop, fin } }, hold: { <numéro>: jusqu'à } }. */
 const K = 'ai/eau-rappels.json', J = 864e5, PAS = 3;
 /* Le texte du modèle ou du vocal change : un nouveau nom (MODELE), un nouveau numéro (VOCAL) ; le modèle est redemandé à WhatsApp et Cheikh réécoute l'exemple. */
 const VOCAL = 2;
@@ -46,7 +46,7 @@ export const texteFr = (nom, f, tard) => 'Salam ' + nom + '. Je vous salue au no
   (tard ? '. La date limite est passée. S\'il vous plaît, essayez de payer vite.' : '. S\'il vous plaît, essayez de payer avant la date limite.') + ' Si vous avez déjà payé, dites-le-nous ici. Merci.';
 const argent = f => String(Math.round(+f || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' F';
 
-export async function lire(env) { const o = await env.MEDIA.get(K); let S = {}; if (o) { try { S = JSON.parse(await o.text()); } catch (e) { throw new Error('suivi des rappels illisible'); } } S.c = S.c || {}; S.hold = S.hold || {}; if (S.max == null) S.max = 3; if (S.tm !== MODELE) Object.assign(S, { tm: MODELE, st: '', why: '', tAt: 0, tn: 0 }); return S; }
+export async function lire(env) { const o = await env.MEDIA.get(K); let S = {}; if (o) { try { S = JSON.parse(await o.text()); } catch (e) { throw new Error('suivi des rappels illisible'); } } S.c = S.c || {}; S.hold = S.hold || {}; if (!S.mv) Object.assign(S, { max: 0, mv: 1 }); /* jusqu'au paiement (v1060) : remplace une fois le « 3 » d'avant */ if (S.tm !== MODELE) Object.assign(S, { tm: MODELE, st: '', why: '', tAt: 0, tn: 0 }); return S; }
 const garder = (env, S) => env.MEDIA.put(K, JSON.stringify(S), { httpMetadata: { contentType: 'application/json' } });
 /* Le suivi est relu juste avant chaque changement : une touche du logiciel et le passage automatique ne s'effacent pas. */
 async function change(env, f) { const S = await lire(env); f(S); await garder(env, S); return S; }
