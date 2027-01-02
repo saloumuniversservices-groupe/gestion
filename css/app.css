@@ -3327,18 +3327,7 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 .hr-lg{flex:1;width:100%;min-height:58px;background:var(--lgb,none) right center/contain no-repeat;opacity:.34}
 .db-t.db-real-t .db-rd{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:#fff;padding:5px 8px 5px 13px;border-radius:20px;background:rgba(255,255,255,.15)}
 .db-t.db-real-t:hover .db-rd{background:rgba(255,255,255,.26)}
-.db-t:not(.db-real-t)::before,.db-t:not(.db-real-t)::after,.kpi.kpi-tap::before,.kpi.kpi-tap::after,a.kpi::before,a.kpi::after,.card.kpi.kpi-tap::before{display:none}
-.db-t:not(.db-real-t),.kpi.kpi-tap,a.kpi,main .card.kpi.kpi-tap{border:1px solid #e2e9de;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(23,61,18,.04),0 6px 18px rgba(23,61,18,.05)}
-.db-t:not(.db-real-t):hover,.kpi.kpi-tap:hover,a.kpi:hover{transform:translateY(-2px);border-color:#9fc593;box-shadow:0 10px 24px rgba(23,61,18,.12)}
-.db-t:not(.db-real-t)[aria-expanded=true]{border-color:#24561c;border-radius:18px}
-.db-t:not(.db-real-t) .db-i{border-radius:50%;box-shadow:none}
-.db-t:not(.db-real-t) .db-l{color:#4c5646}
 .db-t:not(.db-real-t) b{letter-spacing:-.3px}
-.db-t.db-z:not(.db-real-t) b{color:#7c8676;font-weight:600}
-.db-t.db-z:not(.db-real-t) .db-i{filter:grayscale(1);opacity:.55}
-main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px 2px rgba(23,61,18,.04),0 6px 18px rgba(23,61,18,.05)}
-.db-top .db-alb,.db-top .db-alb.calm{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);box-shadow:none}
-.db-top .db-alb:hover{background:rgba(255,255,255,.2)}
 @media (min-width:900px){
   .db-tiles.t7{grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
   .db-tiles.t7>.db-rw{grid-column:span 3}
@@ -3439,7 +3428,7 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
 .wfv-tiles .db-t:not(.db-real-t) .db-tc{position:static;grid-column:3;grid-row:1}
 .wfv-tiles .db-t>b{grid-column:1/-1;grid-row:2;margin:4px 0 0;font-size:clamp(18px,5.2vw,23px);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
 .wfv-tiles .db-t>small{grid-column:1/-1;grid-row:3;align-self:start;font-size:13px;line-height:1.3;color:#4a5546}
-.wfv-card{margin:0 0 12px;padding:14px 16px;border:1px solid #e2e9de;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(23,61,18,.04),0 6px 18px rgba(23,61,18,.05)}
+.wfv-card{margin:0 0 12px;padding:14px 16px;border:1px solid #bfd3b6;border-left:4px solid #24561c;border-radius:14px;background:#fff;box-shadow:0 1px 2px rgba(23,61,18,.06)}
 .wfv-db .wfv-wait{border-radius:18px}
 .wfv-card.wfv-ls{padding:2px 16px;margin-top:8px}.wfv-card.wfv-ls>:first-child{border-top:0}
 .wfv-db .wfv-card .wfv-ls>:first-child{border-top:0}
@@ -3496,3 +3485,5 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
 @media (max-width:640px){.item:has(>.plate):has(>.cl-ed){flex-wrap:wrap;row-gap:8px}.item:has(>.plate):has(>.cl-ed)>.grow{flex:1 1 calc(100% - 140px)}.item:has(>.plate)>.cl-ed{margin:0}.item:has(>.plate)>.grow+.cl-ed{margin-left:auto}}
 /* Petite tablette avec le menu ouvert, page avec « Retour » : « Comptoir » ne passe plus sur le calendrier de la recherche. */
 @media (min-width:900px) and (max-width:1010px){.topbar:has(.go-back) .crumb,.topbar:has(.go-back) .tb-pos.tb-pos svg{display:none}.topbar:has(.go-back) .gs{margin-left:0}}
+/* Pages avec « Retour » sur un ordinateur moyen : « Repas » garde son icône, son nom revient à ses heures ; il ne touche plus la recherche (v1077). */
+@media (min-width:1001px) and (max-width:1450px){.topbar:has(.go-back) .tb-meal:not(.ouv):not(.on)>span:last-child{display:none}}

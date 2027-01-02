@@ -379,7 +379,7 @@
       var o = compute(rg[0], rg[1]); last = { o: o, rg: rg };
       TILES.forEach(function (x) {
         var b = el.querySelector('[data-t="' + x[0] + '"] b'); if (!b) return;
-        b.parentNode.parentNode.classList.toggle('db-z', !Math.round(o[x[0]] || 0)); b.textContent = x[0] === 'f' ? a.fmt(o.f) : (/^r[va]$/.test(x[0]) && o[x[0]] > 0 ? '− ' : '') + cfa(o[x[0]]); /* un retour retire de l'argent : écrit en moins (16/12/2026) */
+        b.textContent = x[0] === 'f' ? a.fmt(o.f) : (/^r[va]$/.test(x[0]) && o[x[0]] > 0 ? '− ' : '') + cfa(o[x[0]]); /* un retour retire de l'argent : écrit en moins (16/12/2026) */
       });
       el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { detail(b.dataset.t); }; });
       var Rr = o.R, rb = el.querySelector('#dbReal'); if (rb) {
