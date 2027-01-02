@@ -1268,7 +1268,7 @@
      Ce qui n'est pas payé tout de suite reste à payer (créance du client). */
   function payFields(t) {
     return '<label class="field"><span>Montant payé maintenant (F)</span><input class="input" id="iP" type="number" inputmode="numeric" min="0" max="' + t + '" value="' + t + '"></label>' +
-      '<div class="field"><span>Mode de paiement</span><div class="seg" id="iM">' + Object.keys(MODES).map(function (k, i) { return '<button type="button" data-m="' + k + '"' + (i === 0 ? ' class="on"' : '') + '>' + MODES[k] + '</button>'; }).join('') + '<button type="button" data-m="plus">Plusieurs moyens</button></div></div><div id="iMulti" hidden></div>' + /* répartir l'argent sur plusieurs moyens */ '<div id="iRecu" hidden></div>' + /* reçu du paiement (v1000) */
+      '<div class="field"><span>Mode de paiement</span><div class="seg" id="iM">' + Object.keys(MODES).map(function (k, i) { return '<button type="button" data-m="' + k + '"' + (i === 0 ? ' class="on"' : '') + '>' + MODES[k] + '</button>'; }).join('') + '<button type="button" data-m="plus">Plusieurs moyens</button></div></div>' + /* la somme et son moyen dans la même case, « + Un autre moyen » (js/moyens.js, v1075) */ '<div id="iRecu" hidden></div>' + /* reçu du paiement (v1000) */
       '<div id="iCq" hidden><div class="grid2f"><label class="field"><span>N° du chèque *</span><input class="input" id="iCn" maxlength="30"></label><label class="field"><span>Date du chèque *</span><input class="input" id="iCd" type="date" value="' + today() + '"></label></div><label class="field"><span>Banque *</span><select class="input" id="iCb"><option value="">Choisir la banque</option>' + BANKS.map(function (b) { return '<option>' + b + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="note" id="iR"></div>';
   }
@@ -1288,10 +1288,8 @@
     el._rnew = function () { el._rb = window.SU_PREUVE ? window.SU_PREUVE.box(el.querySelector('#iRecu'), { key: el._rk, amt: function (k) { var b = el.querySelector('#iM .on'), m = b ? b.dataset.m : '', mp = m === 'plus' || m === 'echange', l = mp && el._mp ? el._mp.get().filter(function (x) { return x.m === k; })[0] : null; return l ? l.a : mp ? 0 : Math.round(+el.querySelector('#iP').value || 0); } }) : null; }; el._rnew();
     var recSet = function () { var b = el.querySelector('#iM .on'), m = b ? b.dataset.m : '', p = Math.round(+el.querySelector('#iP').value || 0); if (el._rb) el._rb.set((m === 'plus' || m === 'echange') && el._mp ? el._mp.get().map(function (l) { return l.m; }) : p > 0 ? [m] : []); };
     ['input', 'change', 'click'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (e.target && e.target.closest && e.target.closest('#iRecu')) return; setTimeout(recSet, 0); }); });
-    el.querySelector('#iM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#iCq').hidden = b.dataset.m !== 'cheque';
-      /* « Échange » : la même liste que « Plusieurs moyens », qui commence par le bien donné (véhicule, terrain…), son détail et sa valeur. */
-      var xg = b.dataset.m === 'echange', pl = b.dataset.m === 'plus' || xg; if (el._mp && el._mp.start !== (xg ? 'echange' : '')) el._mp = null;
-      el.querySelector('#iMulti').hidden = !pl; el.querySelector('#iP').closest('.field').hidden = pl; el.querySelector('#iR').hidden = pl; if (pl && !el._mp) { el._mp = a.multiPay(el.querySelector('#iMulti'), +el.querySelector('#iP').max || t, null, xg ? 'echange' : ''); el._mp.start = xg ? 'echange' : ''; } };
+    el.querySelector('#iM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#iCq').hidden = b.dataset.m !== 'cheque'; el.querySelector('#iR').hidden = b.dataset.m === 'plus'; };
+    el._mp = window.SU_MOYENS.mount(el, { g: el.querySelector('#iM'), amt: el.querySelector('#iP'), total: function () { return +el.querySelector('#iP').max || t; }, full: true, t: 'Payé maintenant', rest: 'dans les créances du client', ph: '0 si rien' });
   }
   /* Faire le devis (ou l'avenant) : il reprend les pièces et la main d'œuvre de la réparation, avec les mentions d'un devis de garage. */
   function quoteSheet(r) {
@@ -1383,7 +1381,7 @@
       function (el, close) {
         el._rk = function () { return r.clientKey || ''; }; payBind(el, t, a);
         /* « Il paiera après » : rien payé maintenant, tout reste à payer à la date promise. */
-        if (o && o.later) { var ip = el.querySelector('#iP'); ip.value = 0; ip.oninput(); ip.insertAdjacentHTML('beforebegin', '<div class="note small"><div>Le client part avec le véhicule et paiera ' + (o.due ? 'avant le <b>' + fr(o.due) + '</b>' : 'plus tard') + '. Laissez 0 ou mettez l\'avance qu\'il donne.</div></div>'); }
+        if (o && o.later) { var ip = el.querySelector('#iP'); ip.value = 0; ip.oninput(); el.querySelector('#iM').closest('.field').insertAdjacentHTML('beforebegin', '<div class="note small"><div>Le client part avec le véhicule et paiera ' + (o.due ? 'avant le <b>' + fr(o.due) + '</b>' : 'plus tard') + '. Laissez 0 ou mettez l\'avance qu\'il donne.</div></div>'); }
         /* Les montants suivent ce qui est coché (v1029) : la somme proposée et les moyens aussi. */
         var rows = function () {
           el.querySelector('#iLs').innerHTML = '<div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span><button type="button" class="btn sm ghost" id="iMo" style="margin-left:8px">Modifier</button></div>' + (s.disc || money() ? '<div class="item"><span class="grow">Remise</span><span>' + (s.disc ? '− ' + a.fmt(s.disc) + ' F' : '<span class="muted">aucune</span>') + '</span>' + (money() ? '<button type="button" class="btn sm ghost" id="iRm" style="margin-left:8px">' + (s.disc ? 'Changer' : 'Faire une remise') + '</button>' : '') + '</div>' : '') + '<div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div>';
@@ -2502,7 +2500,7 @@
         var b = a.db.batch(), ref = a.db.collection('sales').doc(); b.set(ref, sale);
         if (pay === 'credit' && p.paid > 0) (p.split || [{ m: p.m, a: p.paid }]).forEach(function (l) { var pr = a.db.collection('payments').doc(); PI.push({ id: pr.id, m: l.m }); b.set(pr, clean({ saleId: ref.id, saleNo: no, clientKey: ck, clientName: name, amount: l.a, mode: l.m, detail: l.d, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() })); });
         return b.commit().then(function () { if (window.SU_PREUVE) { window.SU_PREUVE.send({ sale: ref.id, pays: PI, rec: rec }); payEl._rnew(); } if (ck.length >= 11 && window.SU_SAVECLIENT) { window.SU_SAVECLIENT(a.db, ck, Object.assign({ name: name, phone: phone }, TW && /-[ep]$/.test(ck) ? TW.extra() : {})); if (TW) TW.link(ck); } a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' : vente de services ' + no + ' · ' + a.fmt(t.total) + ' F (' + name + ')'); return Object.assign({ id: ref.id }, sale); });
-      }).then(function (s) { a.toast('Facture ' + s.no + ' encaissée'); st.lines = []; drawLines(); $('vC').value = ''; $('vT').value = ''; $('vP').value = ''; btn.disabled = false; serviceInvoice(s); })
+      }).then(function (s) { a.toast('Facture ' + s.no + ' encaissée'); st.lines = []; drawLines(); payEl._mp.reset(); $('vC').value = ''; $('vT').value = ''; $('vP').value = ''; btn.disabled = false; serviceInvoice(s); })
         .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
     };
   }

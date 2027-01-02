@@ -43,7 +43,7 @@
   }
   function chosen(e) { var g = e && e.closest && e.closest('.su-nomode'); if (!g) return; g.classList.remove('su-nomode', 'su-nmx'); var l = g.previousElementSibling; if (l) l.classList.remove('su-nml'); }
   /* Le groupe est montré comme une liste dans sa case (js/listes.js) : on regarde et on montre la case. */
-  function vis(g) { return window.SU_LISTES ? window.SU_LISTES.of(g) : g; }
+  function vis(g) { return g._pr ? g._pr() /* somme et moyen dans la même case (js/moyens.js, v1075) */ : window.SU_LISTES ? window.SU_LISTES.of(g) : g; }
   function need(g) {
     if (!vis(g).offsetParent || g.hasAttribute('data-rien')) return false; var i = g.querySelector('input'), z = ZERO[i ? i.name : g.id], b = g.closest('.sheet') || document, m = z && b.querySelector('#' + z);
     return !(m && !(Math.round(+m.value || 0) > 0));

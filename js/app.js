@@ -122,7 +122,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '1074'; window.SU_V = APP_V;
+  var APP_V = '1075'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -2252,13 +2252,9 @@
       return j;
     }).catch(function (e) { toast('Non envoyé : ' + ((e && e.error) || 'erreur')); throw e; });
   }
-  /* Payer avec plusieurs moyens (demande du propriétaire, 06/12/2026) : des lignes « moyen + montant » qu'on ajoute et qu'on retire,
-     avec ce qui est payé et ce qui reste. Utilisé partout où l'on vend ou encaisse une facture (caisse, facture de l'atelier,
-     paiement d'une facture à crédit), jamais dans les devis. get() rend [{ m: moyen, a: montant }], les moyens identiques réunis. */
+  /* Payer avec plusieurs moyens (demande du propriétaire, 06/12/2026) : les cases « somme + moyen » et « + Un autre moyen » sont dans js/moyens.js (v1075).
+     Échange : le client paie avec un bien (véhicule, terrain…) ; ce n'est pas de l'argent, il ne va dans aucune caisse, mais il compte comme payé sur la facture. */
   var MP_MODES = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', echange: 'Échange (véhicule, terrain…)' };
-  /* Échange (demande du propriétaire, 06/12/2026) : le client paie avec un bien (véhicule, terrain…). On note ce que c'est, le détail et sa valeur.
-     Ce n'est pas de l'argent : il ne va dans aucune caisse, mais il compte comme payé sur la facture. */
-  var MP_GOODS = ['Véhicule', 'Terrain', 'Marchandise', 'Autre'];
   /* Garantie d'une ligne de facture ou de devis (demande du propriétaire, 07/12/2026 : « la garantie et sa durée partout où l'on fait une facture ou un devis ») :
      warBtn(texte) = la petite touche sous la ligne ; warSheet(texte, fait) = la fenêtre pour la choisir ; warSub(ligne) = la sous-ligne du PDF. */
   var WAR_Q = ['Sans garantie', '7 jours', '15 jours', '1 mois', '3 mois', '6 mois', '1 an', '2 ans'];
@@ -2371,27 +2367,6 @@
     /* et « Photo reçue sur WhatsApp » : sans l'enregistrer sur le téléphone */
     if (!btn.getAttribute('data-cgw') && btn.parentNode && cgWaOk()) { btn.setAttribute('data-cgw', '1'); var w = document.createElement('button'); w.type = 'button'; w.className = btn.className; w.textContent = 'Photo reçue sur WhatsApp'; w.onclick = function () { cgWa(info, function (r) { info(cgFill(r, typeof m === 'function' ? m() : m)); }); }; var g0 = btn.nextSibling; btn.parentNode.insertBefore(w, g0 ? g0.nextSibling : null); }
   }
-  function multiPay(box, total, modes, start) {
-    modes = modes || MP_MODES; var keys = Object.keys(modes), T = total;
-    var row = function (m, v) { return '<div class="mp-row"><select class="input mp-m">' + keys.map(function (k) { return '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + esc(modes[k]) + '</option>'; }).join('') + '</select><input class="input mp-a" type="number" inputmode="numeric" min="0" placeholder="' + (m === 'echange' ? 'Valeur (F)' : 'Montant') + '" value="' + (v > 0 ? v : '') + '"><button type="button" class="btn sm ghost mp-x" data-noic>Retirer</button>' +
-      '<div class="mp-d"' + (m === 'echange' ? '' : ' hidden') + '><select class="input mp-t">' + MP_GOODS.map(function (g) { return '<option>' + g + '</option>'; }).join('') + '</select><input class="input mp-n" maxlength="120" placeholder="Lequel ? (marque et plaque, lieu du terrain…)"></div></div>'; };
-    box.innerHTML = '<div class="mp-rows"></div><button type="button" class="btn sm ghost mp-add">Ajouter un moyen de paiement</button><div class="note mp-sum"></div>';
-    var rows = box.querySelector('.mp-rows');
-    var sum = function () { return [].reduce.call(rows.querySelectorAll('.mp-a'), function (t, i) { return t + Math.max(0, Math.round(+i.value || 0)); }, 0); };
-    var show = function () { var s = sum(), r = T - s; box.querySelector('.mp-sum').innerHTML = 'Payé : <b>' + fmt(s) + ' F</b>' + (r > 0 ? ' · reste <b>' + fmt(r) + ' F</b>' : r < 0 ? ' · <b style="color:var(--rouge)">' + fmt(-r) + ' F de trop</b>' : ' · tout est payé'); };
-    var add = function (m, v) { rows.insertAdjacentHTML('beforeend', row(m, v)); show(); };
-    var free = function () { var used = [].map.call(rows.querySelectorAll('.mp-m'), function (x) { return x.value; }); return keys.filter(function (k) { return used.indexOf(k) < 0; })[0] || keys[0]; };
-    if (start && modes[start]) add(start, T); else { add(keys[0], T); add(keys[1] || keys[0], 0); }
-    rows.addEventListener('change', function (e) { var m = e.target.closest('.mp-m'); if (!m) return; var r = m.closest('.mp-row'), x = m.value === 'echange'; r.querySelector('.mp-d').hidden = !x; r.querySelector('.mp-a').placeholder = x ? 'Valeur (F)' : 'Montant'; });
-    box.querySelector('.mp-add').onclick = function () { add(free(), Math.max(0, T - sum())); };
-    rows.addEventListener('input', show); rows.addEventListener('change', show);
-    rows.addEventListener('click', function (e) { var x = e.target.closest('.mp-x'); if (!x) return; if (rows.children.length <= 1) return toast('Il faut au moins un moyen de paiement'); x.closest('.mp-row').remove(); show(); });
-    return {
-      /* Un échange garde son détail (d : « Véhicule : Toyota DK-1234-AB ») ; chaque bien reste sur sa ligne. */
-      get: function () { var by = {}, out = []; [].forEach.call(rows.children, function (r) { var v = Math.round(+r.querySelector('.mp-a').value || 0), m = r.querySelector('.mp-m').value; if (!(v > 0)) return; if (m === 'echange') { var n = r.querySelector('.mp-n').value.trim(); out.push({ m: m, a: v, d: (r.querySelector('.mp-t').value + (n ? ' : ' + n : '')).slice(0, 140), ok: !!n }); return; } if (!by[m]) { by[m] = { m: m, a: 0 }; out.push(by[m]); } by[m].a += v; }); return out; },
-      sum: sum, setTotal: function (t) { T = t; show(); }
-    };
-  }
   /* Le texte du paiement d'une vente : « Espèces 50 000 F + Wave 100 000 F » quand elle a été payée avec plusieurs moyens. */
   function payTxt(s, labels) { labels = labels || MP_MODES; return s && s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'Échange (' + l.d + ')' : (labels[l.m] || (l.m === 'avoir' ? 'Avoir' : l.m === 'avance' ? 'Avance' : l.m))) + ' ' + fmt(l.a) + ' F'; }).join(' + ') : ''; } /* avoir : avoir du client (retour) dépensé sur la facture (v934) */
   /* Vérifie les lignes de paiement : un échange doit dire ce qu'on reçoit. Renvoie le message à montrer, ou ''. Retire « ok » avant d'écrire. */
@@ -2493,9 +2468,9 @@
     Promise.resolve().then(finder).then(function (found) { if (found && found.length) { btn._dupBusy = false; btn.disabled = was; dupWarn(btn, found, what); return; } go(); }, go);
     return true;
   }
-  function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
+  function mpBad(L) { if ((L || []).some(function (l) { return !l.m; })) return 'Choisissez le moyen de chaque somme : espèces, Wave, Orange Money…'; var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    fastGet: fastGet, agroOnly: agroOnly, warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    fastGet: fastGet, agroOnly: agroOnly, warBtn: warBtn, warSheet: warSheet, warSub: warSub, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME, swipeTabs: swipeTabs,
     toast: toast, log: log, sheet: sheet, onTop: onTop, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

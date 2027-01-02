@@ -168,14 +168,14 @@
     var l = Object.keys(RNM).map(function (k) { return [k, RNM[k]]; }).concat([['echange', 'Échange (véhicule, terrain, marchandise…)'], ['plus', 'Plusieurs moyens']]);
     return '<div id="rvAv" hidden></div>' + inp('rvA', 'Il donne maintenant (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 si rien"') +
       '<div class="field"><span>Payé par</span><div class="roles">' + l.map(function (m, i) { return '<label class="choice"><input type="radio" name="rvm" value="' + m[0] + '"' + (i === 0 ? ' checked' : '') + '><b>' + m[1] + '</b></label>'; }).join('') + '</div></div>' +
-      '<div id="rvM" hidden></div><div data-acct></div><div class="card list" style="margin:8px 0"><div class="item"><span class="grow"><b>Reste à encaisser</b></span><b id="rvL">—</b></div></div>';
+      '<div data-acct></div><div class="card list" style="margin:8px 0"><div class="item"><span class="grow"><b>Reste à encaisser</b></span><b id="rvL">—</b></div></div>';
   }
   function recv(el, o) {
     var a = A(), $ = function (i) { return el.querySelector('#' + i); }, AV = window.SU_AVANCE && window.SU_AVANCE.bien, B = null, MP = null, MT = -1, hand = false;
     var mode = function () { var c = el.querySelector('input[name=rvm]:checked'); return c ? c.value : ''; }, multi = function () { var m = mode(); return m === 'echange' || m === 'plus'; }, max = function () { return Math.max(0, Math.round(+o.max() || 0)); };
     var lines = function () { return multi() ? (MP ? MP.get() : []) : num($('rvA').value) ? [{ m: mode(), a: num($('rvA').value) }] : []; }, cash = function () { return sum(lines(), function (l) { return l.a; }); }, av = function () { return B ? B.amt() : 0; }, left = function () { return max() - cash() - av(); };
     var paint = function () {
-      if (o.full && !hand && !multi()) $('rvA').value = Math.max(0, max() - av()) || '';
+      if (o.full && !hand && !multi()) { $('rvA').value = Math.max(0, max() - av()) || ''; if (MP) MP.sync(); }
       var T = Math.max(0, max() - av()); if (MP && MP.setTotal && T !== MT) { MT = T; MP.setTotal(T); }
       var l = left(), n = $('rvL'); n.textContent = !max() ? '—' : l < 0 ? a.fmt(-l) + ' F de trop' : l ? a.fmt(l) + ' F' : 'tout est payé'; n.style.color = l < 0 ? '#c1502a' : ''; if (o.on) o.on(l);
     };
@@ -184,11 +184,8 @@
     B = AV ? AV.box($('rvAv'), { key: o.key, max: function () { return max() - (o.full && !hand && !multi() ? 0 : cash()); }, on: paint }) : null;
     var fit = function () { if (B) B.fit(); paint(); };
     $('rvA').addEventListener('input', function () { hand = true; fit(); });
-    ['input', 'change', 'click'].forEach(function (ev) { $('rvM').addEventListener(ev, function () { setTimeout(fit, 0); }); });
-    el.addEventListener('change', function (e) {
-      if (!e.target || e.target.name !== 'rvm') return; var xg = mode() === 'echange', on = multi(); if (MP && MP.start !== (xg ? 'echange' : '')) MP = null;
-      $('rvM').hidden = !on; $('rvA').closest('.field').hidden = on; if (on && !MP) { MT = Math.max(0, max() - av()); MP = a.multiPay($('rvM'), MT, null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; } fit();
-    });
+    /* La somme et son moyen dans la même case, « + Un autre moyen » (js/moyens.js, v1075). */
+    MT = Math.max(0, max() - av()); MP = window.SU_MOYENS.mount(el, { g: el.querySelector('input[name=rvm]').closest('.roles'), amt: $('rvA'), total: function () { return Math.max(0, max() - av()); }, t: 'Il donne maintenant', ph: '0 si rien', on: function () { setTimeout(fit, 0); } });
     paint(); if (B) B.load();
     return {
       load: function () { if (B) B.load(); }, fit: fit, av: av, cash: cash, acct: function () { return window.SU_ACCT.read(el); }, fees: function () { FE.save(); },

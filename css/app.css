@@ -2151,13 +2151,6 @@ button.co-AGRO{border:2px solid var(--vert)!important;color:var(--vert)!importan
 button.co-AGRO.on{background:var(--vert)!important;color:#fff!important}
 button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity:.9}
 .pos-agro #cPick .pk-v,.pos-agro #cSh [data-h=auto]{display:none!important}
-/* Plusieurs moyens de paiement (v547) : une ligne par moyen, qu'on ajoute et qu'on retire. */
-.mp-rows{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
-.mp-row{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center}
-.mp-row .mp-x{color:var(--rouge)}
-.mp-sum{margin-top:6px}
-.mp-d{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:6px}
-.mp-d[hidden]{display:none}
 /* ---------- Téléphone : barre du haut et cartes du tableau de bord réajustées (demande du propriétaire, 06/12/2026, v552) ---------- */
 @media (max-width:600px){
   /* Barre du haut : la recherche devient une loupe tant qu'on n'écrit pas (plus de texte qui déborde sur « Repas ») ; elle s'ouvre en grand quand on la touche. */
@@ -3482,3 +3475,20 @@ main .db .card.db-c{border:1px solid #e2e9de;border-radius:18px;box-shadow:0 1px
 }
 @media (min-width:1200px) and (max-width:1399px){.content:has(.db-top) .db-top>div:not(.db-alw)::after{width:106px;height:42px}}
 @media (min-width:1400px){.content:has(.db-top) .db-top>div:not(.db-alw)::after{opacity:1}}
+/* La somme et son moyen dans la même case, « + Un autre moyen » (v1075, js/moyens.js) : comme « A vendu » des chargements. */
+.mp{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0}
+.mp-rows{display:flex;flex-direction:column;gap:8px}
+.mp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mp-row>.u-in{flex:1 1 0;min-width:0;min-height:48px}
+.mp-row>.u-in>.input{font-size:17px;font-weight:600}
+.mp-row>.u-in>.input::placeholder{font-weight:400}
+.mp-row>.u-in>select{flex:0 0 auto;min-width:118px;max-width:56%;font-size:15px;padding:0 10px}
+.mp-row>.u-in.mp-d{flex:1 1 100%}.mp-row>.u-in.mp-d>.input{font-size:15px;font-weight:400}
+.mp-row>.u-in>select:focus,.mp-row>.u-in>select:focus-visible{outline:0!important;box-shadow:none} /* le cadre rouge est autour de toute la case */
+.mp-row>.mp-0>select{color:#a3281f;background:#fdf1f0}
+.mp-add{align-self:flex-start}
+.mp>.mp-sum{margin:0}
+.mp-tt.su-nml::after{content:" · moyen à choisir"}
+.su-nomode.su-nmx+.mp .mp-0{outline:2px solid #c1502a;outline-offset:3px;animation:suNm .4s}
+@media (prefers-reduced-motion:reduce){.su-nomode.su-nmx+.mp .mp-0{animation:none}}
+@media (max-width:899px){.mp-row>.btn-retirer{width:42px!important;min-width:42px!important;height:42px!important;padding:0!important;font-size:0!important;gap:0;justify-content:center}}

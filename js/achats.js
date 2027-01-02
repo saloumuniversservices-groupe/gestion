@@ -243,7 +243,7 @@
     a.sheet('<h2>Payer ' + esc(s.name || 'le fournisseur') + '</h2><div class="card kpi" style="text-align:center"><div class="t">Je lui dois</div><div class="v warn">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' achat' + (open.length > 1 ? 's' : '') + ' à payer</div></div>' +
       '<label class="field"><span>Montant payé (F)</span><input class="input" id="pzA" type="number" inputmode="numeric" min="1" value="' + due + '"></label>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pzm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
-        '<label class="choice"><input type="radio" name="pzm" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="pzMulti" hidden></div>' +
+        '<label class="choice"><input type="radio" name="pzm" value="plus"><b>Plusieurs moyens</b></label></div></div>' + /* la somme et son moyen dans la même case (js/moyens.js, v1075) */
       '<div data-acct></div>' +
       '<div class="card"><div class="card-h">Ce paiement règle</div><div class="list" id="pzL"></div></div>' +
       '<div class="small muted">Le paiement solde d\'abord les achats les plus anciens.</div><button class="btn full" id="pzGo">Enregistrer le paiement</button>',
@@ -253,20 +253,20 @@
         if (mix) el.querySelector('[data-acct]').innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">Ces achats sont à des sociétés différentes : l\'argent de chaque achat sort du compte de sa société.</div></div>';
         else if (AC) AC.mount(el, (open[0] || {}).site, '', one || 'auto');
         var acOf = function (p) { var k = payAct(p); return AC.co(k === 'suns' ? 'SUNUS' : 'SA', k); };
-        var MP = null, sel = function () { return el.querySelector('input[name=pzm]:checked').value; };
+        var sel = function () { return el.querySelector('input[name=pzm]:checked').value; }, MP = window.SU_MOYENS.mount(el, { g: el.querySelector('input[name=pzm]').closest('.roles'), amt: el.querySelector('#pzA'), total: function () { return due; }, t: 'Montant payé' });
         var amtOf = function () { return sel() === 'plus' ? (MP ? MP.get().reduce(function (t, l) { return t + l.a; }, 0) : 0) : Math.round(+el.querySelector('#pzA').value || 0); };
         var show = function () {
           var v = amtOf(), sp = supSplit(open, Math.min(v, due));
           el.querySelector('#pzL').innerHTML = sp.length ? sp.slice().reverse().map(function (x) { var t = x.p.createdAt ? new Date(x.p.createdAt) : null; return '<div class="item"><div class="grow"><b>' + esc(x.p.no) + '</b> <span class="small muted">' + (t ? esc(a.D_DAY.format(t)) : '') + '</span><div class="small muted">' + (x.fin ? 'soldé' : 'en partie : reste ' + a.fmt(Math.round(x.p.left) - x.part) + ' F') + '</div></div><b>' + a.fmt(x.part) + ' F</b></div>'; }).join('') +
             (v > due ? '<div class="item"><b class="grow" style="color:var(--rouge)">' + a.fmt(v - due) + ' F de plus que ce que vous lui devez</b></div>' : '') : '<div class="empty">Écrivez le montant payé.</div>';
         };
-        el.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'pzm') return; var on = sel() === 'plus'; el.querySelector('#pzMulti').hidden = !on; el.querySelector('#pzA').closest('.field').hidden = on; if (on && !MP) MP = a.multiPay(el.querySelector('#pzMulti'), Math.min(due, Math.round(+el.querySelector('#pzA').value || due)), PAY); show(); });
-        el.addEventListener('input', show); el.addEventListener('change', show); show();
+        el.addEventListener('input', show); el.addEventListener('change', show); el.addEventListener('click', function () { setTimeout(show, 0); }); show();
         var FE = window.SU_FRAIS(el, { sel: 'pzm', amt: amtOf, lines: function () { return sel() === 'plus' && MP ? MP.get() : []; }, act: one || 'auto', acct: function () { return mix || !window.SU_ACCT ? '' : window.SU_ACCT.read(el); }, what: s.name || 'fournisseur' });
         el.querySelector('#pzGo').onclick = function () {
           var mode = sel(), lines = mode === 'plus' ? (MP ? MP.get() : []) : null, amt = amtOf();
           if (!(amt > 0)) return a.toast('Écrivez le montant payé');
           if (amt > due) return a.toast('Le montant dépasse ce que vous lui devez (' + a.fmt(due) + ' F)');
+          var mb = lines ? a.mpBad(lines) : ''; if (mb) return a.toast(mb);
           if (!lines) lines = [{ m: mode, a: amt }];
           if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: lines, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', act: one || 'auto', to: s.name || '', what: 'Payer le fournisseur' })) return;
           /* Jamais de doublon : ce fournisseur a-t-il déjà reçu ce montant aujourd'hui ? (paiements notés à la même minute = un seul paiement) */

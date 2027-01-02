@@ -476,7 +476,6 @@
   /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou Saloum Univers Services Groupe (TVA 18 % ajoutée au prix).
      Fruits, légumes, poisson (MAP) : Saloum Univers Services Groupe, sans TVA. */
   var payCo = 'SA', agroOn = false;
-  function canSplit() { var a = A(); return !!(a.S.owner || a.can(['comptable'])); } /* les paiements d'une facture : gérant et comptable */
   /* Vente agro : la fenêtre se met aux couleurs de l'agro (pas de véhicule, pas d'onglet « Auto »). */
   function agroLook() { var sh = document.querySelector('.sheet.pos-sheet'); if (sh) sh.classList.toggle('pos-agro', !!agroOn); }
   /* Chaque vente commence à zéro : l'entreprise et la boutique ne sont jamais choisies d'avance (demande du propriétaire, 04/12/2026). */
@@ -541,9 +540,9 @@
         : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + (k === 'echange' ? 'Échange (véhicule, terrain, marchandise…)' : PAY[k]) + '</b></label>'; }).join('') +
         /* Plusieurs moyens, pour tous ceux qui vendent (demande du propriétaire, 13/12/2026 : « pour toutes les ventes, n'importe quelle place ou façon de vente ») :
-           une partie en espèces, une partie par Wave… et, s'il reste, à crédit. L'échange reste au gérant et au comptable (canSplit). */
-        '<label class="choice"><input type="radio" name="pm" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="pMulti" hidden></div><div id="pRecu" hidden></div>' + /* reçu Wave, Orange Money, virement, chèque (v1000) */
-      '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
+           une partie en espèces, une partie par Wave… et, s'il reste, à crédit. Une seule case « somme + moyen », puis « + Un autre moyen » (js/moyens.js, v1075). */
+        '<label class="choice"><input type="radio" name="pm" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="pRecu" hidden></div>' + /* reçu Wave, Orange Money, virement, chèque (v1000) */
+      '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + a.fmt(t) + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
       '<div class="field"><span>Client *</span><div id="pPick"></div></div><div id="pAv" hidden></div>' + venH +
@@ -566,23 +565,21 @@
           K = coInfo(useCo(), cartAct); t = K.ttc;
           var box = $('pTva'); if (box) box.innerHTML = K.rate ? '<div class="item"><span class="grow">Prix hors TVA</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div><div class="item"><b class="grow">Total TVA comprise</b><b>' + a.fmt(K.ttc) + ' F</b></div>' : '<div class="item"><span class="grow muted">Sans TVA</span><b>' + a.fmt(K.ttc) + ' F</b></div>';
           var v = el.querySelector('.kpi .v'); if (v) v.textContent = a.fmt(t) + ' F'; if (MP) MP.setTotal(due());
-          $('pRec').placeholder = due(); upd();
+          $('pRec').placeholder = a.fmt(due()); upd();
         };
         var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', x.dataset.co === payCo); }); cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var MP = null;
         /* Le reçu du paiement (v1000) : une partie par moyen choisi, gardée comme preuve sur la vente ou sur le paiement (js/preuves.js). */
         var RB = window.SU_PREUVE ? window.SU_PREUVE.box($('pRecu'), { key: function () { return ckOf(PK.get().client); }, amt: function (k) { var m = mode(), mp = m === 'plus' || m === 'echange', l = mp && MP ? MP.get().filter(function (x) { return x.m === k; })[0] : null; return l ? l.a : mp ? 0 : due(); } }) : null;
         var recSet = function () { if (!RB) return; var m = mode(); RB.set((m === 'plus' || m === 'echange') && MP ? MP.get().map(function (l) { return l.m; }) : [m]); };
-        ['input', 'change', 'click'].forEach(function (ev) { $('pMulti').addEventListener(ev, function () { setTimeout(recSet, 0); }); });
         var upd = function () {
-          var m = mode(), pg = el.querySelector('input[name=pm]').closest('.roles'); if (pg) pg.toggleAttribute('data-rien', avAmt() > 0 && due() <= 0); /* tout est payé avec son avance ou son avoir : pas de moyen à choisir (js/verifie.js) */ $('pCash').hidden = m !== 'especes';
-          /* « Échange » (gérant, comptable) : la même liste, avec ce que le client donne (véhicule, terrain…) et sa valeur. */
-          var xg = m === 'echange' && canSplit(); if (xg && MP && MP.start !== 'echange') MP = null; if (m === 'plus' && MP && MP.start) MP = null;
-          $('pMulti').hidden = m !== 'plus' && !xg; if ((m === 'plus' || xg) && !MP) { MP = a.multiPay($('pMulti'), due(), null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; }
+          var m = mode(), pg = el.querySelector('input[name=pm]').closest('.roles'); if (pg) pg.toggleAttribute('data-rien', avAmt() > 0 && due() <= 0); /* tout est payé avec son avance ou son avoir : pas de moyen à choisir (js/verifie.js) */ $('pCash').hidden = m !== 'especes' || (avAmt() > 0 && due() <= 0);
           var r = +$('pRec').value || 0, D = due(); $('pChg').textContent = r >= D ? 'Monnaie à rendre : ' + a.fmt(r - D) + ' F' : (r ? 'Il manque ' + a.fmt(D - r) + ' F' : 'Monnaie à rendre : 0 F');
           recSet(); var avt = $('pAvT'); if (avt) avt.textContent = avAmt() ? 'Payé avec ' + AV.nm + ' : ' + a.fmt(avAmt()) + ' F · reste à payer : ' + a.fmt(D) + ' F' + (D ? ' (mode de paiement ci-dessus)' : '') : '';
         };
-        el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
+        /* La somme et son moyen dans la même case ; « + Un autre moyen » en ajoute une (v1075). Un billet touché ou « Montant reçu » écrit = espèces. */
+        MP = window.SU_MOYENS.mount(el, { g: el.querySelector('input[name=pm]').closest('.roles'), total: due, full: true, one: true, rest: 'à crédit', cash: function (v) { $('pRec').value = v; }, on: upd });
+        $('pRec').oninput = function () { if (this.value) MP.pick('especes'); upd(); }; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
         /* Tout ce qui est écrit à l'étape 1 (client, nouveau véhicule, chauffeur…) arrive ici, montré en une ligne : rien n'est redemandé (v1009). */
         var g1 = mainPK ? mainPK.carry() : null, init = g1 && (g1.name || g1.phone) ? g1 : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
@@ -631,7 +628,7 @@
           var v = VEN.filter(function (x) { return x.id === venSel; })[0], bs = v ? venBase(v) : 0, c = Math.round(bs * (v ? v.rate : 0) / 100);
           $('pVenT').textContent = v ? 'Leur commission : ' + a.fmt(c) + ' F (' + v.rate + ' % de ' + a.fmt(bs) + ' F de papaya). Elles la gardent sur l\'argent : elles remettent ' + a.fmt(t - c) + ' F. Notée dans Dépenses.' : 'Pas de commission : c\'est vous qui avez vendu.';
         };
-        $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? due() : v === '0' ? '' : cur + +v; upd(); };
+        $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; MP.pick('especes'); var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? due() : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
           /* Une pièce gardée pour un autre client : on prévient une fois (v1030). */
@@ -641,11 +638,11 @@
           if (RB && RB.busy()) return fail('Le reçu est en train de partir : attendez un instant, puis touchez encore.');
           /* Plusieurs moyens : chaque moyen devient un paiement de la facture ; ce qui reste est à crédit. */
           var split = null;
-          if (m === 'plus' || (m === 'echange' && canSplit())) {
+          if (m === 'plus' || m === 'echange') {
             split = MP ? MP.get() : []; var sp = split.reduce(function (s0, l) { return s0 + l.a; }, 0), bad = a.mpBad(split);
             if (!split.length) return fail('Écrivez le montant de chaque moyen de paiement.'); if (bad) return fail(bad + '.');
             if (sp > D) return fail('Les montants dépassent ' + (av ? 'ce qui reste à payer' : 'le total') + ' de ' + a.fmt(sp - D) + ' F.');
-            if (!navigator.onLine) return fail('Plusieurs moyens : il faut le réseau. Réessayez dans un instant.');
+            if (!navigator.onLine) return fail('Payé en plusieurs moyens ou en partie : il faut le réseau. Réessayez dans un instant.');
             if (!av && split.length === 1 && sp === t && !split[0].d) { m = split[0].m; split = null; } else m = 'credit';
           }
           if (m === 'especes' && rec < D) return fail(av ? 'Le montant reçu est inférieur à ce qui reste à payer après ' + AV.nm + '.' : 'Le montant reçu est inférieur au total.');
