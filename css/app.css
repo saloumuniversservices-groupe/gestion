@@ -958,44 +958,42 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #d6322c,inset 0 
 .o-hb{display:grid;gap:10px;padding:12px 14px;border-bottom:1px solid var(--trait)}
 .o-h .o-tw{border-radius:0}
 /* Comptes repris de l'ancien logiciel, dans « Comptes de caisse » */
-.cm-oa{position:relative;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#fff;transition:transform .15s,box-shadow .15s}
-.cm-oa:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(23,61,18,.14)}
+.cm-oa{text-align:left;font:inherit;color:inherit;cursor:pointer}
+.cm-oa:hover,button.cm-mean:hover{transform:translateY(-2px);border-color:#24561c;box-shadow:0 8px 18px rgba(23,61,18,.14)}
 .cm-oa .t{padding-right:64px}
 .cm-fix{position:absolute;top:10px;right:10px;font-size:12px;font-weight:700;color:#24561c;border:1px solid #24561c;border-radius:12px;padding:2px 8px;background:#eef4ea}
 
 /* Comptes de caisse : bandeau du total et cartes des comptes */
 .cm-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:linear-gradient(120deg,#173d12,#2c6a22);color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:12px;box-shadow:0 6px 18px rgba(23,61,18,.18)}
-.cm-hero .cm-hl{font-size:13px;color:#cfe3c6}
+.cm-hero .cm-hl{font-size:14px;color:#cfe3c6}
 .cm-hero .cm-ht{font-size:28px;font-weight:700;letter-spacing:.2px;line-height:1.15;font-variant-numeric:tabular-nums}
-.cm-hero .cm-hs{font-size:12px;color:#cfe3c6;margin-top:2px}
+.cm-hero .cm-hs{font-size:13px;line-height:1.35;color:#cfe3c6;margin-top:2px}
 .cm-hero .btn{background:#fff;color:#173d12;border-color:#fff}
 .cm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
-.cm-ac{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:1px solid var(--trait);border-radius:14px;background:#fff;animation:cmIn .28s ease both}
+.cm-ac{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto 1fr auto;gap:0 12px;align-items:center;width:100%;padding:13px 14px 15px;animation:cmIn .28s ease both}
 .cm-ac:active{transform:scale(.985)}
 .cm-ac:focus-visible{outline:3px solid #9cc48c;outline-offset:2px}
-.cm-ic{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
-.cm-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.cm-tx b{font-size:15.5px;line-height:1.25}
-.cm-tx .small{line-height:1.25}
-.cm-bar{display:block;height:5px;border-radius:3px;background:#eef0ec;margin-top:5px;overflow:hidden}
+.cm-ic{grid-column:1;grid-row:1/3;width:42px;height:42px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(23,61,18,.1);display:flex;align-items:center;justify-content:center}
+.cm-tx{display:contents}
+.cm-tx>b{grid-column:2/-1;grid-row:1;align-self:end;min-width:0;padding-right:8px;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.cm-tx>.small{grid-column:2/-1;grid-row:2;align-self:start;min-width:0;padding-right:8px;font-size:13.5px;line-height:1.3;color:#4a5246}
+.cm-bar{grid-column:1/-1;grid-row:4;display:block;height:5px;border-radius:3px;background:#e9ede6;margin-top:7px;overflow:hidden}
 .cm-bar i{display:block;height:100%;border-radius:3px;transition:width .6s ease}
-.cm-am{flex:none;display:flex;align-items:center;gap:6px;text-align:right}
-.cm-am b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cm-am{grid-column:1/-1;grid-row:3;align-self:end;display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px}
+.cm-am b{font-size:22px;line-height:1.2;letter-spacing:-.3px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cm-am b.neg{color:#c1502a}
 .cm-go{font-size:20px;line-height:1;color:#9aa196}
 @keyframes cmIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media (max-width:520px){.cm-hero .cm-ht{font-size:24px}.cm-ac{padding:11px 12px;gap:10px}.cm-am b{font-size:15px}}
+@media (max-width:520px){.cm-hero .cm-ht{font-size:26px}}
 @media (prefers-reduced-motion:reduce){.cm-ac{animation:none}.cm-bar i{transition:none}}
 
 /* Comptes de caisse : où est l'argent */
 .cm-warn{background:#f9dcdb;color:#5f1210;border:1px solid #efaaa8;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px}
 .cm-means{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
-.cm-mean .cm-tx b{white-space:normal}
-.cm-mean{cursor:default}
 .cm-ios{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-.cm-io{display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid var(--trait);border-radius:12px;padding:10px 14px}
-.cm-io span{font-size:13px;color:var(--gris)}
-.cm-io b{font-size:18px;font-variant-numeric:tabular-nums}
+.cm-io{display:flex;flex-direction:column;gap:2px;padding:12px 14px 15px}
+.cm-io span{font-size:14px;font-weight:600;color:var(--gris)}
+.cm-io b{font-size:20px;letter-spacing:-.2px;font-variant-numeric:tabular-nums}
 .cm-io.in{background:#edf5e8;border-color:#d3e6c8}.cm-io.in b,.cm-io.in span{color:#24561c}
 .cm-io.out{background:#fbece6;border-color:#f1d2c5}.cm-io.out b,.cm-io.out span{color:#a8401c}
 
@@ -2809,10 +2807,6 @@ button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
 }
 /* « Bonsoir, … » : un long nom passe sur deux lignes au lieu d'être coupé par « … » (1200 px et plus) */
 @media (min-width:1200px){.content .db-top h1{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15}}
-/* Comptes de caisse › « Où est l'argent » : avec un grand montant, le nom (« Espèces », « en ce moment ») sortait de sa case ; le montant passe dessous, à droite, quand la place manque */
-.cm-mean{flex-wrap:wrap}
-.cm-mean>.cm-tx{flex:1 1 110px}
-.cm-mean>.cm-am{margin-left:auto}
 /* Encaisser : les billets rapides ne touchent plus la case « Montant reçu » ; choix du client : la carte verte ne touche plus les cases du nom */
 #pCash>.bills{margin-top:8px}
 .pk .pk-sel:not([hidden]){margin-bottom:8px}
@@ -3138,7 +3132,6 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 @media (orientation:landscape) and (max-height:520px){.su-cam-w{max-width:none;display:grid;grid-template:auto 1fr/1fr auto}.su-cam-h{grid-column:1/-1;padding:4px 10px}.su-cam-b:not([hidden]){grid-template:auto auto auto/auto;align-content:space-between;justify-items:center;padding:4px 12px 10px;min-height:0}.su-cam-g{min-height:54px}.su-cam-o{width:66px;height:66px}.su-cam-l{flex-direction:column}.su-cam-r{align-self:end}.su-cam-k:not([hidden]){flex-direction:column;width:150px}.su-cam-k button{flex:none;width:100%}}
 /* Déplacer l'argent d'un endroit à l'autre, et la fenêtre d'un endroit (v1035, js/caisses.js). */
 button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
-.cm-mean>.cm-go{flex:none}
 .dpl-n{margin:10px 0 2px;font-size:28px;font-weight:800;color:#24561c;overflow-wrap:anywhere}.dpl-n.neg,.dpl-r{color:#b3261e}
 .list>button.dpl-b{width:100%;min-height:48px;text-align:left;font:inherit;color:inherit;background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer}
 .list>button.dpl-b:active{background:#eff9ee}
@@ -3487,3 +3480,36 @@ button.cm-mean{cursor:pointer;font:inherit;color:inherit;text-align:left}
 @media (min-width:900px) and (max-width:1010px){.topbar:has(.go-back) .crumb,.topbar:has(.go-back) .tb-pos.tb-pos svg{display:none}.topbar:has(.go-back) .gs{margin-left:0}}
 /* Pages avec « Retour » sur un ordinateur moyen : « Repas » garde son icône, son nom revient à ses heures ; il ne touche plus la recherche (v1077). */
 @media (min-width:1001px) and (max-width:1450px){.topbar:has(.go-back) .tb-meal:not(.ouv):not(.on)>span:last-child{display:none}}
+/* ---------- Le même décor sur toutes les cases, dans toutes les pages (Cheikh, 02/01/2027, photo de Comptes de caisse : « il faut revoir tout », v1078) ----------
+   Bord vert pâle, barre verte à gauche, coin rouge en haut à droite, filet vert et rouge en bas : comme les cartes du tableau de bord et les cases de chiffres (.kpi).
+   Comptes de caisse (comptes, « Où est l'argent », Entré / Sorti / Reste), Documents, Mon espace privé. Une nouvelle case prend ce décor en s'ajoutant à ces trois lignes. */
+.cm-ac,.cm-io,.dc-tile,.ep .ep-top,.ep .ep-t:not(.main){position:relative;overflow:hidden;border:1px solid #bfd3b6;border-left:4px solid #24561c;border-radius:14px;background:linear-gradient(180deg,#f6faf3 0,#fff 55%);box-shadow:0 1px 2px rgba(23,61,18,.06);transition:transform .15s,box-shadow .15s,border-color .15s}
+.cm-ac::before,.cm-io::before,.dc-tile::before,.ep .ep-top::before,.ep .ep-t:not(.main)::before{content:"";position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 16px 16px 0;border-color:transparent #d6322c transparent transparent;opacity:.9;pointer-events:none}
+.cm-ac::after,.cm-io::after,.dc-tile::after,.ep .ep-top::after,.ep .ep-t:not(.main)::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#24561c 0,#24561c 74%,#d6322c 74%,#d6322c 100%);pointer-events:none}
+.cm-io.in{background:linear-gradient(180deg,#e3f0db 0,#f4faf0 100%);border-left-color:#24561c}
+.cm-io.out{background:linear-gradient(180deg,#fbe6e1 0,#fff6f4 100%);border-left-color:#d6322c}
+/* Le montant écrit en rouge : sa case garde le même coin rouge (il était carré) et la même barre verte que les autres. */
+main .card.kpi:has(.v.warn){border-left-color:#24561c}.card.kpi.kpi-tap:has(.v.warn)::before,a.kpi:has(.v.warn)::before{background:none}
+.dc-tile{padding:14px 14px 17px}.dc-tile .dc-n{top:14px;right:20px;font-size:14px;color:#24561c}
+/* Une place vide ne laisse plus de grand trou dans Comptes de caisse. */
+#cmW:empty,#cmSp:empty,#cmE:empty,#cmLn:empty{display:none}
+/* Rien ne reste collé au bord de sa case, et deux cases ne se touchent plus. */
+main .card:not(.list)>.item:not(.it-solo){padding:13px 16px;min-height:54px}
+main .card:not(.list)>.item:not(.it-solo):not([style*="display"]){display:flex;gap:12px;align-items:center}
+main .card:not(.list)>.item>label.field.grow{width:100%}
+#kOut{display:flex;flex-direction:column;gap:14px}#kOut>*{margin-top:0;margin-bottom:0}
+.su-pad .card:not(.list):not(.kpi){padding:0 14px 14px}.su-pad .card:not(.list)>.card-h{margin:0 -14px 12px}.su-pad .card:not(.list)>.list,.su-pad .card:not(.list)>.empty{margin:0 -14px}
+.pv-seg+.su-li{display:block;width:calc(100% - 28px);margin:12px 14px 4px}
+@media (max-width:520px){.note:has(>.btn.sm)>.grow{flex:1 1 100%}.note:has(>.btn.sm)>.btn.sm{margin-left:auto}}
+/* Une case de chiffres plus haute que son contenu le garde en haut, comme sa voisine. */
+button.kpi.kpi-tap:not(.tv-eq>*){display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+/* Un lien en forme de touche : son texte est au milieu, sans être souligné. */
+a.chip{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+@media (max-width:520px){
+  .cm-grid{grid-template-columns:minmax(0,1fr)}
+  .cm-means,.cm-ios{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cm-ios>:last-child:nth-child(odd),.dc-tiles>:last-child:nth-child(odd){grid-column:1/-1}
+  .cm-mean{gap:0 9px;padding:12px 11px 15px}.cm-mean .cm-ic{grid-row:1;width:36px;height:36px}.cm-mean .cm-tx>b{align-self:center;font-size:15px;padding-right:4px}.cm-mean .cm-tx>.small{grid-column:1/-1;margin-top:5px;padding:0;font-size:13px}
+  #cmLn>.row{flex-wrap:nowrap!important}#cmLn .chip{flex:1 1 auto;min-width:0;justify-content:center;padding:0 6px;font-size:14px}
+  .cm-mean .cm-am b,.cm-io b{font-size:18px}
+}

@@ -822,7 +822,7 @@
   function viewDay() {
     var a = A(), esc = a.esc, today = dayKey(new Date());
     a.shell('caisse', '<div class="stack"><div class="head"><div><h1>Ventes du jour</h1><div class="muted">' + esc(a.cap(a.D_DAY.format(new Date()))) + '</div></div>' +
-      (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">Retour à la caisse</a>' : '') + '</div>' +
+      (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">Retour au comptoir</a>' : '') + '</div>' +
       '<div class="grid4" id="dK"></div><div class="card list" id="dList"><div class="empty">Chargement…</div></div></div>');
     var q = a.db.collection('sales').where('day', '==', today);
     if (!a.S.owner && !a.can(['comptable'])) q = q.where('by', '==', a.S.email); /* chacun ne voit que ses ventes du jour */

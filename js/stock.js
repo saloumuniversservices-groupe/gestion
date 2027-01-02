@@ -246,7 +246,7 @@
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
         /* La carte « Récolte et chargements » n'est plus sur la page du produit (demande du propriétaire, 19/12/2026, v931) : ce détail est dans Notre production › « Les récoltes ». */
         '' +
-        (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">Entrée de stock</button><button class="btn ghost" data-mv="sortie">Sortie de stock</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">⇄ Transférer vers un autre lieu</button>' : '') : '') +
+        (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">Entrée de stock</button><button class="btn ghost" data-mv="sortie">Sortie de stock</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">Transférer vers un autre lieu</button>' : '') : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
         (moves.length ? moves.slice(0, 40).map(function (m) {
           var d = a.toDate(m.at) || new Date(), sign = m.delta > 0 ? '+' : '';
@@ -1288,7 +1288,7 @@
   window.SU_VIEWS.vin = function (arg) {
     var a = A(), esc = a.esc, vin = a.vinClean ? a.vinClean(decodeURIComponent(arg || '')) : '', prods = [], cat = null;
     var $ = function (id) { return document.getElementById(id); };
-    a.shell('vin', '<div class="stack"><div class="head"><div><h1>Trouver une pièce par le VIN</h1><div class="muted">Le VIN, puis le catalogue BMW de la voiture : toutes ses pièces, leur dessin et leur place. Le logiciel cherche ensuite chaque pièce dans notre stock.</div></div></div>' +
+    a.shell('vin', '<div class="stack su-pad"><div class="head"><div><h1>Trouver une pièce par le VIN</h1><div class="muted">Le VIN, puis le catalogue BMW de la voiture : toutes ses pièces, leur dessin et leur place. Le logiciel cherche ensuite chaque pièce dans notre stock.</div></div></div>' +
       '<div class="card"><div class="card-h">1. Le VIN de la voiture</div><div class="row" style="gap:6px;flex-wrap:wrap"><input class="input" id="vnQ" style="flex:1 1 200px;text-transform:uppercase" maxlength="20" autocomplete="off" placeholder="VIN : 7 à 17 caractères" value="' + esc(vin) + '">' +
         ('BarcodeDetector' in window ? '<button type="button" class="icon-btn" id="vnSc" aria-label="Scanner le VIN" title="Scanner le code-barres du VIN">' + SCAN + '</button>' : '') + '</div>' +
         '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost sm" id="vnCG">Photo de la carte grise ou du VIN</button><button type="button" class="btn ghost sm" id="vnCGg">Choisir une photo (galerie)</button>' + (a.cgWaOk && a.cgWaOk() ? '<button type="button" class="btn ghost sm" id="vnCGw">Photo reçue sur WhatsApp</button>' : '') + '<button type="button" class="btn sm" id="vnGo">Voir cette voiture</button></div><div class="small muted" id="vnI"></div></div>' +
