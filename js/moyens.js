@@ -83,7 +83,8 @@
       if (!r._h || val(r) > T) { put(r, T); r._h = false; } push();
     };
     var add = function () {
-      var l = R(); if (l.length === 1 && !o.full) base = l[0]._h ? 0 : val(l[0]);
+      var l = R(); if (l.length === 1 && T > 0 && val(l[0]) === T) l[0]._h = false; /* toute la somme était déjà là : la 2e case prend sur elle (v1076) */
+      if (l.length === 1 && !o.full) base = l[0]._h ? 0 : val(l[0]);
       line('', o.full ? Math.max(0, T - all()) : 0); push();
     };
     line(start, amt ? num(amt.value) : T);
